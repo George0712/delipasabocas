@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 
 import { adminGuard } from './core/guards/admin.guard';
 import { adminGuestGuard } from './core/guards/admin-guest.guard';
+import { adminStylesGuard } from './core/guards/admin-styles.guard';
 
 export const routes: Routes = [
   {
@@ -51,14 +52,14 @@ export const routes: Routes = [
     path: 'admin/login',
     loadComponent: () =>
       import('./features/admin/login/login').then((m) => m.Login),
-    canActivate: [adminGuestGuard],
+    canActivate: [adminStylesGuard, adminGuestGuard],
     title: 'Ingresar | Admin',
   },
   {
     path: 'admin',
     loadComponent: () =>
       import('./features/admin/admin-layout').then((m) => m.AdminLayout),
-    canActivate: [adminGuard],
+    canActivate: [adminStylesGuard, adminGuard],
     canActivateChild: [adminGuard],
     children: [
       {

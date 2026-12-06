@@ -11,9 +11,9 @@ export const environment = {
     bancolombiaHolder: 'Deli Pasabocas',
     /** Ruta del QR de Nequi en /public (usa PNG recortado solo al código). */
     nequiQrImage: '/nequi-qr2.jpeg',
-    /** Picadas fritas (fiestas): valor por cada 100 und y mínimo para freír. */
+    /** Picadas fritas (fiestas): valor por cada 100 und o fracción. */
     frying: {
-      pricePer100: 20000,
+      pricePer100: 10000,
     },
     /** Máximo de unidades del mismo producto en un pedido. */
     maxPerProduct: 30,

@@ -16,6 +16,13 @@ import {
   OrderStatus,
 } from '../../../core/models/order.model';
 
+const SLIDER_ACTIONS: Partial<Record<OrderStatus, string>> = {
+  pending_payment: 'Confirmar pago',
+  payment_validated: 'Empezar a preparar',
+  preparing: 'Enviar pedido',
+  on_the_way: 'Marcar entregado',
+};
+
 /**
  * Control "desliza para avanzar": el admin arrastra el botón de izquierda a
  * derecha para pasar el pedido al siguiente estado de forma secuencial.
@@ -80,10 +87,10 @@ import {
         </div>
 
         <span
-          class="adm-slider-label pointer-events-none absolute inset-y-0 z-[1] flex items-center truncate pr-4"
+          class="adm-slider-label pointer-events-none absolute inset-y-0 z-[1] flex items-center gap-1 truncate pr-4"
           [style.left.px]="fillEnd() + 12"
         >
-          Pasar a {{ nextLabel() }}
+          {{ actionLabel() }} <span class="adm-slider-hint">· desliza</span>
         </span>
 
         <button
@@ -93,7 +100,9 @@ import {
           [class.duration-300]="!dragging()"
           [style.transform]="'translateX(' + offset() + 'px)'"
           (pointerdown)="onPointerDown($event)"
-          aria-label="Deslizar para avanzar el estado"
+          (keydown.enter)="advanceByKey()"
+          (keydown.space)="advanceByKey(); $event.preventDefault()"
+          [attr.aria-label]="'Desliza para ' + actionLabel().toLowerCase() + ' (pasa a ' + nextLabel() + ')'"
         >
           <span class="adm-slider-thumb flex size-full items-center justify-center rounded-full">
             <svg
@@ -156,6 +165,20 @@ export class StatusSlider {
     const next = this.nextStatus();
     return next ? ORDER_STATUS_LABELS[next] : '';
   });
+
+  /** Verbo del siguiente paso: "Confirmar pago", "Enviar pedido"… */
+  readonly actionLabel = computed(() => {
+    const status = this.status();
+    return SLIDER_ACTIONS[status] || `Pasar a ${this.nextLabel()}`;
+  });
+
+  /** Con teclado, Enter o Espacio sobre el botón avanzan el estado. */
+  advanceByKey(): void {
+    const next = this.nextStatus();
+    if (next && !this.disabled()) {
+      this.advance.emit(next);
+    }
+  }
 
   readonly thumbEnd = computed(() => this.offset() + this.thumbSize + this.trackPadding * 2);
 

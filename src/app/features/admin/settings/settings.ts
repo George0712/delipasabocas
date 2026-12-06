@@ -26,10 +26,12 @@ const inputClass = 'adm-input';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule],
   template: `
-    <div class="mb-6">
-      <h1 class="adm-heading">Configuración</h1>
-      <p class="adm-subheading">Ajustes del negocio organizados por sección.</p>
-    </div>
+    <header class="adm-pagehead">
+      <div>
+        <h1 class="adm-heading">Configuración</h1>
+        <p class="adm-subheading">Pagos, contacto, domicilios y fritos: lo que tus clientes ven al pedir.</p>
+      </div>
+    </header>
 
     @if (loading()) {
       <p class="text-sm" [style.color]="'var(--adm-text-muted)'">Cargando...</p>
@@ -65,7 +67,7 @@ const inputClass = 'adm-input';
           class="adm-card min-w-0 flex-1 overflow-hidden"
         >
           <div class="adm-divider border-b px-5 py-4">
-            <h2 class="adm-text text-base font-bold">{{ activeMeta().label }}</h2>
+            <h2 class="adm-section-title">{{ activeMeta().label }}</h2>
             <p class="adm-subheading">{{ activeMeta().description }}</p>
           </div>
 
@@ -257,7 +259,7 @@ const inputClass = 'adm-input';
                         [class]="inputClass"
                       />
                       <span class="adm-text-muted text-xs">
-                        Se pueden pedir fritos en cualquier cantidad y se cobra proporcional: 25 und = un cuarto de este valor.
+                        Se cobra este valor completo por cada 100 unidades o fracción: de 1 a 100 und se cobra una vez; de 101 a 200, dos veces.
                       </span>
                     </label>
                   </div>
@@ -354,8 +356,8 @@ export class Settings implements OnInit {
   readonly fryExample = computed(() => {
     const frying = this.formValue().frying;
     const config = { pricePer100: Number(frying?.pricePer100 ?? 0) };
-    return `25 und fritas suman ${formatCop(calculateFryCost(25, config))}; 150 und suman ${formatCop(
-      calculateFryCost(150, config),
+    return `50 o 100 und fritas suman ${formatCop(calculateFryCost(100, config))}; 150 o 200 und suman ${formatCop(
+      calculateFryCost(200, config),
     )}.`;
   });
 

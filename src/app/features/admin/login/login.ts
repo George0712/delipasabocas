@@ -19,17 +19,31 @@ import { AdminThemeService } from '../../../core/services/admin-theme.service';
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule],
   template: `
-    <div class="admin-shell grid min-h-screen place-items-center px-4" [attr.data-theme]="theme.theme()">
-      <div class="adm-page w-full max-w-sm">
-        <div class="mb-8 text-center">
-          <span class="font-brand text-3xl text-[var(--adm-primary-soft)]">DelisAna</span>
-          <p class="adm-subheading mt-2">Panel administrativo</p>
+    <div class="admin-shell adm-login" [attr.data-theme]="theme.theme()">
+      <section class="adm-login-visual" aria-hidden="true">
+        <img src="/images/hero-picada-600.webp" srcset="/images/hero-picada-600.webp 600w, /images/hero-picada.webp 1200w" sizes="(min-width: 1024px) 55vw, 100vw" alt="" />
+        <div>
+          <p class="adm-eyebrow !text-[#f6c08f]">Panel del negocio</p>
+          <p class="adm-login-quote mt-2">Cada pedido, <em>a tiempo</em> y bien atendido.</p>
         </div>
+      </section>
+
+      <div class="adm-login-panel">
+      <div class="adm-page w-full max-w-sm">
+        <div class="mb-6 flex items-center gap-3">
+          <img class="adm-brand-mark" src="/favicon.svg" alt="" width="44" height="44" />
+          <div>
+            <span class="adm-brand-name font-brand">DelisAna</span>
+            <span class="adm-brand-tag">Ingreso del administrador</span>
+          </div>
+        </div>
+        <h1 class="adm-heading">Hola de nuevo</h1>
+        <p class="adm-subheading mb-6">Ingresa para ver y atender tus pedidos.</p>
 
         <form
           [formGroup]="form"
           (ngSubmit)="submit()"
-          class="adm-card space-y-4 p-6"
+          class="space-y-4"
         >
           <label class="block">
             <span class="adm-label">Correo</span>
@@ -54,30 +68,30 @@ import { AdminThemeService } from '../../../core/services/admin-theme.service';
           </label>
 
           @if (error()) {
-            <p class="rounded-lg bg-red-500/10 px-3 py-2 text-xs text-red-500">
-              {{ error() }}
-            </p>
+            <p class="adm-alert adm-alert-error" role="alert">{{ error() }}</p>
           }
 
           <button
             type="submit"
             [disabled]="form.invalid || loading()"
-            class="adm-btn-primary w-full py-3"
+            class="adm-btn-primary w-full"
           >
-            {{ loading() ? 'Ingresando...' : 'Ingresar' }}
+            {{ loading() ? 'Ingresando…' : 'Ingresar' }}
           </button>
         </form>
 
-        <div class="mt-4 flex justify-center">
+        <div class="mt-6 flex items-center justify-between gap-3">
+          <a href="/" class="adm-link">Ir a la tienda</a>
           <button
             type="button"
             (click)="theme.toggle()"
             class="adm-btn-ghost"
-            [attr.aria-label]="theme.theme() === 'light' ? 'Modo oscuro' : 'Modo claro'"
+            [attr.aria-label]="theme.theme() === 'light' ? 'Activar modo oscuro' : 'Activar modo claro'"
           >
             {{ theme.theme() === 'light' ? 'Modo oscuro' : 'Modo claro' }}
           </button>
         </div>
+      </div>
       </div>
     </div>
   `,

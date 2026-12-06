@@ -16,8 +16,8 @@ export interface CartLine {
 
 /**
  * Reglas de negocio del carrito: subtotales por categoría, unidades y el
- * cobro de picadas fritas (solo fiestas, en cualquier cantidad, proporcional
- * al valor por cada 100 und).
+ * cobro de picadas fritas (solo fiestas, en cualquier cantidad, valor
+ * completo por cada 100 und o fracción).
  */
 @Injectable({ providedIn: 'root' })
 export class CartService {

@@ -6,177 +6,340 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
+import { RouterLink } from '@angular/router';
 
-import {
-  DashboardMetrics,
-  Order,
-  OrderStatus,
-  ORDER_STATUS_LABELS,
-} from '../../../core/models/order.model';
+import { DashboardMetrics, ORDER_STATUS_LABELS } from '../../../core/models/order.model';
+import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { OrderService } from '../../../core/services/order.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
+import { formatCop } from '../../../shared/utils/format';
+import { AdmIcon, AdmIconName } from '../shared/adm-icon';
+import { addDaysIso, OrderView, STATUS_TONES, todayIso, toOrderView } from '../shared/order-view';
 
+interface TodoTile {
+  key: string;
+  label: string;
+  hint: string;
+  value: number;
+  icon: AdmIconName;
+  tone: string;
+}
+
+const WEEKDAYS_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const MONTHS = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/**
+ * Inicio del panel: qué hay que hacer ahora (pagos, cocina, envíos), la
+ * agenda de entregas y cómo van las ventas.
+ */
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe],
+  imports: [CopPipe, RouterLink, AdmIcon],
   template: `
-    <div class="mb-6">
-      <h1 class="adm-heading">Dashboard</h1>
-      <p class="adm-subheading">Resumen del negocio en tiempo real.</p>
+    <header class="mb-5">
+      <p class="adm-eyebrow">{{ dateLabel }}</p>
+      <h1 class="adm-heading mt-1.5">{{ greeting }}</h1>
+      <p class="adm-subheading">{{ summary() }}</p>
+    </header>
+
+    @if (lateCount() > 0) {
+      <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos' }" class="adm-alert adm-alert-error mb-4 flex items-center gap-3">
+        <adm-icon name="alert" />
+        <span class="min-w-0 flex-1">
+          <strong>{{ lateCount() }} {{ lateCount() === 1 ? 'pedido atrasado' : 'pedidos atrasados' }}.</strong>
+          Su fecha de entrega ya pasó y no se han entregado.
+        </span>
+        <adm-icon name="chevron" />
+      </a>
+    }
+
+    <div class="adm-todo adm-stagger">
+      @for (tile of tiles(); track tile.key) {
+        <a
+          routerLink="/admin/pedidos"
+          [queryParams]="{ ver: tile.key }"
+          class="adm-card adm-todo-item"
+          [class.adm-todo-zero]="tile.value === 0"
+        >
+          <span class="adm-todo-icon" [class]="'adm-tone-' + tile.tone"><adm-icon [name]="tile.icon" /></span>
+          <span class="adm-todo-value">{{ store.loaded() ? tile.value : '–' }}</span>
+          <span class="adm-todo-label">{{ tile.label }}</span>
+          <span class="adm-todo-hint">{{ tile.hint }}</span>
+        </a>
+      }
     </div>
 
-    @if (loading()) {
-      <p class="text-sm" [style.color]="'var(--adm-text-muted)'">Cargando métricas...</p>
-    } @else if (metrics(); as m) {
-      <div class="adm-stagger grid grid-cols-2 gap-4 lg:grid-cols-4">
-        <div class="adm-card-kpi p-5">
-          <div class="flex items-center gap-2 text-white/80">
-            <span class="text-xs font-semibold uppercase tracking-wider">Ventas totales</span>
+    <div class="grid grid-cols-1 gap-x-5 lg:grid-cols-2">
+      <section>
+        <div class="adm-section-head">
+          <h2 class="adm-section-title">Entregas de hoy</h2>
+          <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos' }" class="adm-link">
+            Ver pedidos <adm-icon name="chevron" />
+          </a>
+        </div>
+        @if (!store.loaded()) {
+          <div class="adm-card space-y-3 p-4">
+            <div class="adm-skeleton h-10"></div>
+            <div class="adm-skeleton h-10"></div>
           </div>
-          <p class="mt-3 text-2xl font-bold">{{ m.revenue | cop }}</p>
-          <p class="mt-1 text-xs text-white/70">Este mes: {{ m.revenue_month | cop }}</p>
-        </div>
+        } @else if (today().length === 0) {
+          <div class="adm-card adm-empty">
+            <span class="adm-empty-icon"><adm-icon name="check" /></span>
+            <p class="adm-empty-title">Nada para entregar hoy</p>
+            <p class="adm-empty-text">Cuando haya pedidos para hoy, aparecen aquí en orden de hora.</p>
+          </div>
+        } @else {
+          <div class="adm-card adm-agenda">
+            @for (view of today(); track view.order.id) {
+              <a
+                routerLink="/admin/pedidos"
+                [queryParams]="{ ver: 'activos', q: view.number }"
+                class="adm-agenda-row"
+                [class.adm-agenda-late]="view.urgency === 'late'"
+              >
+                <span class="adm-agenda-time">
+                  {{ view.timeLabel || 'Sin hora' }}
+                  @if (view.urgency === 'late') {
+                    <small>{{ shortDay(view.dateIso) }}</small>
+                  }
+                </span>
+                <span class="adm-agenda-body">
+                  <span class="adm-agenda-name block">{{ view.order.customerName }}</span>
+                  <span class="adm-agenda-meta block">
+                    <span class="adm-agenda-status" [class]="'adm-ink-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                    · {{ view.prepSummary || ('#' + view.number) }}
+                  </span>
+                </span>
+                <adm-icon name="chevron" />
+              </a>
+            }
+          </div>
+        }
+      </section>
 
-        <div class="adm-card p-5">
-          <p class="text-xs font-semibold uppercase tracking-wider" [style.color]="'var(--adm-text-muted)'">Pedidos activos</p>
-          <p class="mt-3 text-2xl font-bold" [style.color]="'var(--adm-text)'">{{ m.active }}</p>
-          <p class="mt-1 text-xs text-amber-500">{{ m.pending }} por pagar</p>
+      <section>
+        <div class="adm-section-head">
+          <h2 class="adm-section-title">Próximos días</h2>
         </div>
+        @if (!store.loaded()) {
+          <div class="adm-card space-y-3 p-4">
+            <div class="adm-skeleton h-10"></div>
+            <div class="adm-skeleton h-10"></div>
+          </div>
+        } @else if (upcoming().length === 0) {
+          <div class="adm-card adm-empty">
+            <span class="adm-empty-icon"><adm-icon name="clock" /></span>
+            <p class="adm-empty-title">Sin pedidos agendados</p>
+            <p class="adm-empty-text">Los pedidos para los próximos 7 días aparecen aquí para planear la producción.</p>
+          </div>
+        } @else {
+          <div class="adm-card adm-agenda">
+            @for (view of upcoming(); track view.order.id) {
+              <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos', q: view.number }" class="adm-agenda-row">
+                <span class="adm-agenda-time">
+                  {{ shortDay(view.dateIso) }}
+                  <small>{{ view.timeLabel || 'Sin hora' }}</small>
+                </span>
+                <span class="adm-agenda-body">
+                  <span class="adm-agenda-name block">{{ view.order.customerName }}</span>
+                  <span class="adm-agenda-meta block">
+                    <span class="adm-agenda-status" [class]="'adm-ink-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                    · {{ view.prepSummary || ('#' + view.number) }}
+                  </span>
+                </span>
+                <adm-icon name="chevron" />
+              </a>
+            }
+          </div>
+          @if (upcomingUnits() > 0) {
+            <p class="adm-text-muted mt-2 px-1 text-xs">
+              Producción de la semana: <strong class="adm-text">{{ upcomingUnits() }} und</strong> en pedidos confirmados y por confirmar.
+            </p>
+          }
+        }
+      </section>
+    </div>
 
-        <div class="adm-card p-5">
-          <p class="text-xs font-semibold uppercase tracking-wider" [style.color]="'var(--adm-text-muted)'">Ticket promedio</p>
-          <p class="mt-3 text-2xl font-bold" [style.color]="'var(--adm-text)'">{{ m.avg_ticket | cop }}</p>
-          <p class="mt-1 text-xs" [style.color]="'var(--adm-text-muted)'">{{ m.orders_total }} pedidos</p>
+    <div class="adm-section-head">
+      <h2 class="adm-section-title">Ventas</h2>
+    </div>
+
+    @if (metricsLoading()) {
+      <div class="adm-kpis">
+        @for (i of [1, 2, 3, 4]; track i) {
+          <div class="adm-card adm-kpi"><div class="adm-skeleton h-3 w-20"></div><div class="adm-skeleton mt-3 h-6 w-28"></div></div>
+        }
+      </div>
+    } @else if (metrics(); as m) {
+      <div class="adm-kpis adm-stagger">
+        <div class="adm-card-kpi adm-kpi">
+          <p class="adm-kpi-label">Ventas del mes</p>
+          <p class="adm-kpi-value">{{ m.revenue_month | cop }}</p>
+          <p class="adm-kpi-sub">{{ weekTotalLabel() }}</p>
         </div>
-
-        <div class="adm-card p-5">
-          <p class="text-xs font-semibold uppercase tracking-wider" [style.color]="'var(--adm-text-muted)'">Clientes</p>
-          <p class="mt-3 text-2xl font-bold" [style.color]="'var(--adm-text)'">{{ m.customers }}</p>
-          <p class="mt-1 text-xs text-emerald-500">{{ m.delivered }} entregados</p>
+        <div class="adm-card adm-kpi">
+          <p class="adm-kpi-label">Ticket promedio</p>
+          <p class="adm-kpi-value">{{ m.avg_ticket | cop }}</p>
+          <p class="adm-kpi-sub">{{ m.orders_total }} pedidos en total</p>
+        </div>
+        <div class="adm-card adm-kpi">
+          <p class="adm-kpi-label">Ventas totales</p>
+          <p class="adm-kpi-value">{{ m.revenue | cop }}</p>
+          <p class="adm-kpi-sub">{{ m.delivered }} entregados</p>
+        </div>
+        <div class="adm-card adm-kpi">
+          <p class="adm-kpi-label">Clientes</p>
+          <p class="adm-kpi-value">{{ m.customers }}</p>
+          <p class="adm-kpi-sub">{{ m.cancelled }} {{ m.cancelled === 1 ? 'cancelado' : 'cancelados' }}</p>
         </div>
       </div>
 
-      <div class="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-3">
-        <div class="adm-card p-5 lg:col-span-2">
-          <h2 class="text-base font-semibold" [style.color]="'var(--adm-text)'">Ventas últimos 7 días</h2>
-          <div class="mt-5 flex h-44 items-end justify-between gap-2">
-            @for (point of m.sales_7d; track point.day) {
-              <div class="flex flex-1 flex-col items-center gap-2">
-                <div class="flex w-full flex-1 items-end">
+      <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
+        <div class="adm-card p-5 lg:col-span-3">
+          <div class="flex items-baseline justify-between gap-3">
+            <h3 class="adm-text text-sm font-semibold">Últimos 7 días</h3>
+            <span class="adm-text-muted text-xs">{{ weekTotal() | cop }}</span>
+          </div>
+          <div class="adm-chart mt-5" role="img" [attr.aria-label]="'Ventas de los últimos 7 días: ' + weekTotalLabel()">
+            @for (point of m.sales_7d; track point.day; let last = $last) {
+              <div class="adm-chart-col">
+                <span class="adm-chart-value">{{ point.total > 0 ? compact(point.total) : '' }}</span>
+                <div class="adm-chart-track">
                   <div
-                    class="adm-bar w-full"
+                    class="adm-bar"
+                    [class.adm-bar-today]="last"
                     [style.height.%]="barHeight(point.total)"
-                    [title]="point.total"
-                    [style.min-height.px]="point.total > 0 ? 4 : 0"
+                    [style.min-height.px]="4"
                   ></div>
                 </div>
-                <span class="text-[10px] font-medium capitalize" [style.color]="'var(--adm-text-muted)'">{{ dayLabel(point.day) }}</span>
+                <span class="adm-chart-day">{{ dayLabel(point.day) }}</span>
               </div>
             }
           </div>
         </div>
 
-        <div class="adm-card p-5">
-          <h2 class="text-base font-semibold" [style.color]="'var(--adm-text)'">Más vendidos</h2>
+        <div class="adm-card p-5 lg:col-span-2">
+          <h3 class="adm-text text-sm font-semibold">Más vendidos</h3>
           @if (m.top_products.length === 0) {
-            <p class="mt-4 text-sm" [style.color]="'var(--adm-text-muted)'">Sin ventas aún.</p>
+            <p class="adm-text-muted mt-4 text-sm">Aún no hay ventas para comparar.</p>
           } @else {
-            <ul class="mt-4 space-y-4">
+            <ul class="adm-rank mt-4">
               @for (tp of m.top_products; track tp.name) {
                 <li>
-                  <div class="mb-1.5 flex items-center justify-between gap-2">
-                    <span class="truncate text-xs font-medium" [style.color]="'var(--adm-text-secondary)'">{{ tp.name }}</span>
-                    <span class="shrink-0 text-xs font-bold text-[var(--adm-primary)]">{{ tp.qty }}</span>
+                  <div class="mb-1.5 flex items-center justify-between gap-2 text-xs">
+                    <span class="adm-text-secondary truncate font-medium">{{ tp.name }}</span>
+                    <span class="adm-text shrink-0 font-bold">{{ tp.qty }}</span>
                   </div>
-                  <div class="h-1.5 w-full overflow-hidden rounded-full" [style.background]="'var(--adm-bg-subtle)'">
-                    <div
-                      class="h-full rounded-full bg-[var(--adm-primary)] transition-all duration-500"
-                      [style.width.%]="topWidth(tp.qty)"
-                    ></div>
-                  </div>
+                  <div class="adm-rank-bar"><span [style.width.%]="topWidth(tp.qty)"></span></div>
                 </li>
               }
             </ul>
           }
         </div>
       </div>
-
-      <div class="adm-stagger mt-6 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        @for (s of statusBreakdown(); track s.key) {
-          <div class="adm-card p-3 text-center">
-            <p class="text-xl font-bold" [style.color]="'var(--adm-text)'">{{ s.value }}</p>
-            <p class="mt-0.5 text-[11px] font-medium" [style.color]="'var(--adm-text-muted)'">{{ s.label }}</p>
-          </div>
-        }
-      </div>
-
-      <div class="adm-card mt-6 p-5">
-        <h2 class="text-base font-semibold" [style.color]="'var(--adm-text)'">Últimos pedidos</h2>
-        @if (orders().length === 0) {
-          <p class="mt-4 text-sm" [style.color]="'var(--adm-text-muted)'">Aún no hay pedidos registrados.</p>
-        } @else {
-          <ul class="mt-4 divide-y adm-divider">
-            @for (order of orders().slice(0, 6); track order.id) {
-              <li class="flex items-center justify-between gap-3 py-3">
-                <div class="min-w-0">
-                  <p class="truncate text-sm font-semibold" [style.color]="'var(--adm-text)'">#{{ order.orderNumber }}</p>
-                  <p class="truncate text-xs" [style.color]="'var(--adm-text-muted)'">{{ order.customerName }}</p>
-                </div>
-                <div class="flex shrink-0 items-center gap-3">
-                  <span class="text-sm font-bold text-[var(--adm-primary)]">{{ order.total | cop }}</span>
-                  <span class="rounded-full px-2.5 py-1 text-[11px] font-medium" [style.background]="'var(--adm-bg-subtle)'" [style.color]="'var(--adm-primary)'">
-                    {{ statusLabels[order.status] }}
-                  </span>
-                </div>
-              </li>
-            }
-          </ul>
-        }
-      </div>
     } @else {
-      <p class="text-sm" [style.color]="'var(--adm-text-muted)'">No se pudieron cargar las métricas.</p>
+      <p class="adm-alert adm-alert-warning">No se pudieron cargar las ventas. Revisa la conexión e inténtalo de nuevo.</p>
     }
   `,
 })
 export class Dashboard implements OnInit {
   private readonly orderService = inject(OrderService);
+  readonly store = inject(AdminOrdersStore);
 
   readonly statusLabels = ORDER_STATUS_LABELS;
-  readonly orders = signal<Order[]>([]);
+  readonly tones = STATUS_TONES;
   readonly metrics = signal<DashboardMetrics | null>(null);
-  readonly loading = signal(true);
+  readonly metricsLoading = signal(true);
 
-  private readonly maxSales = computed(() => {
-    const m = this.metrics();
-    if (!m) {
-      return 1;
-    }
-    return Math.max(...m.sales_7d.map((s) => s.total), 1);
+  readonly greeting = this.greetingFor(new Date());
+  readonly dateLabel = this.longDate(new Date());
+
+  private readonly views = computed<OrderView[]>(() => {
+    const today = todayIso();
+    return this.store
+      .orders()
+      .map((order) => toOrderView(order, today))
+      .filter((view) => view.active)
+      .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
   });
 
-  private readonly maxQty = computed(() => {
-    const m = this.metrics();
-    if (!m) {
-      return 1;
-    }
-    return Math.max(...m.top_products.map((t) => t.qty), 1);
+  readonly lateCount = computed(() => this.views().filter((v) => v.urgency === 'late').length);
+
+  /** Atrasados primero y luego los de hoy, por hora. */
+  readonly today = computed(() => this.views().filter((v) => v.urgency !== null));
+
+  readonly upcoming = computed(() => {
+    const today = todayIso();
+    const limit = addDaysIso(today, 7);
+    return this.views()
+      .filter((v) => v.dateIso > today && v.dateIso <= limit)
+      .slice(0, 8);
   });
 
-  readonly statusBreakdown = computed<{ key: OrderStatus; label: string; value: number }[]>(() => {
-    const m = this.metrics();
-    if (!m) {
-      return [];
-    }
+  readonly upcomingUnits = computed(() =>
+    this.upcoming().reduce((acc, v) => acc + v.partyUnits + v.breakfastUnits, 0),
+  );
+
+  readonly tiles = computed<TodoTile[]>(() => {
+    const c = this.store.counts();
     return [
-      { key: 'pending_payment', label: ORDER_STATUS_LABELS.pending_payment, value: m.pending },
-      { key: 'payment_validated', label: ORDER_STATUS_LABELS.payment_validated, value: m.validated },
-      { key: 'preparing', label: ORDER_STATUS_LABELS.preparing, value: m.preparing },
-      { key: 'on_the_way', label: ORDER_STATUS_LABELS.on_the_way, value: m.on_the_way },
-      { key: 'delivered', label: ORDER_STATUS_LABELS.delivered, value: m.delivered },
-      { key: 'cancelled', label: ORDER_STATUS_LABELS.cancelled, value: m.cancelled },
+      { key: 'verificar', label: 'Pagos por verificar', hint: 'Revisa el comprobante', value: c.pending_payment, icon: 'wallet', tone: 'warning' },
+      { key: 'preparar', label: 'Por preparar', hint: 'Pago confirmado', value: c.payment_validated, icon: 'pot', tone: 'info' },
+      { key: 'cocina', label: 'En cocina', hint: 'Listos para enviar', value: c.preparing, icon: 'flame', tone: 'accent' },
+      { key: 'camino', label: 'En camino', hint: 'Por entregar', value: c.on_the_way, icon: 'truck', tone: 'blue' },
     ];
   });
+
+  readonly summary = computed(() => {
+    if (!this.store.loaded()) {
+      return 'Revisando tus pedidos…';
+    }
+    const todayCount = this.today().filter((v) => v.urgency === 'today').length;
+    const pending = this.store.counts().pending_payment;
+    const parts: string[] = [];
+    if (todayCount > 0) {
+      parts.push(`${todayCount} ${todayCount === 1 ? 'entrega' : 'entregas'} hoy`);
+    }
+    if (pending > 0) {
+      parts.push(`${pending} ${pending === 1 ? 'pago' : 'pagos'} por verificar`);
+    }
+    if (parts.length === 0) {
+      return this.store.activeCount() > 0
+        ? 'Todo al día por ahora. Tus próximos pedidos están abajo.'
+        : 'Todo al día. Aquí verás los pedidos apenas lleguen.';
+    }
+    return `Tienes ${parts.join(' y ')}.`;
+  });
+
+  readonly weekTotal = computed(() =>
+    (this.metrics()?.sales_7d ?? []).reduce((acc, point) => acc + point.total, 0),
+  );
+
+  readonly weekTotalLabel = computed(() => `${formatCop(this.weekTotal())} en los últimos 7 días`);
+
+  private readonly maxSales = computed(() =>
+    Math.max(...(this.metrics()?.sales_7d ?? []).map((s) => s.total), 1),
+  );
+
+  private readonly maxQty = computed(() =>
+    Math.max(...(this.metrics()?.top_products ?? []).map((t) => t.qty), 1),
+  );
+
+  async ngOnInit(): Promise<void> {
+    try {
+      this.metrics.set(await this.orderService.getDashboardMetrics());
+    } catch (err) {
+      console.error('No se pudieron cargar las métricas', err);
+      this.metrics.set(null);
+    } finally {
+      this.metricsLoading.set(false);
+    }
+  }
 
   barHeight(total: number): number {
     return Math.round((total / this.maxSales()) * 100);
@@ -188,27 +351,34 @@ export class Dashboard implements OnInit {
 
   dayLabel(day: string): string {
     const [y, m, d] = day.split('-').map(Number);
-    const date = new Date(y, m - 1, d);
-    return date
-      .toLocaleDateString('es-CO', { weekday: 'short' })
-      .replace('.', '');
+    return WEEKDAYS_SHORT[new Date(y, m - 1, d).getDay()];
   }
 
-  async ngOnInit(): Promise<void> {
-    this.loading.set(true);
-    try {
-      const [metrics, orders] = await Promise.all([
-        this.orderService.getDashboardMetrics(),
-        this.orderService.list(),
-      ]);
-      this.metrics.set(metrics);
-      this.orders.set(orders);
-    } catch (err) {
-      console.error('No se pudieron cargar las métricas', err);
-      this.metrics.set(null);
-      this.orders.set([]);
-    } finally {
-      this.loading.set(false);
+  shortDay(iso: string): string {
+    if (!iso) {
+      return '';
     }
+    const [y, m, d] = iso.split('-').map(Number);
+    return `${WEEKDAYS_SHORT[new Date(y, m - 1, d).getDay()]} ${d}`;
+  }
+
+  /** $185.000 → "185 mil"; $1.250.000 → "1,3 M". */
+  compact(value: number): string {
+    if (value >= 1_000_000) {
+      return `${(value / 1_000_000).toLocaleString('es-CO', { maximumFractionDigits: 1 })} M`;
+    }
+    if (value >= 1000) {
+      return `${Math.round(value / 1000)} mil`;
+    }
+    return String(value);
+  }
+
+  private greetingFor(now: Date): string {
+    const h = now.getHours();
+    return h < 12 ? 'Buenos días' : h < 19 ? 'Buenas tardes' : 'Buenas noches';
+  }
+
+  private longDate(now: Date): string {
+    return `${WEEKDAYS[now.getDay()]} ${now.getDate()} de ${MONTHS[now.getMonth()]}`;
   }
 }

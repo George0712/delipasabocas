@@ -40,12 +40,12 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule, RouterLink, DateCoPipe],
   template: `
-    <div class="mb-6 flex items-center justify-between gap-3">
+    <div class="adm-pagehead">
       <div>
         <h1 class="adm-heading">Campañas</h1>
         <p class="adm-subheading">Fechas especiales con banner y combos propios en la tienda.</p>
       </div>
-      <button type="button" (click)="openCreate()" class="adm-btn-primary flex shrink-0 items-center gap-1.5">
+      <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
         <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
           <path d="M12 5v14M5 12h14" stroke-linecap="round" />
         </svg>
@@ -128,8 +128,8 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
       <div class="adm-modal-overlay" role="dialog" aria-modal="true">
         <div class="adm-modal-backdrop" (click)="closeForm()" aria-hidden="true"></div>
         <div class="adm-modal adm-card adm-modal-panel shadow-2xl">
-          <div class="overflow-y-auto p-6">
-            <h2 class="adm-text mb-4 text-base font-semibold">
+          <div class="overflow-y-auto p-6 pt-7">
+            <h2 class="adm-sheet-title mb-4">
               {{ editingId() ? 'Editar campaña' : 'Nueva campaña' }}
             </h2>
 

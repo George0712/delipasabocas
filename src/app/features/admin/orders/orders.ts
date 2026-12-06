@@ -3,431 +3,547 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   inject,
-  OnInit,
   signal,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router } from '@angular/router';
 
-import {
-  Order,
-  OrderItem,
-  OrderStatus,
-  ORDER_STATUS_LABELS,
-  PaymentMethod,
-} from '../../../core/models/order.model';
-import { AdminOrderNotifyService } from '../../../core/services/admin-order-notify.service';
-import { OrderService } from '../../../core/services/order.service';
+import { Order, OrderStatus, ORDER_STATUS_LABELS } from '../../../core/models/order.model';
+import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
+import { AdmIcon } from '../shared/adm-icon';
 import {
-  formatFriendlyDate,
-  formatStampCo,
-  formatTime12,
-  isFryServiceItem,
-} from '../../../shared/utils/format';
+  customerMessage,
+  dayGroupLabel,
+  nationalPhone,
+  OrderView,
+  STATUS_TONES,
+  todayIso,
+  toOrderView,
+  whatsappLink,
+} from '../shared/order-view';
 
-type Filter = OrderStatus | 'all';
+type TabKey = 'activos' | 'verificar' | 'preparar' | 'cocina' | 'camino' | 'historial';
 
-interface OrderLine {
-  item: OrderItem;
-  /** Piezas totales de la línea (cantidad × unidades del producto). */
-  totalUnits: number | null;
+interface TabDef {
+  key: TabKey;
+  label: string;
+  statuses: OrderStatus[];
+  /** Resalta el contador: hay algo que hacer en esta etapa. */
+  alert?: boolean;
 }
 
-/** Todo lo que hace falta para atender un pedido, ya calculado. */
-interface OrderCard {
-  order: Order;
-  lines: OrderLine[];
-  fryLine: OrderItem | null;
-  fried: boolean;
-  productsSubtotal: number;
-  partyUnits: number;
-  breakfastUnits: number;
-  hasParty: boolean;
-  hasBreakfast: boolean;
-  received: string;
-  delivery: string;
-  urgency: 'today' | 'late' | null;
-  phoneDisplay: string;
-  telHref: string;
-  whatsappHref: string;
-  mapHref: string;
-  shippingToConfirm: boolean;
-  paymentLabel: string;
-  /** Pago verificado (o el pedido ya avanzó más allá de "Pendiente pago"). */
-  paid: boolean;
+const TABS: TabDef[] = [
+  { key: 'activos', label: 'Por atender', statuses: ['pending_payment', 'payment_validated', 'preparing', 'on_the_way'] },
+  { key: 'verificar', label: 'Verificar pago', statuses: ['pending_payment'], alert: true },
+  { key: 'preparar', label: 'Por preparar', statuses: ['payment_validated'] },
+  { key: 'cocina', label: 'En cocina', statuses: ['preparing'] },
+  { key: 'camino', label: 'En camino', statuses: ['on_the_way'] },
+  { key: 'historial', label: 'Historial', statuses: ['delivered', 'cancelled'] },
+];
+
+const HISTORY_PAGE = 24;
+
+interface DayGroup {
+  key: string;
+  label: string;
+  late: boolean;
+  views: OrderView[];
 }
 
-const PAYMENT_LABELS: Record<PaymentMethod, string> = {
-  nequi: 'Nequi',
-  bancolombia: 'Bancolombia',
-};
+interface Toast {
+  id: number;
+  title: string;
+  text: string;
+  whatsappHref: string | null;
+  error?: boolean;
+}
 
+/**
+ * Pedidos por etapa del flujo: verificar pago → preparar → cocina →
+ * en camino → entregado. Cada tarjeta trae todo para atenderlo y el
+ * siguiente paso se confirma deslizando; luego se puede avisar al cliente.
+ */
 @Component({
   selector: 'app-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, StatusSlider],
+  imports: [CopPipe, StatusSlider, AdmIcon],
   template: `
-    <div class="mb-6 flex items-center justify-between">
+    <header class="adm-pagehead">
       <div>
         <h1 class="adm-heading">Pedidos</h1>
-        <p class="adm-subheading">Desliza para avanzar cada pedido al siguiente estado.</p>
+        <p class="adm-subheading">Desliza cada pedido a su siguiente paso y avísale al cliente.</p>
       </div>
-      <button type="button" (click)="load()" class="adm-btn-ghost">Actualizar</button>
-    </div>
-
-    <div class="mb-5 flex flex-wrap gap-2">
       <button
         type="button"
-        (click)="filter.set('all')"
-        class="adm-chip"
-        [class.adm-chip-active]="filter() === 'all'"
+        class="adm-icon-btn shrink-0"
+        (click)="refresh()"
+        [disabled]="store.loading()"
+        aria-label="Actualizar pedidos"
+        title="Actualizar"
       >
-        Todos ({{ orders().length }})
+        <adm-icon name="refresh" [class.animate-spin]="store.loading()" />
       </button>
-      @for (status of statusOptions; track status) {
+    </header>
+
+    <label class="adm-search mb-3 block">
+      <adm-icon name="search" />
+      <input
+        type="search"
+        class="adm-input"
+        placeholder="Buscar por número, cliente o celular"
+        [value]="query()"
+        (input)="setQuery($any($event.target).value)"
+        aria-label="Buscar pedidos"
+      />
+    </label>
+
+    <div class="adm-scroller mb-1" role="tablist" aria-label="Etapas del pedido">
+      @for (tab of tabs; track tab.key) {
         <button
           type="button"
-          (click)="filter.set(status)"
+          role="tab"
           class="adm-chip"
-          [class.adm-chip-active]="filter() === status"
+          [class.adm-chip-active]="activeTab() === tab.key"
+          [attr.aria-selected]="activeTab() === tab.key"
+          (click)="setTab(tab.key)"
         >
-          {{ statusLabels[status] }} ({{ countByStatus()[status] }})
+          {{ tab.label }}
+          @if (tab.key !== 'historial') {
+            <span class="adm-chip-count" [class.adm-chip-count-alert]="tab.alert && tabCount(tab) > 0 && activeTab() !== tab.key">
+              {{ tabCount(tab) }}
+            </span>
+          }
         </button>
       }
     </div>
 
-    @if (loading()) {
-      <p class="text-sm" [style.color]="'var(--adm-text-muted)'">Cargando...</p>
-    } @else if (cards().length === 0) {
-      <div class="adm-card p-8 text-center">
-        <p class="text-sm" [style.color]="'var(--adm-text-muted)'">No hay pedidos en este filtro.</p>
+    @if (!store.loaded() && store.loading()) {
+      <div class="adm-orders-grid mt-4">
+        @for (i of [1, 2]; track i) {
+          <div class="adm-card space-y-3 p-4">
+            <div class="adm-skeleton h-3 w-24"></div>
+            <div class="adm-skeleton h-6 w-40"></div>
+            <div class="adm-skeleton h-20"></div>
+            <div class="adm-skeleton h-12"></div>
+          </div>
+        }
+      </div>
+    } @else if (store.failed() && !store.loaded()) {
+      <div class="adm-card adm-empty mt-4">
+        <span class="adm-empty-icon"><adm-icon name="alert" /></span>
+        <p class="adm-empty-title">No se pudieron cargar los pedidos</p>
+        <p class="adm-empty-text">Revisa la conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" class="adm-btn-primary mt-4" (click)="refresh()">Reintentar</button>
+      </div>
+    } @else if (groups().length === 0) {
+      <div class="adm-card adm-empty mt-4">
+        <span class="adm-empty-icon"><adm-icon [name]="query() ? 'search' : 'check'" /></span>
+        <p class="adm-empty-title">{{ emptyTitle() }}</p>
+        <p class="adm-empty-text">{{ emptyText() }}</p>
+        @if (query()) {
+          <button type="button" class="adm-btn-ghost mt-4" (click)="setQuery('')">Limpiar búsqueda</button>
+        }
       </div>
     } @else {
-      <div class="adm-stagger grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-        @for (card of cards(); track card.order.id) {
-          <article class="adm-card adm-order" [class.adm-order-late]="card.urgency === 'late'">
-            <!-- Cabecera -->
-            <header class="adm-order-head">
-              <div class="min-w-0">
-                <p class="adm-order-number">#{{ card.order.orderNumber }}</p>
-                <p class="adm-order-received">Recibido {{ card.received }}</p>
-              </div>
-              <span [class]="badgeClass(card.order.status)">{{ statusLabels[card.order.status] }}</span>
-            </header>
-
-            <!-- Cuándo entregar -->
-            <div
-              class="adm-order-when"
-              [class.adm-order-when-today]="card.urgency === 'today'"
-              [class.adm-order-when-late]="card.urgency === 'late'"
-            >
-              <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
-              <span class="min-w-0 flex-1"><span class="adm-order-when-label">Entregar</span> {{ card.delivery }}</span>
-              @if (card.urgency === 'late') {
-                <strong>Atrasado</strong>
-              } @else if (card.urgency === 'today') {
-                <strong>Hoy</strong>
-              }
-            </div>
-
-            <!-- Cliente y dirección -->
-            <section class="adm-order-section">
-              <p class="adm-order-customer">{{ card.order.customerName }}</p>
-              <div class="adm-order-contact">
-                <span class="adm-order-phone">{{ card.phoneDisplay }}</span>
-                <span class="flex gap-1.5">
-                  <a class="adm-order-action" [href]="card.telHref" aria-label="Llamar al cliente">
-                    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z" /></svg>
-                    Llamar
-                  </a>
-                  <a class="adm-order-action adm-order-action-wa" [href]="card.whatsappHref" target="_blank" rel="noopener" aria-label="Escribir al cliente por WhatsApp">
-                    <svg viewBox="0 0 32 32" class="h-3.5 w-3.5" fill="currentColor" aria-hidden="true"><path d="M16.04 3C9.4 3 4 8.4 4 15.04c0 2.12.56 4.18 1.62 6L4 29l8.16-1.58a12 12 0 0 0 3.88.66h.01C22.7 28.08 28.1 22.68 28.1 16.04 28.1 8.4 22.7 3 16.04 3Zm7.05 17.2c-.3.84-1.74 1.6-2.38 1.66-.6.06-1.38.08-2.22-.14-.51-.16-1.17-.38-2.02-.74-3.56-1.54-5.88-5.12-6.06-5.36-.18-.24-1.45-1.93-1.45-3.68 0-1.74.92-2.6 1.24-2.96.33-.35.71-.44.95-.44.24 0 .47.01.68.01.22.01.51-.08.8.61.3.71 1 2.45 1.08 2.63.09.18.15.39.03.62-.11.24-.17.39-.34.6-.17.21-.36.46-.51.62-.17.18-.35.37-.15.72.2.35.86 1.42 1.86 2.3 1.28 1.14 2.36 1.5 2.7 1.67.33.18.53.15.72-.09.2-.24.83-.96 1.05-1.29.22-.33.44-.27.74-.16.3.11 1.93.91 2.26 1.07.33.16.55.24.63.38.08.14.08.8-.22 1.64Z" /></svg>
-                    WhatsApp
-                  </a>
-                </span>
-              </div>
-              <p class="adm-order-address">{{ card.order.address }}</p>
-              <p class="adm-order-meta">
-                <a class="adm-order-link" [href]="card.mapHref" target="_blank" rel="noopener">Ver en el mapa</a>
-                @if (card.order.shippingLabel) {
-                  <span aria-hidden="true">·</span>
-                  <span [class.adm-order-warn]="card.shippingToConfirm">{{ card.order.shippingLabel }}</span>
-                }
-              </p>
-            </section>
-
-            <!-- Preparación -->
-            <section class="adm-order-section">
-              <p class="adm-order-section-title">Preparación</p>
-              @if (card.hasParty) {
-                <p class="adm-order-prep" [class.adm-order-prep-fried]="card.fried">
-                  <span class="adm-order-prep-dot" aria-hidden="true"></span>
-                  <span>
-                    <strong>Fiestas{{ card.partyUnits > 0 ? ' · ' + card.partyUnits + ' und' : '' }}:</strong>
-                    {{ card.fried ? 'fritos, listos para servir' : 'congelados' }}
-                  </span>
-                </p>
-              }
-              @if (card.hasBreakfast) {
-                <p class="adm-order-prep">
-                  <span class="adm-order-prep-dot" aria-hidden="true"></span>
-                  <span>
-                    <strong>Desayunos{{ card.breakfastUnits > 0 ? ' · ' + card.breakfastUnits + ' und' : '' }}:</strong>
-                    congelados, tamaño grande
-                  </span>
-                </p>
-              }
-
-              @if (card.lines.length > 0) {
-                <ul class="adm-order-items">
-                  @for (line of card.lines; track $index) {
-                    <li>
-                      <span class="adm-order-qty">{{ line.item.quantity }}×</span>
-                      <span class="min-w-0 flex-1">
-                        {{ line.item.productName }}
-                        @if (line.totalUnits) {
-                          <span class="adm-order-units">{{ line.totalUnits }} und</span>
-                        }
-                      </span>
-                      <span class="adm-order-amount">{{ line.item.subtotal | cop }}</span>
-                    </li>
-                  }
-                </ul>
-              } @else {
-                <p class="adm-order-empty">Sin detalle de productos.</p>
-              }
-            </section>
-
-            @if (card.order.notes) {
-              <div class="adm-order-note">
-                <p class="adm-order-note-label">Nota del cliente</p>
-                <p>{{ card.order.notes }}</p>
-              </div>
-            }
-
-            <!-- Pago y totales -->
-            <section class="adm-order-section">
-              <dl class="adm-order-totals">
-                <div><dt>Productos</dt><dd>{{ card.productsSubtotal | cop }}</dd></div>
-                @if (card.fryLine) {
-                  <div><dt>Picadas fritas</dt><dd>{{ card.fryLine.subtotal | cop }}</dd></div>
-                }
-                <div>
-                  <dt>Domicilio</dt>
-                  <dd>{{ card.order.shippingCost > 0 ? (card.order.shippingCost | cop) : 'Gratis' }}</dd>
-                </div>
-                <div class="adm-order-grand"><dt>Total</dt><dd>{{ card.order.total | cop }}</dd></div>
-              </dl>
-              <p class="adm-order-payment">
-                <span>Pago por <strong>{{ card.paymentLabel }}</strong></span>
-                @if (card.order.status !== 'cancelled') {
-                  <span [class.adm-order-paid]="card.paid" [class.adm-order-warn]="!card.paid">
-                    {{ card.paid ? 'Verificado' : 'Por verificar' }}
-                  </span>
-                }
-              </p>
-            </section>
-
-            <div class="adm-order-footer">
-              <app-status-slider [status]="card.order.status" (advance)="advanceStatus(card.order, $event)" />
-              @if (card.order.status !== 'delivered' && card.order.status !== 'cancelled') {
-                <button
-                  type="button"
-                  (click)="cancelOrder(card.order)"
-                  class="mt-2 w-full text-center text-[11px] font-medium transition hover:text-red-500"
-                  [style.color]="'var(--adm-text-muted)'"
-                >
-                  Cancelar pedido
-                </button>
-              }
-            </div>
-          </article>
+      @for (group of groups(); track group.key) {
+        @if (group.label) {
+          <div class="adm-day-head" [class.adm-day-head-late]="group.late">
+            <h2>{{ group.label }}</h2>
+            <span>{{ group.views.length }}</span>
+          </div>
         }
+        <div class="adm-orders-grid" [class.mt-4]="!group.label">
+          @for (view of group.views; track view.order.id) {
+            <article
+              class="adm-card adm-oc"
+              [class.adm-oc-late]="view.urgency === 'late'"
+              [class.adm-oc-done]="!view.active"
+            >
+              <header class="adm-oc-top">
+                <div class="min-w-0">
+                  <p class="adm-oc-number">#{{ view.number }}</p>
+                  <p class="adm-oc-name">{{ view.order.customerName }}</p>
+                </div>
+                <span class="adm-badge adm-badge-dot" [class]="'adm-tone-' + tones[view.order.status]">
+                  {{ statusLabels[view.order.status] }}
+                </span>
+              </header>
+
+              <div class="adm-oc-pills">
+                <span
+                  class="adm-pill"
+                  [class.adm-tone-warning]="view.urgency === 'today'"
+                  [class.adm-tone-danger]="view.urgency === 'late'"
+                >
+                  <adm-icon name="clock" />
+                  {{ view.urgency === 'late' ? 'Atrasado · ' : '' }}{{ view.delivery || 'Sin fecha de entrega' }}
+                </span>
+                @if (view.hasParty) {
+                  <span class="adm-pill" [class.adm-tone-accent]="view.fried">
+                    <adm-icon [name]="view.fried ? 'flame' : 'products'" />
+                    {{ view.fried ? 'Fritos' : 'Congelados' }}
+                  </span>
+                }
+              </div>
+
+              <section class="adm-oc-prep" aria-label="Preparación">
+                <p class="adm-oc-prep-title">
+                  <adm-icon name="pot" />
+                  {{ view.prepSummary || 'Preparación' }}
+                </p>
+                @if (view.lines.length > 0) {
+                  <ul class="adm-oc-items">
+                    @for (line of view.lines; track $index) {
+                      <li>
+                        <span class="adm-oc-qty">{{ line.item.quantity }}×</span>
+                        <span class="min-w-0 flex-1">
+                          {{ line.item.productName }}
+                          @if (line.totalUnits) {
+                            <span class="adm-oc-units">{{ line.totalUnits }} und</span>
+                          }
+                        </span>
+                        <span class="adm-oc-amount">{{ line.item.subtotal | cop }}</span>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <p class="adm-text-muted mt-1 text-xs">Sin detalle de productos.</p>
+                }
+                @if (view.hasBreakfast) {
+                  <p class="adm-text-muted mt-2 text-xs">Desayunos: congelados, tamaño grande.</p>
+                }
+              </section>
+
+              @if (view.order.notes) {
+                <div class="adm-oc-note">
+                  <adm-icon name="note" />
+                  <p class="min-w-0 flex-1">{{ view.order.notes }}</p>
+                </div>
+              }
+
+              <section class="adm-oc-place" aria-label="Entrega">
+                <p class="adm-oc-address">{{ view.order.address }}</p>
+                <p class="adm-oc-zone">
+                  {{ view.phoneDisplay }}
+                  @if (view.order.shippingLabel) {
+                    · <span [class.adm-oc-warn]="view.shippingToConfirm">{{ view.order.shippingLabel }}</span>
+                  }
+                </p>
+                <div class="adm-oc-actions">
+                  <a class="adm-oc-act" [href]="view.telHref" aria-label="Llamar al cliente">
+                    <adm-icon name="phone" /> Llamar
+                  </a>
+                  <a class="adm-oc-act adm-oc-act-wa" [href]="view.whatsappHref" target="_blank" rel="noopener" aria-label="Escribir al cliente por WhatsApp">
+                    <adm-icon name="whatsapp" /> WhatsApp
+                  </a>
+                  <a class="adm-oc-act" [href]="view.mapHref" target="_blank" rel="noopener" aria-label="Ver la dirección en el mapa">
+                    <adm-icon name="map" /> Mapa
+                  </a>
+                </div>
+              </section>
+
+              <section class="adm-oc-money" aria-label="Pago">
+                <div class="adm-oc-total">
+                  <div>
+                    <p class="adm-text-muted text-xs font-semibold">Total</p>
+                    <p class="adm-oc-total-value">{{ view.order.total | cop }}</p>
+                  </div>
+                  @if (view.order.status !== 'cancelled') {
+                    <span class="adm-badge" [class]="view.paid ? 'adm-tone-success' : 'adm-tone-warning'">
+                      <adm-icon [name]="view.paid ? 'check' : 'wallet'" class="!h-3.5 !w-3.5" />
+                      {{ view.paymentLabel }} · {{ view.paid ? 'verificado' : 'por verificar' }}
+                    </span>
+                  }
+                </div>
+                <p class="adm-oc-breakdown">
+                  Productos {{ view.productsSubtotal | cop }}
+                  @if (view.fryLine) {
+                    · Fritas {{ view.fryLine.subtotal | cop }}
+                  }
+                  · Domicilio {{ view.order.shippingCost > 0 ? (view.order.shippingCost | cop) : 'gratis' }}
+                </p>
+                @if (view.order.receiptUrl) {
+                  <a class="adm-oc-receipt" [href]="view.order.receiptUrl" target="_blank" rel="noopener">
+                    <adm-icon name="receipt" /> Ver comprobante
+                  </a>
+                }
+              </section>
+
+              <footer class="adm-oc-foot">
+                <app-status-slider [status]="view.order.status" [disabled]="busyId() === view.order.id" (advance)="advance(view, $event)" />
+                <div class="adm-oc-foot-meta">
+                  <span>Recibido {{ view.received }}</span>
+                  @if (view.active) {
+                    <button type="button" class="adm-oc-cancel" (click)="askCancel(view)">Cancelar pedido</button>
+                  }
+                </div>
+              </footer>
+            </article>
+          }
+        </div>
+      }
+
+      @if (hiddenHistory() > 0) {
+        <div class="mt-5 flex justify-center">
+          <button type="button" class="adm-btn-ghost" (click)="historyLimit.set(historyLimit() + historyPage)">
+            Ver {{ hiddenHistory() > historyPage ? historyPage : hiddenHistory() }} más
+          </button>
+        </div>
+      }
+    }
+
+    @if (cancelling(); as view) {
+      <div class="adm-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
+        <div class="adm-modal-backdrop" (click)="cancelling.set(null)" aria-hidden="true"></div>
+        <div class="adm-modal adm-card adm-modal-panel">
+          <div class="p-6 pt-7">
+            <h2 id="cancel-title" class="adm-sheet-title">¿Cancelar el pedido #{{ view.number }}?</h2>
+            <p class="adm-text-secondary mt-2 text-sm leading-relaxed">
+              {{ view.order.customerName }} · {{ view.order.total | cop }}. El pedido sale de la lista y no se puede reactivar.
+              Después podrás avisarle al cliente por WhatsApp.
+            </p>
+            <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button type="button" class="adm-btn-ghost" (click)="cancelling.set(null)">Volver</button>
+              <button type="button" class="adm-btn-danger-solid" (click)="confirmCancel(view)">Sí, cancelar pedido</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    }
+
+    @if (toast(); as t) {
+      <div class="adm-toast adm-float-bottom" role="status" aria-live="polite">
+        <p class="adm-toast-text">
+          <strong>{{ t.title }}</strong>
+          {{ t.text }}
+        </p>
+        @if (t.whatsappHref) {
+          <a class="adm-toast-action" [href]="t.whatsappHref" target="_blank" rel="noopener" (click)="dismissToast()">
+            <adm-icon name="whatsapp" /> Avisar
+          </a>
+        }
+        <button type="button" class="adm-toast-close" (click)="dismissToast()" aria-label="Cerrar aviso">
+          <adm-icon name="close" />
+        </button>
       </div>
     }
   `,
 })
-export class Orders implements OnInit {
-  private readonly orderService = inject(OrderService);
-  private readonly orderNotify = inject(AdminOrderNotifyService);
-  private readonly destroyRef = inject(DestroyRef);
+export class Orders {
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  readonly store = inject(AdminOrdersStore);
 
+  readonly tabs = TABS;
   readonly statusLabels = ORDER_STATUS_LABELS;
-  readonly statusOptions = Object.keys(ORDER_STATUS_LABELS) as OrderStatus[];
-  readonly orders = signal<Order[]>([]);
-  readonly loading = signal(true);
-  readonly filter = signal<Filter>('all');
+  readonly tones = STATUS_TONES;
+  readonly historyPage = HISTORY_PAGE;
 
-  private readonly badgeClasses: Record<OrderStatus, string> = {
-    pending_payment: 'adm-badge-warning',
-    payment_validated: 'adm-badge-info',
-    preparing: 'adm-badge-violet',
-    on_the_way: 'adm-badge-blue',
-    delivered: 'adm-badge-success',
-    cancelled: 'adm-badge-muted',
-  };
-
-  readonly filtered = computed(() => {
-    const f = this.filter();
-    const all = this.orders();
-    return f === 'all' ? all : all.filter((o) => o.status === f);
+  private readonly params = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
   });
 
-  readonly cards = computed<OrderCard[]>(() => {
-    const today = this.todayIso();
-    return this.filtered().map((order) => this.toCard(order, today));
+  readonly activeTab = computed<TabKey>(() => {
+    const key = this.params().get('ver') as TabKey | null;
+    return TABS.some((t) => t.key === key) ? (key as TabKey) : 'activos';
   });
 
-  readonly countByStatus = computed(() => {
-    const counts = {} as Record<OrderStatus, number>;
-    for (const status of this.statusOptions) {
-      counts[status] = 0;
+  /** Búsqueda local (inmediata); la URL se actualiza para poder compartirla. */
+  private lastUrlQuery = this.route.snapshot.queryParamMap.get('q') ?? '';
+  readonly query = signal(this.lastUrlQuery);
+
+  readonly historyLimit = signal(HISTORY_PAGE);
+  readonly busyId = signal<string | null>(null);
+  readonly cancelling = signal<OrderView | null>(null);
+  readonly toast = signal<Toast | null>(null);
+  private toastTimer: ReturnType<typeof setTimeout> | null = null;
+  private toastSeq = 0;
+
+  private readonly views = computed(() => {
+    const today = todayIso();
+    return this.store.orders().map((order) => toOrderView(order, today));
+  });
+
+  private readonly searched = computed(() => {
+    const q = this.query().trim().toLowerCase().replace(/^#/, '');
+    if (!q) {
+      return this.views();
     }
-    for (const order of this.orders()) {
-      counts[order.status] = (counts[order.status] ?? 0) + 1;
-    }
-    return counts;
+    const digits = q.replace(/[^0-9]/g, '');
+    return this.views().filter(
+      (v) =>
+        v.number.toLowerCase().includes(q) ||
+        v.order.customerName.toLowerCase().includes(q) ||
+        (digits.length >= 4 && nationalPhone(v.order.customerPhone).includes(digits)),
+    );
   });
 
-  badgeClass(status: OrderStatus): string {
-    return 'adm-badge ' + this.badgeClasses[status];
-  }
+  private readonly inTab = computed(() => {
+    const tab = TABS.find((t) => t.key === this.activeTab()) ?? TABS[0];
+    return this.searched().filter((v) => tab.statuses.includes(v.order.status));
+  });
 
-  async ngOnInit(): Promise<void> {
-    await this.load();
+  readonly hiddenHistory = computed(() =>
+    this.activeTab() === 'historial' ? Math.max(0, this.inTab().length - this.historyLimit()) : 0,
+  );
 
-    const stopLive = this.orderNotify.onChange(() => {
-      void this.refreshSilently();
+  readonly groups = computed<DayGroup[]>(() => {
+    const list = this.inTab();
+    if (this.activeTab() === 'historial') {
+      const recent = [...list]
+        .sort((a, b) => (b.order.updatedAt ?? b.order.createdAt ?? '').localeCompare(a.order.updatedAt ?? a.order.createdAt ?? ''))
+        .slice(0, this.historyLimit());
+      return recent.length ? [{ key: 'historial', label: '', late: false, views: recent }] : [];
+    }
+
+    const today = todayIso();
+    const sorted = [...list].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
+    const groups: DayGroup[] = [];
+    for (const view of sorted) {
+      const label = dayGroupLabel(view.dateIso, today);
+      const last = groups[groups.length - 1];
+      if (last && last.label === label) {
+        last.views.push(view);
+      } else {
+        groups.push({ key: label, label, late: label === 'Atrasados', views: [view] });
+      }
+    }
+    return groups;
+  });
+
+  readonly emptyTitle = computed(() => {
+    if (this.query()) {
+      return 'Sin resultados';
+    }
+    switch (this.activeTab()) {
+      case 'verificar':
+        return 'No hay pagos por verificar';
+      case 'preparar':
+        return 'Nada por preparar';
+      case 'cocina':
+        return 'Nada en cocina';
+      case 'camino':
+        return 'Nada en camino';
+      case 'historial':
+        return 'Aún no hay historial';
+      default:
+        return 'Todo al día';
+    }
+  });
+
+  readonly emptyText = computed(() =>
+    this.query()
+      ? `Ningún pedido coincide con “${this.query()}” en esta pestaña.`
+      : this.activeTab() === 'historial'
+        ? 'Aquí quedan los pedidos entregados y cancelados.'
+        : 'Cuando llegue un pedido sonará una alerta y aparecerá aquí.',
+  );
+
+  constructor() {
+    this.store.start();
+    // Si llega una búsqueda por enlace (por ejemplo, desde Inicio), se aplica.
+    effect(() => {
+      const fromUrl = this.params().get('q') ?? '';
+      if (fromUrl !== this.lastUrlQuery) {
+        this.lastUrlQuery = fromUrl;
+        this.query.set(fromUrl);
+      }
     });
-    this.destroyRef.onDestroy(stopLive);
+    inject(DestroyRef).onDestroy(() => this.clearToastTimer());
   }
 
-  async refreshSilently(): Promise<void> {
-    try {
-      this.orders.set(await this.orderService.list());
-    } catch {
-      /* Mantiene la lista actual si falla la actualización en segundo plano. */
-    }
+  tabCount(tab: TabDef): number {
+    const counts = this.store.counts();
+    return tab.statuses.reduce((acc, status) => acc + counts[status], 0);
   }
 
-  async load(): Promise<void> {
-    this.loading.set(true);
-    try {
-      this.orders.set(await this.orderService.list());
-    } catch (err) {
-      console.error('No se pudieron cargar los pedidos', err);
-      this.orders.set([]);
-    } finally {
-      this.loading.set(false);
-    }
+  setTab(key: TabKey): void {
+    this.historyLimit.set(HISTORY_PAGE);
+    this.updateParams({ ver: key === 'activos' ? null : key });
   }
 
-  async advanceStatus(order: Order, next: OrderStatus): Promise<void> {
-    await this.setStatus(order, next);
+  setQuery(value: string): void {
+    this.query.set(value);
+    this.lastUrlQuery = value.trim() ? value : '';
+    this.updateParams({ q: value.trim() ? value : null });
   }
 
-  async cancelOrder(order: Order): Promise<void> {
-    const ok = confirm(`¿Cancelar el pedido #${order.orderNumber}? Esta acción no se puede revertir.`);
-    if (!ok) {
+  refresh(): void {
+    void this.store.load();
+  }
+
+  async advance(view: OrderView, next: OrderStatus): Promise<void> {
+    await this.changeStatus(view, next);
+  }
+
+  askCancel(view: OrderView): void {
+    this.cancelling.set(view);
+  }
+
+  async confirmCancel(view: OrderView): Promise<void> {
+    this.cancelling.set(null);
+    await this.changeStatus(view, 'cancelled');
+  }
+
+  dismissToast(): void {
+    this.clearToastTimer();
+    this.toast.set(null);
+  }
+
+  private async changeStatus(view: OrderView, status: OrderStatus): Promise<void> {
+    if (!view.order.id) {
       return;
     }
-    await this.setStatus(order, 'cancelled');
-  }
-
-  private toCard(order: Order, today: string): OrderCard {
-    const fryLine = order.items.find((item) => isFryServiceItem(item)) ?? null;
-    const lines: OrderLine[] = order.items
-      .filter((item) => item !== fryLine)
-      .map((item) => ({
-        item,
-        totalUnits: item.units ? item.units * item.quantity : null,
-      }));
-
-    const party = lines.filter((line) => line.item.category !== 'breakfast');
-    const breakfast = lines.filter((line) => line.item.category === 'breakfast');
-    const sumUnits = (list: OrderLine[]) =>
-      list.reduce((acc, line) => acc + (line.totalUnits ?? 0), 0);
-
-    const active = order.status !== 'delivered' && order.status !== 'cancelled';
-    const date = order.deliveryDate?.split('T')[0] ?? '';
-    let urgency: OrderCard['urgency'] = null;
-    if (active && date) {
-      urgency = date < today ? 'late' : date === today ? 'today' : null;
-    }
-
-    const time = order.deliveryTime ? formatTime12(order.deliveryTime.slice(0, 5)) : '';
-    const phone = this.nationalPhone(order.customerPhone);
-    const firstName = order.customerName.trim().split(/\s+/)[0] ?? '';
-    const greeting = `¡Hola ${firstName}! Te escribimos de DelisAna por tu pedido #${order.orderNumber}.`;
-    const place = `${order.address}, Atlántico, Colombia`;
-
-    return {
-      order,
-      lines,
-      fryLine,
-      fried: order.fried ?? fryLine !== null,
-      productsSubtotal: lines.reduce((acc, line) => acc + line.item.subtotal, 0),
-      partyUnits: sumUnits(party),
-      breakfastUnits: sumUnits(breakfast),
-      hasParty: party.length > 0,
-      hasBreakfast: breakfast.length > 0,
-      received: this.lowerFirst(formatStampCo(order.createdAt)),
-      delivery: [formatFriendlyDate(date), time].filter(Boolean).join(' · '),
-      urgency,
-      phoneDisplay: this.displayPhone(phone),
-      telHref: `tel:+57${phone}`,
-      whatsappHref: `https://wa.me/57${phone}?text=${encodeURIComponent(greeting)}`,
-      mapHref: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place)}`,
-      shippingToConfirm: (order.shippingLabel ?? '').toLowerCase().includes('confirmar'),
-      paymentLabel: order.paymentMethod ? PAYMENT_LABELS[order.paymentMethod] : 'método no registrado',
-      paid: !!order.paymentValidated || (order.status !== 'pending_payment' && order.status !== 'cancelled'),
-    };
-  }
-
-  /** Solo dígitos y sin el indicativo 57 (los clientes lo escriben de varias formas). */
-  private nationalPhone(raw: string): string {
-    const digits = (raw ?? '').replace(/[^0-9]/g, '');
-    return digits.length === 12 && digits.startsWith('57') ? digits.slice(2) : digits;
-  }
-
-  private displayPhone(digits: string): string {
-    return digits.length === 10
-      ? `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}`
-      : digits;
-  }
-
-  /** "Hoy, 2:15 p. m." → "hoy, 2:15 p. m." para leerse tras "Recibido". */
-  private lowerFirst(text: string): string {
-    return /^(Hoy|Ayer)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
-  }
-
-  private todayIso(): string {
-    const now = new Date();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    return `${now.getFullYear()}-${m}-${d}`;
-  }
-
-  private async setStatus(order: Order, status: OrderStatus): Promise<void> {
-    if (!order.id) {
-      return;
-    }
+    this.busyId.set(view.order.id);
     try {
-      await this.orderService.updateStatus(order.id, status);
-      this.orders.update((list) =>
-        list.map((o) =>
-          o.id === order.id
-            ? {
-                ...o,
-                status,
-                paymentValidated: o.paymentValidated || status === 'payment_validated',
-              }
-            : o,
-        ),
-      );
+      await this.store.setStatus(view.order, status);
+      const updated: Order = { ...view.order, status };
+      const fresh = toOrderView(updated);
+      const message = customerMessage(fresh, status, updated.total);
+      this.showToast({
+        title: `#${view.number} · ${ORDER_STATUS_LABELS[status]}`,
+        text: `¿Le avisas a ${view.firstName || 'el cliente'}?`,
+        whatsappHref: whatsappLink(nationalPhone(updated.customerPhone), message),
+      });
+      if ('vibrate' in navigator) {
+        navigator.vibrate(30);
+      }
     } catch (err) {
       console.error('No se pudo actualizar el estado', err);
+      this.showToast({
+        title: 'No se pudo actualizar el pedido',
+        text: 'Revisa la conexión e inténtalo de nuevo.',
+        whatsappHref: null,
+        error: true,
+      });
+    } finally {
+      this.busyId.set(null);
     }
+  }
+
+  private showToast(toast: Omit<Toast, 'id'>): void {
+    this.clearToastTimer();
+    this.toast.set({ ...toast, id: ++this.toastSeq });
+    this.toastTimer = setTimeout(() => this.toast.set(null), 9000);
+  }
+
+  private clearToastTimer(): void {
+    if (this.toastTimer) {
+      clearTimeout(this.toastTimer);
+      this.toastTimer = null;
+    }
+  }
+
+  private updateParams(params: Record<string, string | null>): void {
+    void this.router.navigate([], {
+      relativeTo: this.route,
+      queryParams: params,
+      queryParamsHandling: 'merge',
+      replaceUrl: true,
+    });
   }
 }

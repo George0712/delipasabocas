@@ -10,9 +10,9 @@ export const environment = {
     bancolombiaAccount: '123 456 78910',
     bancolombiaHolder: 'Deli Pasabocas',
     nequiQrImage: '/nequi-qr2.jpeg',
-    /** Picadas fritas (fiestas): valor por cada 100 und y mínimo para freír. */
+    /** Picadas fritas (fiestas): valor por cada 100 und o fracción. */
     frying: {
-      pricePer100: 20000,
+      pricePer100: 10000,
     },
     /** Máximo de unidades del mismo producto en un pedido. */
     maxPerProduct: 30,

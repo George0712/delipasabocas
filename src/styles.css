@@ -3,7 +3,6 @@
 @import './app/features/client/catalog.css';
 @import './app/features/client/flow.css';
 @import './app/features/client/tracking.css';
-@import './app/features/admin/admin-theme.css';
 
 /* Paleta de marca DelisAna */
 @theme {

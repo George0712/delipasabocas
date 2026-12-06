@@ -1,0 +1,266 @@
+import {
+  Order,
+  OrderItem,
+  OrderStatus,
+  ORDER_STATUS_FLOW,
+  PaymentMethod,
+} from '../../../core/models/order.model';
+import {
+  formatCop,
+  formatFriendlyDate,
+  formatStampCo,
+  formatTime12,
+  isFryServiceItem,
+} from '../../../shared/utils/format';
+
+/**
+ * Vista de un pedido para el panel: todo lo que hace falta para atenderlo,
+ * ya calculado (piezas, fritos, contacto, urgencia y siguiente paso).
+ */
+export interface OrderLine {
+  item: OrderItem;
+  /** Piezas totales de la línea (cantidad × unidades del producto). */
+  totalUnits: number | null;
+}
+
+export type OrderUrgency = 'today' | 'late' | null;
+
+export interface OrderView {
+  order: Order;
+  number: string;
+  lines: OrderLine[];
+  fryLine: OrderItem | null;
+  fried: boolean;
+  productsSubtotal: number;
+  partyUnits: number;
+  breakfastUnits: number;
+  hasParty: boolean;
+  hasBreakfast: boolean;
+  /** "75 und de fiesta, fritos · 20 und de desayuno". */
+  prepSummary: string;
+  received: string;
+  /** Fecha de entrega (YYYY-MM-DD). */
+  dateIso: string;
+  /** "3:00 p. m." (vacío si no hay hora). */
+  timeLabel: string;
+  /** "Hoy, sábado 6 dic · 3:00 p. m.". */
+  delivery: string;
+  /** Para mensajes: "hoy a las 3:00 p. m." · "el lunes 8 de diciembre". */
+  deliveryPhrase: string;
+  urgency: OrderUrgency;
+  /** Clave para ordenar por entrega (fecha + hora). */
+  sortKey: string;
+  active: boolean;
+  firstName: string;
+  phoneDisplay: string;
+  telHref: string;
+  /** WhatsApp con el mensaje que corresponde al estado actual. */
+  whatsappHref: string;
+  mapHref: string;
+  shippingToConfirm: boolean;
+  paymentLabel: string;
+  /** Pago verificado (o el pedido ya avanzó más allá de "Pendiente pago"). */
+  paid: boolean;
+  nextStatus: OrderStatus | null;
+}
+
+export const PAYMENT_LABELS: Record<PaymentMethod, string> = {
+  nequi: 'Nequi',
+  bancolombia: 'Bancolombia',
+};
+
+/** Verbo del siguiente paso, tal como lo hace quien atiende el pedido. */
+export const NEXT_ACTION_LABELS: Record<OrderStatus, string> = {
+  pending_payment: 'Confirmar pago',
+  payment_validated: 'Empezar a preparar',
+  preparing: 'Enviar pedido',
+  on_the_way: 'Marcar entregado',
+  delivered: '',
+  cancelled: '',
+};
+
+/** Tono visual de cada estado (clases adm-tone-*). */
+export const STATUS_TONES: Record<OrderStatus, string> = {
+  pending_payment: 'warning',
+  payment_validated: 'info',
+  preparing: 'accent',
+  on_the_way: 'blue',
+  delivered: 'success',
+  cancelled: 'muted',
+};
+
+export function isActiveStatus(status: OrderStatus): boolean {
+  return status !== 'delivered' && status !== 'cancelled';
+}
+
+export function nextStatusOf(status: OrderStatus): OrderStatus | null {
+  const idx = ORDER_STATUS_FLOW.indexOf(status);
+  return idx === -1 || idx >= ORDER_STATUS_FLOW.length - 1 ? null : ORDER_STATUS_FLOW[idx + 1];
+}
+
+export function todayIso(now = new Date()): string {
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${now.getFullYear()}-${m}-${d}`;
+}
+
+export function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return todayIso(new Date(y, m - 1, d + days));
+}
+
+/** Solo dígitos y sin el indicativo 57 (los clientes lo escriben de varias formas). */
+export function nationalPhone(raw: string): string {
+  const digits = (raw ?? '').replace(/[^0-9]/g, '');
+  return digits.length === 12 && digits.startsWith('57') ? digits.slice(2) : digits;
+}
+
+function displayPhone(digits: string): string {
+  return digits.length === 10 ? `${digits.slice(0, 3)} ${digits.slice(3, 6)} ${digits.slice(6)}` : digits;
+}
+
+/** "Hoy, 2:15 p. m." → "hoy, 2:15 p. m." para leerse tras "Recibido". */
+function lowerFirst(text: string): string {
+  return /^(Hoy|Ayer)/.test(text) ? text.charAt(0).toLowerCase() + text.slice(1) : text;
+}
+
+export function trackingUrl(orderNumber: string): string {
+  const origin = typeof location !== 'undefined' ? location.origin : '';
+  return `${origin}/seguimiento/${encodeURIComponent(orderNumber)}`;
+}
+
+/** Mensaje de WhatsApp para el cliente según el estado del pedido. */
+export function customerMessage(
+  view: Pick<OrderView, 'firstName' | 'number' | 'deliveryPhrase' | 'paymentLabel'>,
+  status: OrderStatus,
+  total: number,
+): string {
+  const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
+  const n = `#${view.number}`;
+  const link = trackingUrl(view.number);
+  switch (status) {
+    case 'pending_payment':
+      return `${hi} Recibimos tu pedido ${n} en DelisAna. Para confirmarlo, envíanos por aquí el comprobante del pago por ${view.paymentLabel} de ${formatCop(total)}.`;
+    case 'payment_validated':
+      return `${hi} Confirmamos el pago de tu pedido ${n} y quedó agendado para ${view.deliveryPhrase || 'la fecha acordada'}. Puedes seguirlo aquí: ${link}`;
+    case 'preparing':
+      return `${hi} Ya estamos preparando tu pedido ${n}. Puedes seguirlo aquí: ${link}`;
+    case 'on_the_way':
+      return `${hi} Tu pedido ${n} va en camino. Síguelo en vivo: ${link}`;
+    case 'delivered':
+      return `${hi} Tu pedido ${n} fue entregado. ¡Gracias por elegir DelisAna! Que lo disfruten.`;
+    case 'cancelled':
+      return `Hola${view.firstName ? ' ' + view.firstName : ''}, tu pedido ${n} fue cancelado. Si tienes alguna duda, escríbenos por aquí.`;
+  }
+}
+
+export function whatsappLink(phone: string, message: string): string {
+  return `https://wa.me/57${phone}?text=${encodeURIComponent(message)}`;
+}
+
+export function toOrderView(order: Order, today = todayIso()): OrderView {
+  const fryLine = order.items.find((item) => isFryServiceItem(item)) ?? null;
+  const lines: OrderLine[] = order.items
+    .filter((item) => item !== fryLine)
+    .map((item) => ({ item, totalUnits: item.units ? item.units * item.quantity : null }));
+
+  const party = lines.filter((line) => line.item.category !== 'breakfast');
+  const breakfast = lines.filter((line) => line.item.category === 'breakfast');
+  const sumUnits = (list: OrderLine[]) => list.reduce((acc, line) => acc + (line.totalUnits ?? 0), 0);
+  const partyUnits = sumUnits(party);
+  const breakfastUnits = sumUnits(breakfast);
+  const fried = order.fried ?? fryLine !== null;
+
+  const active = isActiveStatus(order.status);
+  const dateIso = order.deliveryDate?.split('T')[0] ?? '';
+  let urgency: OrderUrgency = null;
+  if (active && dateIso) {
+    urgency = dateIso < today ? 'late' : dateIso === today ? 'today' : null;
+  }
+
+  const time24 = order.deliveryTime ? order.deliveryTime.slice(0, 5) : '';
+  const timeLabel = time24 ? formatTime12(time24) : '';
+  const phone = nationalPhone(order.customerPhone);
+  const firstName = order.customerName.trim().split(/\s+/)[0] ?? '';
+  const number = order.orderNumber ?? '';
+  const delivery = [formatFriendlyDate(dateIso), timeLabel].filter(Boolean).join(' · ');
+  const paymentLabel = order.paymentMethod ? PAYMENT_LABELS[order.paymentMethod] : 'transferencia';
+
+  const prep: string[] = [];
+  if (party.length > 0) {
+    const units = partyUnits > 0 ? `${partyUnits} und de fiesta` : 'Fiesta';
+    prep.push(`${units}, ${fried ? 'fritos' : 'congelados'}`);
+  }
+  if (breakfast.length > 0) {
+    prep.push(breakfastUnits > 0 ? `${breakfastUnits} und de desayuno` : 'Desayuno');
+  }
+
+  const view: OrderView = {
+    order,
+    number,
+    lines,
+    fryLine,
+    fried,
+    productsSubtotal: lines.reduce((acc, line) => acc + line.item.subtotal, 0),
+    partyUnits,
+    breakfastUnits,
+    hasParty: party.length > 0,
+    hasBreakfast: breakfast.length > 0,
+    prepSummary: prep.join(' · '),
+    received: lowerFirst(formatStampCo(order.createdAt)),
+    dateIso,
+    timeLabel,
+    delivery,
+    deliveryPhrase: deliveryPhrase(dateIso, timeLabel, today),
+    urgency,
+    sortKey: `${dateIso || '9999-99-99'}T${time24 || '99:99'}`,
+    active,
+    firstName,
+    phoneDisplay: displayPhone(phone),
+    telHref: `tel:+57${phone}`,
+    whatsappHref: '',
+    mapHref: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
+      `${order.address}, Atlántico, Colombia`,
+    )}`,
+    shippingToConfirm: (order.shippingLabel ?? '').toLowerCase().includes('confirmar'),
+    paymentLabel,
+    paid: !!order.paymentValidated || (order.status !== 'pending_payment' && order.status !== 'cancelled'),
+    nextStatus: nextStatusOf(order.status),
+  };
+  view.whatsappHref = whatsappLink(phone, customerMessage(view, order.status, order.total));
+  return view;
+}
+
+/** "hoy a las 3:00 p. m." · "mañana" · "el lunes 8 de diciembre a las 7:30 a. m.". */
+export function deliveryPhrase(dateIso: string, timeLabel: string, today = todayIso()): string {
+  if (!dateIso) {
+    return '';
+  }
+  let day: string;
+  if (dateIso === today) {
+    day = 'hoy';
+  } else if (dateIso === addDaysIso(today, 1)) {
+    day = 'mañana';
+  } else {
+    const text = formatFriendlyDate(dateIso);
+    day = `el ${text.charAt(0).toLowerCase()}${text.slice(1)}`;
+  }
+  return timeLabel ? `${day} a las ${timeLabel}` : day;
+}
+
+/** Encabezado del grupo por día de entrega: "Atrasados", "Hoy", "Mañana"… */
+export function dayGroupLabel(dateIso: string, today = todayIso()): string {
+  if (!dateIso) {
+    return 'Sin fecha';
+  }
+  if (dateIso < today) {
+    return 'Atrasados';
+  }
+  if (dateIso === today) {
+    return 'Hoy';
+  }
+  if (dateIso === addDaysIso(today, 1)) {
+    return 'Mañana';
+  }
+  return formatFriendlyDate(dateIso);
+}

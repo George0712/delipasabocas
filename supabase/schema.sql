@@ -488,3 +488,6 @@ where not exists (select 1 from public.products where kind = 'combo');
 -- fritos, unidades y línea por ítem):
 -- ver supabase/migrations/20261206_pedidos_info_admin.sql
 -- ---------------------------------------------------------------------
+-- Picadas fritas a $10.000 por cada 100 und o fracción:
+-- ver supabase/migrations/20261207_fritas_por_bloque.sql
+-- ---------------------------------------------------------------------

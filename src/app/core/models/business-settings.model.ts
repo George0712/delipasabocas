@@ -35,7 +35,7 @@ export const SETTINGS_SECTIONS: SettingsSection[] = [
   {
     id: 'frying',
     label: 'Picadas fritas',
-    description: 'Valor del servicio de freír por cada 100 unidades.',
+    description: 'Valor del servicio de freír por cada 100 unidades o fracción.',
   },
 ];
 

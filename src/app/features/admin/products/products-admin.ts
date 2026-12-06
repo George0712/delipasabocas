@@ -20,36 +20,40 @@ import { CampaignService } from '../../../core/services/campaign.service';
 import { ProductService } from '../../../core/services/product.service';
 import { CustomSelect } from '../../../shared/components/custom-select/custom-select';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
+import { AppImg } from '../../../shared/components/app-img/app-img';
+import { productPhotoUrl } from '../../../shared/data/stock-photos';
+import { AdmIcon } from '../shared/adm-icon';
 
 type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 
 @Component({
   selector: 'app-products-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, CustomSelect],
+  imports: [ReactiveFormsModule, CopPipe, CustomSelect, AdmIcon, AppImg],
   template: `
-    <div class="mb-6 flex items-center justify-between gap-3">
+    <header class="adm-pagehead">
       <div>
         <h1 class="adm-heading">Productos</h1>
-        <p class="adm-subheading">Picadas de desayuno, pasabocas para fiestas y combos de campaña.</p>
+        <p class="adm-subheading">Lo que ven tus clientes en la tienda. Apaga un producto para ocultarlo sin borrarlo.</p>
       </div>
-      <button type="button" (click)="openCreate()" class="adm-btn-primary flex shrink-0 items-center gap-1.5">
-        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
-          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-        </svg>
+      <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
+        <adm-icon name="plus" />
         Nuevo
       </button>
-    </div>
+    </header>
 
-    <div class="mb-4 flex flex-wrap gap-2">
+    <div class="adm-scroller mb-4" role="tablist" aria-label="Filtrar productos">
       @for (f of filters; track f.value) {
         <button
           type="button"
+          role="tab"
           (click)="filter.set(f.value)"
           class="adm-chip"
           [class.adm-chip-active]="filter() === f.value"
+          [attr.aria-selected]="filter() === f.value"
         >
           {{ f.label }}
+          <span class="adm-chip-count">{{ countFor(f.value) }}</span>
         </button>
       }
     </div>
@@ -59,81 +63,83 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
     }
 
     @if (loading()) {
-      <p class="adm-text-muted text-sm">Cargando...</p>
+      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+        @for (i of [1, 2, 3]; track i) {
+          <div class="adm-card adm-prod">
+            <div class="adm-skeleton h-[4.75rem] w-[4.75rem] shrink-0 rounded-[0.95rem]"></div>
+            <div class="flex-1 space-y-2 pt-1"><div class="adm-skeleton h-4 w-32"></div><div class="adm-skeleton h-3 w-24"></div><div class="adm-skeleton h-5 w-20"></div></div>
+          </div>
+        }
+      </div>
     } @else if (filtered().length === 0) {
-      <div class="adm-card p-8 text-center">
-        <p class="adm-text-muted text-sm">No hay productos en este filtro.</p>
+      <div class="adm-card adm-empty">
+        <span class="adm-empty-icon"><adm-icon name="products" /></span>
+        <p class="adm-empty-title">No hay productos aquí</p>
+        <p class="adm-empty-text">Crea uno nuevo o cambia de filtro.</p>
+        <button type="button" (click)="openCreate()" class="adm-btn-primary mt-4"><adm-icon name="plus" /> Nuevo producto</button>
       </div>
     } @else {
-      <div class="adm-stagger grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      @if (hiddenCount() > 0 && filter() === 'all') {
+        <p class="adm-text-muted mb-3 text-xs">
+          {{ hiddenCount() }} {{ hiddenCount() === 1 ? 'producto oculto' : 'productos ocultos' }}: tus clientes no los ven hasta que los actives.
+        </p>
+      }
+      <div class="adm-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
         @for (product of filtered(); track product.id) {
-          <div class="adm-card adm-card-interactive flex flex-col p-4">
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <p class="adm-text truncate text-sm font-bold">{{ product.name }}</p>
-                <p class="adm-text-muted truncate text-xs">{{ product.description }}</p>
-                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                  <span
-                    class="adm-badge"
-                    [class.adm-badge-warning]="product.category === 'breakfast'"
-                    [class.adm-badge-blue]="product.category === 'party'"
-                  >
-                    {{ categoryLabels[product.category] }}
-                  </span>
-                  <span
-                    class="adm-badge"
-                    [class.adm-badge-violet]="isCombo(product)"
-                    [class.adm-badge-info]="!isCombo(product)"
-                  >
-                    {{ isCombo(product) ? 'Combo' : 'Bandeja' }}
-                  </span>
-                  @if (campaignName(product.campaignId); as name) {
-                    <span class="adm-badge adm-badge-danger">🎁 {{ name }}</span>
+          <article class="adm-card adm-prod" [class.adm-prod-off]="!product.available">
+            <app-img imgClass="adm-prod-thumb" [src]="photo(product)" [alt]="product.name" />
+            <div class="flex min-w-0 flex-1 flex-col">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <p class="adm-prod-name truncate">{{ product.name }}</p>
+                  @if (product.description) {
+                    <p class="adm-prod-desc">{{ product.description }}</p>
                   }
                 </div>
+                <button
+                  type="button"
+                  role="switch"
+                  class="adm-switch mt-0.5"
+                  [attr.aria-checked]="product.available"
+                  [attr.aria-label]="(product.available ? 'Ocultar ' : 'Mostrar ') + product.name + ' en la tienda'"
+                  [title]="product.available ? 'Visible en la tienda' : 'Oculto'"
+                  [disabled]="togglingId() === product.id"
+                  (click)="toggleAvailability(product)"
+                ></button>
               </div>
-              <span
-                class="adm-badge"
-                [class.adm-badge-success]="product.available"
-                [class.adm-badge-muted]="!product.available"
-              >
-                {{ product.available ? 'Disponible' : 'Oculto' }}
-              </span>
-            </div>
-
-            <div class="adm-divider mt-3 flex items-center justify-between border-t pt-3">
-              <div>
-                <span class="adm-text-primary text-lg font-bold">{{ product.price | cop }}</span>
-                @if (product.referencePrice && product.referencePrice > product.price) {
-                  <span class="adm-text-muted ml-1.5 text-xs line-through">
-                    {{ product.referencePrice | cop }}
-                  </span>
-                }
-              </div>
-              <span class="adm-text-muted text-xs">
-                {{ product.units }} und
+              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                <span class="adm-badge" [class.adm-badge-warning]="product.category === 'breakfast'" [class.adm-badge-accent]="product.category === 'party'">
+                  {{ categoryLabels[product.category] }}
+                </span>
                 @if (isCombo(product)) {
-                  · {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}
+                  <span class="adm-badge adm-badge-violet">Combo · {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}</span>
                 }
-              </span>
+                @if (campaignName(product.campaignId); as name) {
+                  <span class="adm-badge adm-badge-danger">{{ name }}</span>
+                }
+                @if (!product.available) {
+                  <span class="adm-badge adm-badge-muted">Oculto</span>
+                }
+              </div>
+              <div class="mt-auto flex items-end justify-between gap-2 pt-2">
+                <p>
+                  <span class="adm-prod-price">{{ product.price | cop }}</span>
+                  <span class="adm-text-muted ml-1 text-xs">· {{ product.units }} und</span>
+                  @if (product.referencePrice && product.referencePrice > product.price) {
+                    <span class="adm-text-muted ml-1 text-xs line-through">{{ product.referencePrice | cop }}</span>
+                  }
+                </p>
+                <div class="flex shrink-0 gap-1">
+                  <button type="button" (click)="openEdit(product)" class="adm-icon-btn" [attr.aria-label]="'Editar ' + product.name" title="Editar">
+                    <adm-icon name="edit" />
+                  </button>
+                  <button type="button" (click)="remove(product)" class="adm-icon-btn adm-icon-btn-danger" [attr.aria-label]="'Eliminar ' + product.name" title="Eliminar">
+                    <adm-icon name="trash" />
+                  </button>
+                </div>
+              </div>
             </div>
-
-            <div class="mt-4 flex items-center gap-2">
-              <button type="button" (click)="openEdit(product)" class="adm-btn-ghost flex-1">Editar</button>
-              <button
-                type="button"
-                (click)="toggleAvailability(product)"
-                class="flex-1"
-                [class.adm-btn-soft-warning]="product.available"
-                [class.adm-btn-soft-success]="!product.available"
-              >
-                {{ product.available ? 'Ocultar' : 'Mostrar' }}
-              </button>
-              <button type="button" (click)="remove(product)" class="adm-btn-danger" aria-label="Eliminar">
-                <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </button>
-            </div>
-          </div>
+          </article>
         }
       </div>
     }
@@ -142,8 +148,8 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
       <div class="adm-modal-overlay" role="dialog" aria-modal="true">
         <div class="adm-modal-backdrop" (click)="closeForm()" aria-hidden="true"></div>
         <div class="adm-modal adm-card adm-modal-panel shadow-2xl">
-          <div class="overflow-y-auto p-6">
-        <h2 class="adm-text mb-4 text-base font-semibold">
+          <div class="overflow-y-auto p-6 pt-7">
+        <h2 class="adm-sheet-title mb-4">
           {{ editingId() ? 'Editar producto' : 'Nuevo producto' }}
         </h2>
         <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
@@ -291,10 +297,13 @@ export class ProductsAdmin implements OnInit {
   readonly showForm = signal(false);
   readonly editingId = signal<string | null>(null);
   readonly filter = signal<Filter>('all');
+  readonly togglingId = signal<string | null>(null);
 
-  readonly filtered = computed(() => {
-    const f = this.filter();
-    const all = this.products();
+  readonly hiddenCount = computed(() => this.products().filter((p) => !p.available).length);
+
+  readonly filtered = computed(() => this.applyFilter(this.filter(), this.products()));
+
+  private applyFilter(f: Filter, all: Product[]): Product[] {
     switch (f) {
       case 'all':
         return all;
@@ -305,7 +314,7 @@ export class ProductsAdmin implements OnInit {
       default:
         return all.filter((p) => p.category === f);
     }
-  });
+  }
 
   readonly form = this.fb.group({
     kind: this.fb.nonNullable.control<ProductKind>('tray'),
@@ -435,6 +444,14 @@ export class ProductsAdmin implements OnInit {
     }
   }
 
+  photo(product: Product): string {
+    return productPhotoUrl(product, 200, 200);
+  }
+
+  countFor(filter: Filter): number {
+    return this.applyFilter(filter, this.products()).length;
+  }
+
   campaignName(id: string | null): string | null {
     if (!id) {
       return null;
@@ -443,6 +460,8 @@ export class ProductsAdmin implements OnInit {
   }
 
   async toggleAvailability(product: Product): Promise<void> {
+    this.togglingId.set(product.id);
+    this.notice.set(null);
     try {
       const updated = await this.productService.update(product.id, {
         available: !product.available,
@@ -452,6 +471,9 @@ export class ProductsAdmin implements OnInit {
       );
     } catch (err) {
       console.error('No se pudo cambiar la disponibilidad', err);
+      this.notice.set(`No se pudo cambiar "${product.name}". Revisa la conexión e inténtalo de nuevo.`);
+    } finally {
+      this.togglingId.set(null);
     }
   }
 
