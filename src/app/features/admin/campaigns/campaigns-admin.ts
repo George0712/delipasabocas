@@ -5,6 +5,7 @@ import {
   inject,
   OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -24,6 +25,7 @@ import { Product } from '../../../core/models/product.model';
 import { CampaignService } from '../../../core/services/campaign.service';
 import { ProductService } from '../../../core/services/product.service';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
+import { AdmSheet } from '../shared/adm-sheet';
 
 /** Plantillas rápidas para fechas especiales en Colombia. */
 const PRESETS: { name: string; headline: string; message: string; emoji: string; theme: CampaignTheme }[] = [
@@ -38,7 +40,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
 @Component({
   selector: 'app-campaigns-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DateCoPipe],
+  imports: [ReactiveFormsModule, RouterLink, DateCoPipe, AdmSheet],
   template: `
     <div class="adm-pagehead">
       <div>
@@ -125,11 +127,9 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
     }
 
     @if (showForm()) {
-      <div class="adm-modal-overlay" role="dialog" aria-modal="true">
-        <div class="adm-modal-backdrop" (click)="closeForm()" aria-hidden="true"></div>
-        <div class="adm-modal adm-card adm-modal-panel shadow-2xl">
-          <div class="overflow-y-auto p-6 pt-7">
-            <h2 class="adm-sheet-title mb-4">
+      <adm-sheet #sheet labelledBy="campaign-form-title" (closed)="closeForm()">
+          <div class="p-6 pt-2 sm:pt-7">
+            <h2 id="campaign-form-title" class="adm-sheet-title mb-4">
               {{ editingId() ? 'Editar campaña' : 'Nueva campaña' }}
             </h2>
 
@@ -212,15 +212,14 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
               }
 
               <div class="flex justify-end gap-2 pt-2">
-                <button type="button" (click)="closeForm()" class="adm-btn-ghost">Cancelar</button>
+                <button type="button" (click)="sheet.dismiss()" class="adm-btn-ghost">Cancelar</button>
                 <button type="submit" [disabled]="form.invalid || saving()" class="adm-btn-primary disabled:opacity-40">
                   {{ saving() ? 'Guardando...' : editingId() ? 'Guardar' : 'Crear campaña' }}
                 </button>
               </div>
             </form>
           </div>
-        </div>
-      </div>
+      </adm-sheet>
     }
   `,
 })
@@ -238,6 +237,7 @@ export class CampaignsAdmin implements OnInit {
   readonly loading = signal(true);
   readonly saving = signal(false);
   readonly showForm = signal(false);
+  private readonly sheet = viewChild(AdmSheet);
   readonly editingId = signal<string | null>(null);
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -334,6 +334,16 @@ export class CampaignsAdmin implements OnInit {
     this.form.patchValue(preset);
   }
 
+  /** Cierra la hoja con su animación (closeForm llega en su evento closed). */
+  private closeSheet(): void {
+    const sheet = this.sheet();
+    if (sheet) {
+      sheet.dismiss();
+    } else {
+      this.closeForm();
+    }
+  }
+
   closeForm(): void {
     this.showForm.set(false);
   }
@@ -356,7 +366,7 @@ export class CampaignsAdmin implements OnInit {
         const exists = list.some((c) => c.id === saved.id);
         return exists ? list.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...list];
       });
-      this.closeForm();
+      this.closeSheet();
     } catch (err) {
       console.error(err);
       this.error.set('No se pudo guardar la campaña. Verifica la conexión y la migración.');

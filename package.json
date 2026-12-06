@@ -8,6 +8,7 @@
     "preview:pwa": "ng build && npx --yes serve -s dist/delipasabocas/browser -l 4200",
     "build": "ng build",
     "icons": "node scripts/generate-pwa-icons.mjs",
+    "push:setup": "node scripts/setup-push.mjs",
     "deploy": "npm run icons && npm run build && npx netlify-cli deploy --prod --dir=dist/delipasabocas/browser --no-build",
     "watch": "ng build --watch --configuration development",
     "test": "ng test"
@@ -24,6 +25,7 @@
     "@supabase/supabase-js": "^2.45.0",
     "rxjs": "~7.8.0",
     "tslib": "^2.6.0",
+    "web-push": "^4.0.0",
     "zone.js": "~0.15.0"
   },
   "devDependencies": {

@@ -5,6 +5,7 @@ import {
   inject,
   OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
@@ -27,13 +28,14 @@ import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { AppImg } from '../../../shared/components/app-img/app-img';
 import { productPhotoUrl } from '../../../shared/data/stock-photos';
 import { AdmIcon } from '../shared/adm-icon';
+import { AdmSheet } from '../shared/adm-sheet';
 
 type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 
 @Component({
   selector: 'app-products-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, CustomSelect, AdmIcon, AppImg],
+  imports: [ReactiveFormsModule, CopPipe, CustomSelect, AdmIcon, AppImg, AdmSheet],
   template: `
     <header class="adm-pagehead">
       <div>
@@ -149,11 +151,9 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
     }
 
     @if (showForm()) {
-      <div class="adm-modal-overlay" role="dialog" aria-modal="true">
-        <div class="adm-modal-backdrop" (click)="closeForm()" aria-hidden="true"></div>
-        <div class="adm-modal adm-card adm-modal-panel shadow-2xl">
-          <div class="overflow-y-auto p-6 pt-7">
-        <h2 class="adm-sheet-title mb-4">
+      <adm-sheet #sheet labelledBy="product-form-title" (closed)="closeForm()">
+          <div class="p-6 pt-2 sm:pt-7">
+        <h2 id="product-form-title" class="adm-sheet-title mb-4">
           {{ editingId() ? 'Editar producto' : 'Nuevo producto' }}
         </h2>
         <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
@@ -285,15 +285,14 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           }
 
           <div class="flex justify-end gap-2 pt-2">
-            <button type="button" (click)="closeForm()" class="adm-btn-ghost">Cancelar</button>
+            <button type="button" (click)="sheet.dismiss()" class="adm-btn-ghost">Cancelar</button>
             <button type="submit" [disabled]="form.invalid || saving() || !!photoError()" class="adm-btn-primary disabled:opacity-40">
               {{ savingLabel() }}
             </button>
           </div>
         </form>
           </div>
-        </div>
-      </div>
+      </adm-sheet>
     }
   `,
 })
@@ -335,6 +334,7 @@ export class ProductsAdmin implements OnInit {
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly showForm = signal(false);
+  private readonly sheet = viewChild(AdmSheet);
   readonly editingId = signal<string | null>(null);
   readonly filter = signal<Filter>('all');
   readonly togglingId = signal<string | null>(null);
@@ -447,6 +447,16 @@ export class ProductsAdmin implements OnInit {
       available: product.available,
     });
     this.showForm.set(true);
+  }
+
+  /** Cierra la hoja con su animación (closeForm llega en su evento closed). */
+  private closeSheet(): void {
+    const sheet = this.sheet();
+    if (sheet) {
+      sheet.dismiss();
+    } else {
+      this.closeForm();
+    }
   }
 
   closeForm(): void {
@@ -567,7 +577,7 @@ export class ProductsAdmin implements OnInit {
       if (this.originalPhoto && this.originalPhoto !== imageUrl) {
         void this.images.remove(this.originalPhoto);
       }
-      this.closeForm();
+      this.closeSheet();
     } catch (err) {
       if (uploaded) {
         void this.images.remove(uploaded);

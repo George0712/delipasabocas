@@ -491,3 +491,9 @@ where not exists (select 1 from public.products where kind = 'combo');
 -- Picadas fritas a $10.000 por cada 100 und o fracción:
 -- ver supabase/migrations/20261207_fritas_por_bloque.sql
 -- ---------------------------------------------------------------------
+-- Fotos propias de los productos (bucket product-images):
+-- ver supabase/migrations/20261208_fotos_productos.sql
+-- ---------------------------------------------------------------------
+-- Notificaciones push de pedidos nuevos (app cerrada incluida):
+-- ver supabase/migrations/20261209_notificaciones_push.sql
+-- ---------------------------------------------------------------------

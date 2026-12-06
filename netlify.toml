@@ -7,6 +7,11 @@
   # SPA estática: evita el plugin @netlify/angular-runtime (solo necesario para SSR).
   NETLIFY_SKIP_FRAMEWORK_DETECTION = "true"
 
+# Funciones (avisos push de pedidos nuevos): netlify/functions/push.mts
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
+
 # SPA: Angular Router necesita servir index.html en rutas profundas.
 [[redirects]]
   from = "/*"

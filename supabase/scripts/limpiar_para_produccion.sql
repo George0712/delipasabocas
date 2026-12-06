@@ -7,6 +7,7 @@
 --
 -- NO TOCA:
 --   · usuarios y administradores (auth.users, profiles)
+--   · celulares con notificaciones activas (admin_push_subscriptions)
 --   · configuración del negocio (pagos, contacto, domicilios, fritos)
 --   · campañas (ver el bloque opcional al final)
 --
@@ -24,12 +25,15 @@ begin;
 
 -- Pedidos (con ítems, pagos e historial) y productos en una sola
 -- instrucción: Postgres exige vaciar juntas las tablas que se referencian.
+-- "cascade" vacía también los avisos push ya enviados de esos pedidos
+-- (push_jobs); las suscripciones de tus celulares se conservan.
 truncate table
   public.status_history,
   public.payments,
   public.order_items,
   public.orders,
-  public.products;
+  public.products
+cascade;
 
 commit;
 

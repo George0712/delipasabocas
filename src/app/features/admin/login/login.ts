@@ -9,8 +9,9 @@ import {
   ReactiveFormsModule,
   Validators,
 } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 
+import { adminReturnUrl } from '../../../core/guards/admin-guest.guard';
 import { AuthService } from '../../../core/services/auth.service';
 import { AdminThemeService } from '../../../core/services/admin-theme.service';
 
@@ -100,6 +101,7 @@ export class Login {
   private readonly fb = inject(FormBuilder);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly theme = inject(AdminThemeService);
   readonly loading = signal(false);
@@ -128,7 +130,7 @@ export class Login {
         this.error.set('Esta cuenta no tiene permisos de administrador.');
         return;
       }
-      this.router.navigate(['/admin/dashboard']);
+      void this.router.navigateByUrl(adminReturnUrl(this.route.snapshot.queryParamMap.get('volver')));
     } catch {
       this.error.set('Credenciales incorrectas. Inténtalo de nuevo.');
     } finally {

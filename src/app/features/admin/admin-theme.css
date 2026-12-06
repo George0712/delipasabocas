@@ -1192,6 +1192,63 @@ main:has(.adm-modal-overlay) {
   }
 }
 
+/* Hoja con gestos (adm-sheet): la animación la maneja el componente. */
+.adm-sheet-overlay .adm-modal,
+.adm-sheet-overlay .adm-modal-backdrop {
+  animation: none;
+}
+
+.adm-sheet {
+  will-change: transform;
+  touch-action: pan-y;
+  outline: none;
+}
+
+.adm-modal-panel.adm-sheet::before {
+  display: none;
+}
+
+.adm-sheet-grip {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: center;
+  padding: 0.6rem 0 0.35rem;
+  cursor: grab;
+  touch-action: none;
+}
+
+.adm-sheet-grip:active {
+  cursor: grabbing;
+}
+
+.adm-sheet-grip span {
+  height: 0.3rem;
+  width: 2.6rem;
+  border-radius: 9999px;
+  background: color-mix(in srgb, var(--adm-text-muted) 40%, transparent);
+}
+
+.adm-sheet-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* La página de atrás no se desplaza mientras hay una hoja abierta. */
+html.adm-sheet-open,
+html.adm-sheet-open body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+@media (min-width: 640px) {
+  .adm-sheet-grip {
+    display: none;
+  }
+}
+
 .adm-sheet-title {
   font-family: var(--adm-font-display);
   font-size: 1.3rem;
@@ -1607,6 +1664,100 @@ main:has(.adm-modal-overlay) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+.adm-oc {
+  scroll-margin: 5rem 0 6rem;
+}
+
+/* Avisos push (Inicio y Ajustes) */
+.adm-push {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  padding: 1rem 1.1rem;
+}
+
+.adm-push-compact {
+  align-items: center;
+}
+
+.adm-push-icon {
+  display: grid;
+  height: 2.6rem;
+  width: 2.6rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.9rem;
+  background: color-mix(in srgb, var(--adm-primary) 12%, transparent);
+  color: var(--adm-primary);
+}
+
+.adm-push-icon-on {
+  background: var(--adm-alert-success-bg);
+  color: var(--adm-alert-success-text);
+}
+
+.adm-push-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--adm-text);
+}
+
+.adm-push-text {
+  margin-top: 0.15rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: var(--adm-text-secondary);
+}
+
+.adm-push-error,
+.adm-push-note {
+  margin-top: 0.5rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.adm-push-error {
+  color: var(--adm-alert-error-text);
+}
+
+.adm-push-note {
+  color: var(--adm-alert-success-text);
+}
+
+.adm-push-actions {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.adm-push-buttons {
+  margin-top: 0.8rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.adm-push-buttons:empty {
+  display: none;
+}
+
+/* Pedido abierto desde una notificación. */
+.adm-oc.adm-oc-focus {
+  border-color: var(--adm-primary);
+  animation: adm-oc-focus 1.2s ease-in-out 3;
+}
+
+@keyframes adm-oc-focus {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--adm-primary), var(--adm-shadow);
+  }
+  50% {
+    box-shadow: 0 0 0 7px color-mix(in srgb, var(--adm-primary) 22%, transparent), var(--adm-shadow);
+  }
 }
 
 .adm-oc-late {

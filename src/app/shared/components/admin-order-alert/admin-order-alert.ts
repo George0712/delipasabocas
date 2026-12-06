@@ -2,12 +2,13 @@ import { ChangeDetectionStrategy, Component, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 
 import { AdminOrderNotifyService } from '../../../core/services/admin-order-notify.service';
+import { AdmIcon } from '../../../features/admin/shared/adm-icon';
 import { CopPipe } from '../../pipes/cop.pipe';
 
 @Component({
   selector: 'app-admin-order-alert',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterLink, CopPipe],
+  imports: [RouterLink, CopPipe, AdmIcon],
   template: `
     <div class="pointer-events-none fixed inset-x-4 top-4 z-50 flex flex-col items-end gap-2 sm:inset-x-auto sm:right-4">
       @for (alert of notify.alerts(); track alert.id) {
@@ -22,7 +23,7 @@ import { CopPipe } from '../../pipes/cop.pipe';
               [style.background]="'var(--adm-primary)'"
               aria-hidden="true"
             >
-              🔔
+              <adm-icon name="bell" />
             </span>
             <div class="min-w-0 flex-1">
               <p class="text-sm font-bold" [style.color]="'var(--adm-text)'">Nuevo pedido</p>
@@ -32,9 +33,11 @@ import { CopPipe } from '../../pipes/cop.pipe';
               </p>
               <a
                 routerLink="/admin/pedidos"
+                [queryParams]="{ pedido: alert.orderNumber }"
+                (click)="notify.dismiss(alert.id)"
                 class="mt-2 inline-block text-xs font-semibold text-[var(--adm-primary)]"
               >
-                Ver pedidos →
+                Ver pedido →
               </a>
             </div>
             <button
@@ -44,7 +47,7 @@ import { CopPipe } from '../../pipes/cop.pipe';
               [style.color]="'var(--adm-text-muted)'"
               aria-label="Cerrar alerta"
             >
-              ✕
+              <adm-icon name="close" />
             </button>
           </div>
         </div>

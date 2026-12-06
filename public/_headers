@@ -1,6 +1,9 @@
 /admin-manifest.webmanifest
   Content-Type: application/manifest+json; charset=utf-8
 
+/admin-sw.js
+  Cache-Control: no-cache
+
 /ngsw-worker.js
   Cache-Control: no-cache
 

@@ -18,13 +18,14 @@ import {
 import { calculateFryCost } from '../../../core/models/frying.model';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
 import { formatCop } from '../../../shared/utils/format';
+import { AdmPushCard } from '../shared/adm-push-card';
 
 const inputClass = 'adm-input';
 
 @Component({
   selector: 'app-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, AdmPushCard],
   template: `
     <header class="adm-pagehead">
       <div>
@@ -32,6 +33,8 @@ const inputClass = 'adm-input';
         <p class="adm-subheading">Pagos, contacto, domicilios y fritos: lo que tus clientes ven al pedir.</p>
       </div>
     </header>
+
+    <adm-push-card />
 
     @if (loading()) {
       <p class="text-sm" [style.color]="'var(--adm-text-muted)'">Cargando...</p>

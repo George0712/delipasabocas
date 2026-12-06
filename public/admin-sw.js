@@ -1,0 +1,174 @@
+/* eslint-disable no-restricted-globals */
+/**
+ * Service worker del panel: el de Angular (caché y actualizaciones) más los
+ * avisos push de pedidos nuevos.
+ *
+ * - Llega un pedido con el panel cerrado o en segundo plano → notificación
+ *   del sistema, una sola por pedido (tag), con sonido y vibración.
+ * - Llega con el panel abierto y a la vista → el panel muestra su propio
+ *   aviso; no se duplica con una notificación del sistema.
+ * - Tocar la notificación abre el panel en la tarjeta de ese pedido.
+ */
+importScripts('./ngsw-worker.js');
+
+const PUSH_TYPE = 'delisana-push';
+const ICON = '/icons/icon-192x192.png';
+const BADGE = '/icons/badge-96x96.png';
+const DEFAULT_PATH = '/admin/pedidos';
+
+/** Safari exige mostrar una notificación por cada push (si no, revoca el permiso). */
+const MUST_SHOW = /Safari/.test(self.navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|Android/.test(self.navigator.userAgent);
+
+self.addEventListener('push', (event) => {
+  let data = null;
+  try {
+    data = event.data ? event.data.json() : null;
+  } catch {
+    data = null;
+  }
+  if (!data || data.type !== PUSH_TYPE) {
+    return;
+  }
+  event.waitUntil(onOrderPush(data));
+});
+
+async function onOrderPush(data) {
+  const tag = data.tag || 'delisana';
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const admins = windows.filter((c) => isAdminUrl(c.url));
+
+  // El panel abierto muestra el aviso (sin repetir si ya lo trajo el tiempo real).
+  if (data.order) {
+    for (const client of admins) {
+      client.postMessage({ type: 'delisana-order', order: data.order });
+    }
+  }
+
+  const watching = admins.some((c) => c.visibilityState === 'visible' && c.focused);
+  if (watching && !MUST_SHOW && data.kind !== 'test') {
+    return;
+  }
+
+  // Ya hay una notificación de este pedido: no se repite.
+  const existing = await self.registration.getNotifications({ tag });
+  if (existing.length > 0 && data.kind !== 'test') {
+    return;
+  }
+
+  await self.registration.showNotification(data.title || 'Nuevo pedido', {
+    body: data.body || '',
+    tag,
+    renotify: false,
+    icon: ICON,
+    badge: BADGE,
+    lang: 'es-CO',
+    timestamp: Date.now(),
+    vibrate: [120, 60, 120, 60, 220],
+    requireInteraction: data.kind !== 'test',
+    data: { delisana: true, path: safePath(data.path) },
+  });
+}
+
+self.addEventListener('notificationclick', (event) => {
+  const data = event.notification.data || {};
+  if (!data.delisana) {
+    return;
+  }
+  event.notification.close();
+  event.waitUntil(openPath(safePath(data.path)));
+});
+
+/**
+ * Lleva al panel a la ruta: si ya está abierto se enfoca y navega sin
+ * recargar; si no responde a tiempo, se recarga en esa ruta; si no hay
+ * ventana, se abre una.
+ */
+async function openPath(path) {
+  const url = new URL(path, self.location.origin).href;
+  const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+  const target = windows.find((c) => isAdminUrl(c.url)) || windows[0];
+
+  if (!target) {
+    await self.clients.openWindow(url);
+    return;
+  }
+
+  let client = target;
+  try {
+    client = (await target.focus()) || target;
+  } catch {
+    /* algunos navegadores no permiten enfocar: se sigue igual */
+  }
+
+  if (isAdminUrl(client.url) && (await askClientToOpen(client, path))) {
+    return;
+  }
+  try {
+    await client.navigate(url);
+  } catch {
+    await self.clients.openWindow(url);
+  }
+}
+
+const pendingOpens = new Map();
+let openSeq = 0;
+
+function askClientToOpen(client, path) {
+  const id = ++openSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      pendingOpens.delete(id);
+      resolve(false);
+    }, 1500);
+    pendingOpens.set(id, () => {
+      clearTimeout(timer);
+      pendingOpens.delete(id);
+      resolve(true);
+    });
+    client.postMessage({ type: 'delisana-open', id, path });
+  });
+}
+
+self.addEventListener('message', (event) => {
+  const msg = event.data;
+  if (msg && msg.type === 'delisana-open-ack') {
+    pendingOpens.get(msg.id)?.();
+  }
+});
+
+// El navegador renovó la suscripción: se reemplaza en la base de datos.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  event.waitUntil(
+    (async () => {
+      const old = event.oldSubscription;
+      let fresh = event.newSubscription;
+      if (!fresh && old && old.options && old.options.applicationServerKey) {
+        fresh = await self.registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: old.options.applicationServerKey,
+        });
+      }
+      if (!old || !fresh) {
+        return;
+      }
+      await fetch('/.netlify/functions/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'rotate', oldEndpoint: old.endpoint, subscription: fresh.toJSON() }),
+      });
+    })(),
+  );
+});
+
+function isAdminUrl(url) {
+  try {
+    return new URL(url).pathname.startsWith('/admin');
+  } catch {
+    return false;
+  }
+}
+
+/** Solo rutas internas del panel. */
+function safePath(path) {
+  return typeof path === 'string' && path.startsWith('/admin') ? path : DEFAULT_PATH;
+}

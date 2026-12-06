@@ -8,6 +8,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 
 import { AdminOrdersStore } from '../../core/services/admin-orders.store';
 import { AdminOrderNotifyService } from '../../core/services/admin-order-notify.service';
+import { AdminPushService } from '../../core/services/admin-push.service';
 import { AdminThemeService } from '../../core/services/admin-theme.service';
 import { AuthService } from '../../core/services/auth.service';
 import { AdminOrderAlert } from '../../shared/components/admin-order-alert/admin-order-alert';
@@ -124,6 +125,7 @@ export class AdminLayout {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly orderNotify = inject(AdminOrderNotifyService);
+  private readonly push = inject(AdminPushService);
 
   readonly theme = inject(AdminThemeService);
   readonly store = inject(AdminOrdersStore);
@@ -138,6 +140,7 @@ export class AdminLayout {
 
   constructor() {
     this.orderNotify.ensureListening();
+    this.push.start();
     this.store.start();
     inject(DestroyRef).onDestroy(() => {
       this.store.stop();
@@ -146,6 +149,8 @@ export class AdminLayout {
   }
 
   async logout(): Promise<void> {
+    // Este dispositivo deja de recibir avisos de pedidos al cerrar sesión.
+    await this.push.forgetDevice();
     await this.auth.signOut();
     this.router.navigate(['/admin/login']);
   }

@@ -37,3 +37,14 @@ await render(fullBleed, 180, 'apple-touch-icon.png');
 for (const size of sizes) {
   await render(fullBleed, size, `icons/icon-${size}x${size}.png`);
 }
+
+// Ícono pequeño de las notificaciones (Android lo pinta de un solo color:
+// solo cuenta la silueta). Empanada blanca sobre fondo transparente.
+const crimp = [...svg.matchAll(/<circle cx="([\d.]+)" cy="([\d.]+)" r="3.6" \/>/g)]
+  .map(([, cx, cy]) => `<circle cx="${cx}" cy="${cy}" r="3.6" />`)
+  .join('');
+const badge = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="8 8 48 48">
+  <g fill="#fff" transform="translate(32 32) scale(1.05) translate(-32 -30)">${crimp}<path d="M13 41a19 19 0 0 1 38 0Z" /></g>
+</svg>`;
+await render(badge, 96, 'icons/badge-96x96.png');
+

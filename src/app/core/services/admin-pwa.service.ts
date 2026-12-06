@@ -3,6 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { ADMIN_SW_URL } from './admin-push.service';
+
 const MANIFEST_ID = 'admin-manifest-link';
 const APPLE_TOUCH_ID = 'admin-apple-touch-icon';
 const ADMIN_MANIFEST = '/admin-manifest.webmanifest';
@@ -93,12 +95,14 @@ export class AdminPwaService {
     }
 
     const existing = await navigator.serviceWorker.getRegistration();
-    if (existing) {
+    // Los celulares que tenían el worker anterior (/ngsw-worker.js) pasan al
+    // del panel, que además recibe las notificaciones push.
+    if (existing?.active?.scriptURL.endsWith(ADMIN_SW_URL)) {
       return;
     }
 
     try {
-      await navigator.serviceWorker.register('/ngsw-worker.js');
+      await navigator.serviceWorker.register(ADMIN_SW_URL);
     } catch (error) {
       console.warn('No se pudo registrar el service worker del admin', error);
     }
@@ -110,6 +114,12 @@ export class AdminPwaService {
     }
 
     const registration = await navigator.serviceWorker.getRegistration();
+    // Si este dispositivo recibe avisos de pedidos, el worker se queda:
+    // quitarlo cancelaría las notificaciones.
+    const subscription = await registration?.pushManager?.getSubscription().catch(() => null);
+    if (subscription) {
+      return;
+    }
     await registration?.unregister();
   }
 }

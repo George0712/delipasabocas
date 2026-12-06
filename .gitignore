@@ -26,3 +26,6 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+
+# Servidor local de funciones de Netlify (netlify functions:serve)
+.netlify/functions-serve/

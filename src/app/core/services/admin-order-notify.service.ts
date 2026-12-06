@@ -10,7 +10,18 @@ export interface NewOrderAlert {
   total: number;
 }
 
+/** Pedido que trae un aviso push del service worker. */
+export interface PushOrder {
+  id: string;
+  orderNumber: string;
+  customerName?: string | null;
+  total?: number | string | null;
+}
+
 type ChangeListener = (change: AdminOrderChange) => void;
+
+/** Pedidos ya avisados (tiempo real o push): cada uno suena una sola vez. */
+const SEEN_LIMIT = 200;
 
 /**
  * Alertas de nuevos pedidos en el panel admin: sonido + toast.
@@ -26,6 +37,7 @@ export class AdminOrderNotifyService {
   private stopListen: (() => void) | null = null;
   private audioCtx: AudioContext | null = null;
   private audioReady = false;
+  private readonly seen = new Set<string>();
 
   ensureListening(): void {
     if (this.stopListen) {
@@ -58,18 +70,53 @@ export class AdminOrderNotifyService {
     this.alerts.update((list) => list.filter((alert) => alert.id !== alertId));
   }
 
+  /** Aviso que llegó por push con el panel abierto (el tiempo real pudo no llegar). */
+  showFromPush(order: PushOrder): void {
+    this.showAlert({
+      id: order.id,
+      orderNumber: order.orderNumber,
+      customerName: order.customerName,
+      total: order.total,
+    });
+  }
+
   private notifyNewOrder(change: AdminOrderChange): void {
-    const orderNumber = change.record.order_number?.trim();
+    this.showAlert({
+      id: change.record.id,
+      orderNumber: change.record.order_number,
+      customerName: change.record.customer_name,
+      total: change.record.total,
+    });
+  }
+
+  private showAlert(raw: {
+    id?: string;
+    orderNumber?: string;
+    customerName?: string | null;
+    total?: number | string | null;
+  }): void {
+    const orderNumber = raw.orderNumber?.trim();
     if (!orderNumber) {
       return;
     }
+    const key = raw.id || orderNumber;
+    if (this.seen.has(key)) {
+      return;
+    }
+    this.seen.add(key);
+    if (this.seen.size > SEEN_LIMIT) {
+      this.seen.delete(this.seen.values().next().value as string);
+    }
 
     const alert: NewOrderAlert = {
-      id: change.record.id ?? `${orderNumber}-${Date.now()}`,
+      id: key,
       orderNumber,
-      customerName: change.record.customer_name?.trim() || 'Cliente',
-      total: Number(change.record.total ?? 0),
+      customerName: raw.customerName?.trim() || 'Cliente',
+      total: Number(raw.total ?? 0),
     };
+    if (raw.id) {
+      closeSystemNotification(raw.id);
+    }
 
     this.alerts.update((list) => [...list, alert].slice(-4));
     this.playNewOrderSound();
@@ -135,3 +182,26 @@ export class AdminOrderNotifyService {
     }
   }
 }
+
+/**
+ * Con el panel a la vista, el aviso del panel basta: se quita la notificación
+ * del sistema de ese pedido si llegó (Safari siempre la muestra).
+ */
+function closeSystemNotification(orderId: string): void {
+  if (!('serviceWorker' in navigator) || document.visibilityState !== 'visible') {
+    return;
+  }
+  const close = async (): Promise<void> => {
+    const registration = await navigator.serviceWorker.getRegistration();
+    const list = await registration?.getNotifications({ tag: `pedido-${orderId}` });
+    list?.forEach((notification) => notification.close());
+  };
+  void close().catch(() => undefined);
+  // El push puede llegar unos segundos después del tiempo real.
+  setTimeout(() => {
+    if (document.visibilityState === 'visible') {
+      void close().catch(() => undefined);
+    }
+  }, 6000);
+}
+

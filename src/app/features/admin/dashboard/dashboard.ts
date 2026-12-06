@@ -14,6 +14,7 @@ import { OrderService } from '../../../core/services/order.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { formatCop } from '../../../shared/utils/format';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
+import { AdmPushCard } from '../shared/adm-push-card';
 import { addDaysIso, OrderView, STATUS_TONES, todayIso, toOrderView } from '../shared/order-view';
 
 interface TodoTile {
@@ -39,13 +40,15 @@ const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, RouterLink, AdmIcon],
+  imports: [CopPipe, RouterLink, AdmIcon, AdmPushCard],
   template: `
     <header class="mb-5">
       <p class="adm-eyebrow">{{ dateLabel }}</p>
       <h1 class="adm-heading mt-1.5">{{ greeting }}</h1>
       <p class="adm-subheading">{{ summary() }}</p>
     </header>
+
+    <adm-push-card [compact]="true" />
 
     @if (lateCount() > 0) {
       <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos' }" class="adm-alert adm-alert-error mb-4 flex items-center gap-3">

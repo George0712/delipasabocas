@@ -29,7 +29,8 @@ export type AdmIconName =
   | 'pot'
   | 'note'
   | 'store'
-  | 'camera';
+  | 'camera'
+  | 'bell';
 
 /** Íconos de línea del panel (24×24, trazo 1.8), heredan el color del texto. */
 @Component({
@@ -68,6 +69,7 @@ export type AdmIconName =
           @case ('wallet') { <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5H18v2.5" /><path d="M4 7.5V18a1.5 1.5 0 0 0 1.5 1.5H20V9H5.5A1.5 1.5 0 0 1 4 7.5Z" /><circle cx="16" cy="14.2" r="1" /> }
           @case ('pot') { <path d="M4 10h16v3.5a6.5 6.5 0 0 1-6.5 6.5h-3A6.5 6.5 0 0 1 4 13.5Z" /><path d="M2.5 10h19M9 6.5c0-1 1-1.5 1-2.5M14 6.5c0-1 1-1.5 1-2.5" /> }
           @case ('note') { <path d="M5 4h14v11l-5 5H5Z" /><path d="M14 20v-5h5M8.5 8.5h7M8.5 12h4" /> }
+          @case ('bell') { <path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5Z" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" /> }
           @case ('camera') { <path d="M4 8.5h3l1.6-2.5h6.8L17 8.5h3V19H4z" /><circle cx="12" cy="13.2" r="3.4" /> }
           @case ('store') { <path d="M4 9.5 5.5 4h13L20 9.5" /><path d="M4 9.5a2.7 2.7 0 0 0 5.3 0 2.7 2.7 0 0 0 5.4 0 2.7 2.7 0 0 0 5.3 0" /><path d="M5.5 12.5V20h13v-7.5M10 20v-4.5h4V20" /> }
         }

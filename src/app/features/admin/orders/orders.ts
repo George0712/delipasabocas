@@ -6,6 +6,7 @@ import {
   effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -15,6 +16,7 @@ import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { AdmIcon } from '../shared/adm-icon';
+import { AdmSheet } from '../shared/adm-sheet';
 import {
   customerMessage,
   dayGroupLabel,
@@ -70,7 +72,7 @@ interface Toast {
 @Component({
   selector: 'app-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, StatusSlider, AdmIcon],
+  imports: [CopPipe, StatusSlider, AdmIcon, AdmSheet],
   template: `
     <header class="adm-pagehead">
       <div>
@@ -160,6 +162,8 @@ interface Toast {
           @for (view of group.views; track view.order.id) {
             <article
               class="adm-card adm-oc"
+              [attr.id]="'pedido-' + view.number"
+              [class.adm-oc-focus]="focusId() === view.order.id"
               [class.adm-oc-late]="view.urgency === 'late'"
               [class.adm-oc-done]="!view.active"
             >
@@ -297,22 +301,19 @@ interface Toast {
     }
 
     @if (cancelling(); as view) {
-      <div class="adm-modal-overlay" role="dialog" aria-modal="true" aria-labelledby="cancel-title">
-        <div class="adm-modal-backdrop" (click)="cancelling.set(null)" aria-hidden="true"></div>
-        <div class="adm-modal adm-card adm-modal-panel">
-          <div class="p-6 pt-7">
+      <adm-sheet #sheet labelledBy="cancel-title" (closed)="cancelling.set(null)">
+          <div class="p-6 pt-2 sm:pt-7">
             <h2 id="cancel-title" class="adm-sheet-title">¿Cancelar el pedido #{{ view.number }}?</h2>
             <p class="adm-text-secondary mt-2 text-sm leading-relaxed">
               {{ view.order.customerName }} · {{ view.order.total | cop }}. El pedido sale de la lista y no se puede reactivar.
               Después podrás avisarle al cliente por WhatsApp.
             </p>
             <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button type="button" class="adm-btn-ghost" (click)="cancelling.set(null)">Volver</button>
-              <button type="button" class="adm-btn-danger-solid" (click)="confirmCancel(view)">Sí, cancelar pedido</button>
+              <button type="button" class="adm-btn-ghost" (click)="sheet.dismiss()">Volver</button>
+              <button type="button" class="adm-btn-danger-solid" (click)="confirmCancel(view); sheet.dismiss()">Sí, cancelar pedido</button>
             </div>
           </div>
-        </div>
-      </div>
+      </adm-sheet>
     }
 
     @if (toast(); as t) {
@@ -362,6 +363,10 @@ export class Orders {
   readonly toast = signal<Toast | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private toastSeq = 0;
+  /** Pedido abierto desde una notificación: se resalta unos segundos. */
+  readonly focusId = signal<string | null>(null);
+  private focusTimer: ReturnType<typeof setTimeout> | null = null;
+  private focusRetried = false;
 
   private readonly views = computed(() => {
     const today = todayIso();
@@ -453,7 +458,21 @@ export class Orders {
         this.query.set(fromUrl);
       }
     });
-    inject(DestroyRef).onDestroy(() => this.clearToastTimer());
+    // ?pedido=1234 (notificación o aviso): abre la pestaña del pedido y lo muestra.
+    effect(() => {
+      const wanted = this.params().get('pedido');
+      const loaded = this.store.loaded();
+      this.store.orders();
+      if (wanted && loaded) {
+        untracked(() => this.focusOrder(wanted));
+      }
+    });
+    inject(DestroyRef).onDestroy(() => {
+      this.clearToastTimer();
+      if (this.focusTimer) {
+        clearTimeout(this.focusTimer);
+      }
+    });
   }
 
   tabCount(tab: TabDef): number {
@@ -485,7 +504,6 @@ export class Orders {
   }
 
   async confirmCancel(view: OrderView): Promise<void> {
-    this.cancelling.set(null);
     await this.changeStatus(view, 'cancelled');
   }
 
@@ -536,6 +554,61 @@ export class Orders {
       clearTimeout(this.toastTimer);
       this.toastTimer = null;
     }
+  }
+
+  private focusOrder(wanted: string): void {
+    const number = wanted.replace(/^#/, '').trim().toLowerCase();
+    const view = this.views().find((v) => v.number.toLowerCase() === number);
+
+    if (!view) {
+      // Puede que el pedido acabe de entrar y la lista aún no lo tenga.
+      if (!this.focusRetried) {
+        this.focusRetried = true;
+        void this.store.load(true);
+        return;
+      }
+      this.focusRetried = false;
+      this.updateParams({ pedido: null });
+      this.showToast({
+        title: `No encontramos el pedido #${wanted}`,
+        text: 'Puede que lo hayan eliminado.',
+        whatsappHref: null,
+        error: true,
+      });
+      return;
+    }
+    this.focusRetried = false;
+
+    const current = TABS.find((t) => t.key === this.activeTab()) ?? TABS[0];
+    const tab: TabKey = current.statuses.includes(view.order.status)
+      ? current.key
+      : view.active
+        ? 'activos'
+        : 'historial';
+    if (tab === 'historial') {
+      const position = [...this.views()]
+        .filter((v) => !v.active)
+        .sort((a, b) => (b.order.updatedAt ?? b.order.createdAt ?? '').localeCompare(a.order.updatedAt ?? a.order.createdAt ?? ''))
+        .findIndex((v) => v.order.id === view.order.id);
+      this.historyLimit.set(Math.max(HISTORY_PAGE, position + 1));
+    }
+
+    this.query.set('');
+    this.lastUrlQuery = '';
+    this.updateParams({ pedido: null, q: null, ver: tab === 'activos' ? null : tab });
+
+    this.focusId.set(view.order.id ?? null);
+    if (this.focusTimer) {
+      clearTimeout(this.focusTimer);
+    }
+    // Espera a que la pestaña pinte la tarjeta y la centra en pantalla.
+    setTimeout(() => {
+      document.getElementById(`pedido-${view.number}`)?.scrollIntoView({
+        behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth',
+        block: 'center',
+      });
+    }, 120);
+    this.focusTimer = setTimeout(() => this.focusId.set(null), 4000);
   }
 
   private updateParams(params: Record<string, string | null>): void {
