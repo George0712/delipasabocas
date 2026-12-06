@@ -53,7 +53,7 @@ interface NavItem {
         (pointercancel)="onSidebarPointerEnd()"
       >
         <div class="border-b px-6 py-6" [style.border-color]="'var(--adm-sidebar-border)'">
-          <span class="font-brand text-2xl text-[var(--adm-primary-soft)]">DeliPasabocas</span>
+          <span class="font-brand text-2xl text-[var(--adm-primary-soft)]">DelisAna</span>
           <p class="mt-1 text-[11px] font-medium uppercase tracking-[0.14em] text-zinc-500">
             Admin Console
           </p>
@@ -93,6 +93,13 @@ interface NavItem {
                     <path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z" />
                     <path d="m3.3 7 8.7 5 8.7-5" />
                     <path d="M12 22V12" />
+                  }
+                  @case ('campaigns') {
+                    <path d="M20 12v10H4V12" />
+                    <path d="M2 7h20v5H2z" />
+                    <path d="M12 22V7" />
+                    <path d="M12 7H7.5a2.5 2.5 0 0 1 0-5C11 2 12 7 12 7z" />
+                    <path d="M12 7h4.5a2.5 2.5 0 0 0 0-5C13 2 12 7 12 7z" />
                   }
                   @case ('settings') {
                     <circle cx="12" cy="12" r="3" />
@@ -219,6 +226,7 @@ export class AdminLayout {
     { label: 'Dashboard', path: 'dashboard', icon: 'dashboard' },
     { label: 'Pedidos', path: 'pedidos', icon: 'orders' },
     { label: 'Productos', path: 'productos', icon: 'products' },
+    { label: 'Campañas', path: 'campanas', icon: 'campaigns' },
     { label: 'Configuración', path: 'configuracion', icon: 'settings' },
   ];
 

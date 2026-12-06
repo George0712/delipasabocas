@@ -1,0 +1,509 @@
+/* =====================================================================
+   Rastreo de pedidos (cliente)
+   ===================================================================== */
+
+/* ---------------------------------------------------------------------
+   Búsqueda
+   --------------------------------------------------------------------- */
+.app-track-intro {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 1.25rem 0.75rem 0;
+  text-align: center;
+  animation: app-rise 0.5s var(--app-ease) both;
+}
+
+.app-track-emblem {
+  position: relative;
+  display: grid;
+  height: 4.5rem;
+  width: 4.5rem;
+  place-items: center;
+  border-radius: 1.6rem;
+  background: var(--app-kpi-accent);
+  color: #fde7cf;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.18),
+    0 22px 40px -20px rgba(86, 19, 30, 0.8);
+}
+
+.app-track-emblem svg {
+  height: 2.1rem;
+  width: 2.1rem;
+}
+
+.app-track-emblem::after {
+  content: '';
+  position: absolute;
+  inset: -0.5rem;
+  border-radius: 2rem;
+  border: 1px solid color-mix(in srgb, var(--app-primary) 18%, transparent);
+}
+
+.app-track-title {
+  margin-top: 1.5rem;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.9rem;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.035em;
+  color: var(--app-text);
+}
+
+.app-track-title em {
+  font-weight: 400;
+  font-style: italic;
+  color: var(--app-primary);
+}
+
+.app-track-lead {
+  margin-top: 0.7rem;
+  max-width: 20rem;
+  font-size: 0.92rem;
+  line-height: 1.55;
+  color: var(--app-text-secondary);
+}
+
+.app-track-form {
+  margin-top: 1.9rem;
+  animation: app-rise 0.5s 0.06s var(--app-ease) both;
+}
+
+.app-track-input {
+  font-size: 1.12rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.app-track-input::placeholder {
+  font-weight: 500;
+}
+
+.app-track-hint {
+  margin: 0.6rem 0.4rem 0;
+  font-size: 0.78rem;
+  color: var(--app-text-muted);
+}
+
+.app-track-message {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  margin-top: 1.25rem;
+  border-radius: 1.4rem;
+  border: 1px solid #f3d3cd;
+  background: #fff6f3;
+  padding: 1.1rem 1.1rem 1.15rem;
+  font-size: 0.86rem;
+  line-height: 1.5;
+  color: var(--app-text-secondary);
+  animation: app-rise 0.35s var(--app-ease) both;
+}
+
+.app-track-message-title {
+  font-family: var(--app-font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #8f1d14;
+}
+
+/* ---------------------------------------------------------------------
+   Tarjeta del estado actual
+   --------------------------------------------------------------------- */
+.app-status-card {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 1.75rem;
+  background:
+    radial-gradient(120% 80% at 100% 0%, rgba(224, 122, 47, 0.32) 0%, transparent 55%),
+    var(--app-kpi-accent);
+  padding: 1.15rem 1.25rem 1.3rem;
+  color: #fff;
+  box-shadow: var(--app-shadow-lg);
+  animation: app-rise 0.5s var(--app-ease) both;
+}
+
+.app-status-cancelled {
+  background: linear-gradient(150deg, #4a3d37 0%, #2a201b 100%);
+}
+
+.app-status-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  font-size: 0.78rem;
+  color: rgba(255, 255, 255, 0.7);
+}
+
+.app-status-top strong {
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  color: #fff;
+}
+
+.app-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: #fde7cf;
+}
+
+.app-live i {
+  position: relative;
+  height: 0.45rem;
+  width: 0.45rem;
+  border-radius: 9999px;
+  background: #7ee2a8;
+}
+
+.app-live i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: inherit;
+  animation: app-live-pulse 1.8s ease-out infinite;
+}
+
+@keyframes app-live-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+.app-status-icon {
+  display: grid;
+  height: 3.25rem;
+  width: 3.25rem;
+  margin-top: 1.4rem;
+  place-items: center;
+  border-radius: 1.1rem;
+  background: rgba(255, 255, 255, 0.12);
+  color: #fde7cf;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  backdrop-filter: blur(6px);
+}
+
+.app-status-icon svg {
+  height: 1.6rem;
+  width: 1.6rem;
+}
+
+.app-status-title {
+  margin-top: 1rem;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.65rem;
+  font-weight: 600;
+  line-height: 1.1;
+  letter-spacing: -0.035em;
+}
+
+.app-status-lead {
+  margin-top: 0.5rem;
+  max-width: 21rem;
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, 0.78);
+}
+
+.app-status-progress {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 0.3rem;
+  margin-top: 1.35rem;
+}
+
+.app-status-progress i {
+  position: relative;
+  height: 0.3rem;
+  overflow: hidden;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.app-status-progress i::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform-origin: left;
+  transform: scaleX(0);
+  border-radius: inherit;
+  background: linear-gradient(90deg, #f6b26b, #fde7cf);
+  transition: transform 0.6s var(--app-ease);
+}
+
+.app-status-progress .app-seg-done::after {
+  transform: scaleX(1);
+}
+
+.app-status-progress .app-seg-current::after {
+  animation: app-seg-fill 1.6s var(--app-ease) infinite alternate;
+}
+
+@keyframes app-seg-fill {
+  from {
+    transform: scaleX(0.25);
+  }
+  to {
+    transform: scaleX(0.75);
+  }
+}
+
+.app-status-eta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 1rem;
+  border-top: 1px solid rgba(255, 255, 255, 0.12);
+  padding-top: 0.85rem;
+}
+
+.app-status-eta-label {
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.6);
+}
+
+.app-status-eta-value {
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-align: right;
+}
+
+/* ---------------------------------------------------------------------
+   Recorrido (línea de tiempo)
+   --------------------------------------------------------------------- */
+.app-timeline {
+  border-radius: 1.4rem;
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-surface);
+  padding: 0.6rem 1rem;
+  box-shadow: var(--app-shadow);
+}
+
+.app-tl-step {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.55rem 0;
+}
+
+.app-tl-step:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 1.1rem;
+  top: calc(0.55rem + 2.2rem + 0.15rem);
+  bottom: calc(-0.55rem + 0.15rem);
+  width: 2px;
+  transform: translateX(-50%);
+  border-radius: 9999px;
+  background: var(--app-border);
+}
+
+.app-tl-done:not(:last-child)::after {
+  background: var(--app-primary);
+}
+
+.app-tl-dot {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  height: 2.2rem;
+  width: 2.2rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--app-bg-subtle);
+  color: var(--app-text-muted);
+}
+
+.app-tl-dot svg {
+  height: 1.05rem;
+  width: 1.05rem;
+}
+
+.app-tl-done .app-tl-dot {
+  background: var(--app-primary);
+  color: #fff;
+}
+
+.app-tl-current .app-tl-dot {
+  background: var(--app-accent-soft);
+  color: var(--app-primary);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--app-accent) 18%, transparent);
+}
+
+.app-tl-current .app-tl-dot::before {
+  content: '';
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 2px solid var(--app-accent);
+  animation: app-ring-pulse 2.2s ease-out infinite;
+}
+
+@keyframes app-ring-pulse {
+  from {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  to {
+    transform: scale(1.45);
+    opacity: 0;
+  }
+}
+
+.app-tl-text {
+  min-width: 0;
+  flex: 1;
+}
+
+.app-tl-label {
+  font-size: 0.92rem;
+  font-weight: 500;
+  color: var(--app-text-muted);
+}
+
+.app-tl-done .app-tl-label {
+  color: var(--app-text);
+}
+
+.app-tl-current .app-tl-label {
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.app-tl-time {
+  margin-top: 0.1rem;
+  font-size: 0.76rem;
+  color: var(--app-text-muted);
+}
+
+.app-tl-current .app-tl-time {
+  color: var(--app-primary);
+  font-weight: 600;
+}
+
+/* ---------------------------------------------------------------------
+   Datos de entrega y recibo
+   --------------------------------------------------------------------- */
+.app-field-static {
+  cursor: default;
+}
+
+.app-field-text {
+  font-size: 0.95rem;
+  line-height: 1.45;
+  color: var(--app-text);
+}
+
+.app-receipt {
+  padding: 0.45rem 1rem;
+}
+
+.app-receipt li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.app-receipt-qty {
+  min-width: 2.2rem;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--app-primary);
+}
+
+.app-receipt-qty::after {
+  content: '×';
+  margin-left: 0.1rem;
+  font-weight: 500;
+  opacity: 0.6;
+}
+
+.app-receipt-name {
+  min-width: 0;
+  flex: 1;
+  line-height: 1.4;
+  color: var(--app-text-secondary);
+}
+
+.app-receipt-amount {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.app-receipt-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  background: color-mix(in srgb, var(--app-bg-subtle) 55%, var(--app-surface));
+  padding: 0.85rem 1rem 0.95rem;
+  font-size: 0.85rem;
+  color: var(--app-text-secondary);
+}
+
+.app-receipt-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.app-receipt-totals dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.app-receipt-grand {
+  margin-top: 0.25rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.app-receipt-grand dt {
+  font-family: var(--app-font-display);
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.app-track-help {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-top: 2rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-live i::after,
+  .app-tl-current .app-tl-dot::before,
+  .app-status-progress .app-seg-current::after {
+    animation: none;
+  }
+
+  .app-status-progress .app-seg-current::after {
+    transform: scaleX(0.5);
+  }
+}

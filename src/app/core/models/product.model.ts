@@ -1,5 +1,44 @@
 export type ProductKind = 'tray' | 'combo';
 
+/**
+ * Línea de producto que ve el cliente:
+ * - breakfast: picadas congeladas para desayunos, tamaño más grande.
+ * - party: pasabocas para fiestas, congelados o fritos.
+ */
+export type ProductCategory = 'breakfast' | 'party';
+
+export interface ProductCategoryMeta {
+  id: ProductCategory;
+  label: string;
+  tagline: string;
+  description: string;
+  emoji: string;
+}
+
+export const PRODUCT_CATEGORIES: ProductCategoryMeta[] = [
+  {
+    id: 'party',
+    label: 'Fiestas',
+    tagline: 'Congelados o fritos',
+    description:
+      'Tamaño pasabocas, ideales para eventos. Pídelos congelados o fritos y listos para servir.',
+    emoji: '🎉',
+  },
+  {
+    id: 'breakfast',
+    label: 'Desayunos',
+    tagline: 'Grandes y congeladas',
+    description:
+      'Picadas más grandes, congeladas y listas para freír en casa. Perfectas para el desayuno.',
+    emoji: '☕',
+  },
+];
+
+export const PRODUCT_CATEGORY_LABELS: Record<ProductCategory, string> = {
+  party: 'Fiestas',
+  breakfast: 'Desayunos',
+};
+
 export interface Product {
   id: string;
   name: string;
@@ -10,10 +49,15 @@ export interface Product {
   available: boolean;
   deleted: boolean;
   kind: ProductKind;
+  category: ProductCategory;
+  /** Unidades (piezas) que trae el producto. Base para cobrar las fritas. */
+  units: number;
   /** Precio de referencia (bandejas sueltas) para mostrar ahorro en combos. */
   referencePrice: number | null;
-  /** Bandejas físicas que representa (freír, logística). */
+  /** Bandejas físicas que representa (logística). */
   trayCount: number;
+  /** Campaña de fecha especial a la que pertenece (solo se vende mientras esté vigente). */
+  campaignId: string | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -29,13 +73,37 @@ export interface ProductRow {
   available: boolean;
   deleted: boolean;
   kind: ProductKind;
+  category?: ProductCategory | null;
+  units?: number | null;
   reference_price: number | null;
   tray_count: number;
+  campaign_id?: string | null;
   created_at?: string;
   updated_at?: string;
 }
 
+/**
+ * Deduce las unidades a partir del nombre ("Bandeja 25", "Combo 100") o de la
+ * descripción ("25 empanadas + 25 deditos"). Respaldo para filas sin `units`.
+ */
+export function inferUnits(name: string, description: string | null): number {
+  const inName = name.match(/\d+/);
+  if (inName) {
+    return Number(inName[0]);
+  }
+  const inDescription = (description ?? '').match(/\d+/g);
+  if (inDescription) {
+    return inDescription.reduce((acc, n) => acc + Number(n), 0);
+  }
+  return 0;
+}
+
 export function mapProductRow(row: ProductRow): Product {
+  const units =
+    row.units === null || row.units === undefined
+      ? inferUnits(row.name, row.description)
+      : Number(row.units);
+
   return {
     id: row.id,
     name: row.name,
@@ -46,11 +114,14 @@ export function mapProductRow(row: ProductRow): Product {
     available: row.available,
     deleted: row.deleted ?? false,
     kind: row.kind ?? 'tray',
+    category: row.category === 'breakfast' ? 'breakfast' : 'party',
+    units,
     referencePrice:
       row.reference_price === null || row.reference_price === undefined
         ? null
         : Number(row.reference_price),
     trayCount: row.tray_count ?? 1,
+    campaignId: row.campaign_id ?? null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -65,4 +136,39 @@ export function productSavings(product: Product): number {
     return 0;
   }
   return product.referencePrice - product.price;
+}
+
+/** Paleta del mosaico tipográfico que reemplaza la foto del producto. */
+export type ProductTone = 'dough' | 'butter' | 'wine' | 'frost';
+
+export function productTone(product: Product): ProductTone {
+  if (product.category === 'breakfast') {
+    return 'frost';
+  }
+  const text = `${product.name} ${product.description ?? ''}`.toLowerCase();
+  if (product.kind === 'combo' || text.includes('mixta') || text.includes('+')) {
+    return 'wine';
+  }
+  if (text.includes('dedito') || text.includes('queso')) {
+    return 'butter';
+  }
+  return 'dough';
+}
+
+/** Rótulo corto del tipo de pasabocas para el mosaico. */
+export function productTypeLabel(product: Product): string {
+  const text = `${product.name} ${product.description ?? ''}`.toLowerCase();
+  if (product.kind === 'combo') {
+    return 'combo';
+  }
+  if (text.includes('mixta') || text.includes('+')) {
+    return 'mixta';
+  }
+  if (text.includes('dedito') || text.includes('queso')) {
+    return 'deditos';
+  }
+  if (text.includes('empanada')) {
+    return 'empanadas';
+  }
+  return 'unidades';
 }

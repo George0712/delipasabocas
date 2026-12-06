@@ -3,10 +3,13 @@ import { inject, Injectable } from '@angular/core';
 import {
   DashboardMetrics,
   Order,
+  OrderItemCategory,
   OrderStatus,
   OrderTracking,
   ORDER_STATUS_LABELS,
+  PaymentMethod,
 } from '../models/order.model';
+import { inferUnits } from '../models/product.model';
 import { SupabaseService } from './supabase.service';
 import { formatOrderItemName } from '../../shared/utils/format';
 
@@ -17,7 +20,22 @@ interface OrderItemRow {
   quantity: number;
   unit_price: number;
   subtotal: number;
-  products: { name: string; description: string | null } | null;
+  /** Instantánea guardada al pedir (migración 20261206). */
+  units?: number | null;
+  category?: string | null;
+  products: {
+    name: string;
+    description: string | null;
+    units?: number | null;
+    category?: string | null;
+  } | null;
+}
+
+interface PaymentRow {
+  method: PaymentMethod;
+  validated: boolean | null;
+  receipt_url: string | null;
+  created_at: string;
 }
 
 interface OrderRow {
@@ -35,7 +53,10 @@ interface OrderRow {
   status: OrderStatus;
   created_at: string;
   updated_at: string;
+  shipping_label?: string | null;
+  fried?: boolean | null;
   order_items?: OrderItemRow[];
+  payments?: PaymentRow[];
 }
 
 @Injectable({ providedIn: 'root' })
@@ -63,6 +84,8 @@ export class OrderService {
         subtotal: order.subtotal,
         shipping_cost: order.shippingCost,
         total: order.total,
+        shipping_label: order.shippingLabel ?? null,
+        fried: order.fried ?? false,
       },
       p_items: order.items.map((item) => ({
         product_id: item.productId,
@@ -70,6 +93,8 @@ export class OrderService {
         quantity: item.quantity,
         unit_price: item.unitPrice,
         subtotal: item.subtotal,
+        units: item.units ?? null,
+        category: item.category ?? null,
       })),
       p_payment_method: order.paymentMethod ?? null,
     });
@@ -87,20 +112,9 @@ export class OrderService {
   async list(): Promise<Order[]> {
     const { data, error } = await this.supabase.client
       .from('orders')
-      .select(
-        `
-        *,
-        order_items (
-          id,
-          product_id,
-          product_name,
-          quantity,
-          unit_price,
-          subtotal,
-          products ( name, description )
-        )
-      `,
-      )
+      // Comodines (*) para no romper si aún no se corrió la migración
+      // que agrega columnas nuevas.
+      .select('*, order_items ( *, products ( * ) ), payments ( * )')
       .order('created_at', { ascending: false });
 
     if (error) {
@@ -196,9 +210,20 @@ export class OrderService {
     await this.supabase.client
       .from('status_history')
       .insert({ order_id: orderId, status });
+
+    // Avanzar a "Pago validado" deja el pago verificado.
+    if (status === 'payment_validated') {
+      await this.supabase.client
+        .from('payments')
+        .update({ validated: true, validated_at: new Date().toISOString() })
+        .eq('order_id', orderId);
+    }
   }
 
   private mapRow(row: OrderRow): Order {
+    const payment = [...(row.payments ?? [])].sort((a, b) =>
+      b.created_at.localeCompare(a.created_at),
+    )[0];
     return {
       id: row.id,
       orderNumber: row.order_number,
@@ -213,6 +238,11 @@ export class OrderService {
       total: Number(row.total),
       status: row.status,
       items: (row.order_items ?? []).map((item) => this.mapItemRow(item)),
+      paymentMethod: payment?.method,
+      paymentValidated: payment?.validated ?? false,
+      receiptUrl: payment?.receipt_url ?? null,
+      shippingLabel: row.shipping_label ?? null,
+      fried: row.fried ?? undefined,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };
@@ -236,9 +266,25 @@ export class OrderService {
       subtotal: Number(item.subtotal),
     };
 
+    const units =
+      item.units ??
+      product?.units ??
+      (product ? inferUnits(product.name, product.description) : null);
+    const category = this.toCategory(item.category ?? product?.category, rawName);
+
     return {
       ...mapped,
       productName: formatOrderItemName(mapped),
+      units: units === null || units === undefined ? null : Number(units),
+      category,
     };
+  }
+
+  /** Línea del ítem; los pedidos viejos se deducen del prefijo "Desayuno · ". */
+  private toCategory(value: string | null | undefined, name: string): OrderItemCategory | null {
+    if (value === 'breakfast' || value === 'party') {
+      return value;
+    }
+    return name.trim().toLowerCase().startsWith('desayuno ·') ? 'breakfast' : null;
   }
 }

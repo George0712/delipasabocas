@@ -55,6 +55,74 @@ export function formatDateTimeCo(value: string | null | undefined): string {
   return `${d}/${m}/${y} ${time}`;
 }
 
+const MONTHS = [
+  'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
+];
+const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+
+/** Hora 24h (HH:mm) en formato corto colombiano: "15:30" → "3:30 p. m.". */
+export function formatTime12(value: string): string {
+  const [h, m] = value.split(':').map(Number);
+  if (Number.isNaN(h) || Number.isNaN(m)) {
+    return value;
+  }
+  const period = h >= 12 ? 'p. m.' : 'a. m.';
+  const h12 = h % 12 === 0 ? 12 : h % 12;
+  return `${h12}:${String(m).padStart(2, '0')} ${period}`;
+}
+
+function startOfDay(date: Date): Date {
+  return new Date(date.getFullYear(), date.getMonth(), date.getDate());
+}
+
+function daysFrom(today: Date, date: Date): number {
+  return Math.round((startOfDay(date).getTime() - startOfDay(today).getTime()) / 86_400_000);
+}
+
+/**
+ * Fecha ISO (YYYY-MM-DD) en lenguaje natural:
+ * "Hoy, sábado 6 dic" · "Mañana, domingo 7 dic" · "Lunes 8 de diciembre".
+ */
+export function formatFriendlyDate(value: string | null | undefined, today = new Date()): string {
+  if (!value) {
+    return '';
+  }
+  const [y, m, d] = value.split('T')[0].split('-').map(Number);
+  if (!y || !m || !d) {
+    return value;
+  }
+  const date = new Date(y, m - 1, d);
+  const weekday = WEEKDAYS[date.getDay()];
+  const month = MONTHS[date.getMonth()];
+  const diff = daysFrom(today, date);
+  if (diff === 0 || diff === 1) {
+    return `${diff === 0 ? 'Hoy' : 'Mañana'}, ${weekday} ${d} ${month.slice(0, 3)}`;
+  }
+  const text = `${weekday} ${d} de ${month}`;
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** Marca de tiempo corta: "Hoy, 2:15 p. m." · "Ayer, 9:00 a. m." · "6 dic, 2:15 p. m.". */
+export function formatStampCo(value: string | null | undefined, today = new Date()): string {
+  if (!value) {
+    return '';
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) {
+    return value;
+  }
+  const time = formatTime12(`${date.getHours()}:${date.getMinutes()}`);
+  const diff = daysFrom(today, date);
+  if (diff === 0) {
+    return `Hoy, ${time}`;
+  }
+  if (diff === -1) {
+    return `Ayer, ${time}`;
+  }
+  return `${date.getDate()} ${MONTHS[date.getMonth()].slice(0, 3)}, ${time}`;
+}
+
 const LEGACY_GENERIC_ITEM = 'Ítem personalizado';
 const FRY_SERVICE_PATTERN = /servicio\s*fritas|picadas?\s*fritas|^fritas\b/i;
 
@@ -94,7 +162,8 @@ export function formatOrderItemName(item: OrderItemLabelInput): string {
   const name = item.productName?.trim() ?? '';
 
   if (isFryServiceItem(item)) {
-    return fryServiceLabel(item.quantity);
+    // Formato actual: "Picadas fritas (150 und)" ya trae el detalle.
+    return /\(.+\)/.test(name) ? name : fryServiceLabel(item.quantity);
   }
 
   if (!name || name === LEGACY_GENERIC_ITEM) {

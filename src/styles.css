@@ -1,8 +1,11 @@
 @import 'tailwindcss';
 @import './app/features/client/client-theme.css';
+@import './app/features/client/catalog.css';
+@import './app/features/client/flow.css';
+@import './app/features/client/tracking.css';
 @import './app/features/admin/admin-theme.css';
 
-/* Paleta de marca DeliPasabocas */
+/* Paleta de marca DelisAna */
 @theme {
   --color-brand-50: #fbeae9;
   --color-brand-100: #f4c9c6;

@@ -1,7 +1,7 @@
 {
-  "name": "DeliPasabocas Admin",
+  "name": "DelisAna Admin",
   "short_name": "DP Admin",
-  "description": "Panel administrativo de DeliPasabocas para gestionar pedidos y productos.",
+  "description": "Panel administrativo de DelisAna para gestionar pedidos y productos.",
   "display": "standalone",
   "orientation": "portrait",
   "scope": "/admin",

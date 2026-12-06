@@ -479,3 +479,12 @@ select * from (values
   ('Combo 150', '75 empanadas + 75 deditos', 165000::numeric, 184000::numeric, 6, 'combo'::product_kind, true)
 ) as v(name, description, price, reference_price, tray_count, kind, available)
 where not exists (select 1 from public.products where kind = 'combo');
+
+-- ---------------------------------------------------------------------
+-- Cambios posteriores (categorías, fritas, domicilio local, campañas):
+-- ver supabase/migrations/20261205_categorias_fritas_campanas.sql
+-- ---------------------------------------------------------------------
+-- Datos completos de cada pedido para atenderlo (zona del domicilio,
+-- fritos, unidades y línea por ítem):
+-- ver supabase/migrations/20261206_pedidos_info_admin.sql
+-- ---------------------------------------------------------------------

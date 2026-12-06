@@ -1,0 +1,1253 @@
+/* =====================================================================
+   Catálogo · componentes con look de app nativa
+   ===================================================================== */
+
+.app-container {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 40rem;
+}
+
+/* ---------------------------------------------------------------------
+   Barra superior
+   --------------------------------------------------------------------- */
+.app-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  padding-top: env(safe-area-inset-top);
+  border-bottom: 1px solid transparent;
+  background: transparent;
+  transition:
+    background-color 0.3s ease,
+    border-color 0.3s ease,
+    backdrop-filter 0.3s ease;
+}
+
+.app-topbar-scrolled {
+  border-bottom-color: var(--app-border-subtle);
+  background: var(--app-header);
+  backdrop-filter: saturate(1.6) blur(18px);
+  -webkit-backdrop-filter: saturate(1.6) blur(18px);
+}
+
+.app-topbar-inner {
+  display: flex;
+  height: 3.75rem;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-icon-btn {
+  position: relative;
+  display: grid;
+  height: 2.65rem;
+  width: 2.65rem;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid var(--app-border-subtle);
+  background: linear-gradient(180deg, #fffdf9 0%, var(--app-surface) 100%);
+  color: var(--app-text-secondary);
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 2px rgba(60, 30, 10, 0.06),
+    0 8px 18px -12px rgba(60, 30, 10, 0.3);
+  transition:
+    transform 0.25s var(--app-spring),
+    color 0.15s ease;
+}
+
+.app-icon-btn:active {
+  transform: scale(0.9);
+}
+
+/* Flecha circular reutilizable dentro de botones tipo píldora */
+.app-cta-arrow {
+  display: grid;
+  height: 2.1rem;
+  width: 2.1rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--app-primary);
+  color: #fff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  transition: transform 0.35s var(--app-spring);
+}
+
+/* ---------------------------------------------------------------------
+   Hero fotográfico
+   --------------------------------------------------------------------- */
+.app-hero {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  min-height: min(33rem, 76svh);
+  align-items: flex-end;
+  overflow: hidden;
+  border-radius: 2rem;
+  background: #2c0910;
+  color: #fff8f0;
+  box-shadow: var(--app-shadow-lg);
+}
+
+.app-hero-img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  opacity: 0;
+  transform: scale(1.14);
+  transition:
+    opacity 1s ease,
+    transform 2.6s var(--app-ease);
+}
+
+.app-hero-img-loaded {
+  opacity: 1;
+  transform: scale(1.04);
+  animation: app-kenburns 24s ease-in-out 2.6s infinite alternate;
+}
+
+.app-hero-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  /* El texto arranca cerca de la mitad: el velo se oscurece desde antes
+     para que nada quede sobre la foto sin contraste. */
+  background:
+    radial-gradient(130% 70% at 0% 100%, rgba(74, 15, 25, 0.8) 0%, transparent 72%),
+    linear-gradient(
+      180deg,
+      rgba(22, 7, 9, 0.22) 0%,
+      rgba(22, 7, 9, 0.08) 20%,
+      rgba(30, 8, 12, 0.55) 38%,
+      rgba(30, 8, 12, 0.82) 55%,
+      rgba(30, 8, 12, 0.95) 78%,
+      rgba(30, 8, 12, 0.98) 100%
+    );
+}
+
+.app-hero-content {
+  padding: 1.5rem 1.4rem 1.6rem;
+  animation: app-rise 0.9s var(--app-ease) 0.15s both;
+}
+
+/* Firma editorial: filete fino + versalitas. El contraste lo da el velo. */
+.app-hero-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #ffd8b0;
+  text-shadow: 0 1px 8px rgba(20, 5, 8, 0.75);
+}
+
+.app-hero-kicker::before {
+  content: '';
+  height: 1px;
+  width: 1.5rem;
+  background: currentColor;
+  opacity: 0.8;
+}
+
+.app-hero-title {
+  margin-top: 0.75rem;
+  max-width: 17rem;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 2.6rem;
+  font-weight: 600;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+  text-shadow: 0 2px 18px rgba(20, 5, 8, 0.55);
+}
+
+.app-hero-title em {
+  font-style: italic;
+  font-weight: 450;
+  color: #f6b27a;
+}
+
+.app-hero-lead {
+  margin-top: 0.85rem;
+  max-width: 19.5rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: rgba(255, 248, 240, 0.92);
+  text-shadow: 0 1px 10px rgba(20, 5, 8, 0.6);
+}
+
+.app-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.75rem;
+  border-radius: 9999px;
+  background: #fff8f0;
+  padding: 0.4rem 0.4rem 0.4rem 1.2rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--app-primary-ink);
+  box-shadow:
+    inset 0 -1px 0 rgba(74, 15, 25, 0.08),
+    0 14px 30px -12px rgba(0, 0, 0, 0.55);
+  transition: transform 0.3s var(--app-spring);
+}
+
+.app-hero-cta:active {
+  transform: scale(0.95);
+}
+
+.app-hero-cta:hover .app-cta-arrow {
+  transform: translateY(2px);
+}
+
+
+/* ---------------------------------------------------------------------
+   Entradas fotográficas a cada línea
+   --------------------------------------------------------------------- */
+.app-doors {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+}
+
+.app-door {
+  position: relative;
+  isolation: isolate;
+  height: 9.75rem;
+  overflow: hidden;
+  border-radius: 1.5rem;
+  background: var(--app-bg-subtle);
+  text-align: left;
+  box-shadow: var(--app-shadow);
+  transition: transform 0.35s var(--app-spring);
+}
+
+.app-door:active {
+  transform: scale(0.96);
+}
+
+.app-door img {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  transition: transform 0.8s var(--app-ease);
+}
+
+.app-door:hover img {
+  transform: scale(1.06);
+}
+
+.app-door-shade {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgba(20, 6, 8, 0) 30%, rgba(20, 6, 8, 0.78) 100%);
+}
+
+.app-door-label {
+  position: absolute;
+  inset-inline: 0.95rem;
+  bottom: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  color: #fff8f0;
+}
+
+.app-door-title {
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.35rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+}
+
+.app-door-sub {
+  margin-top: 0.3rem;
+  font-size: 0.7rem;
+  color: rgba(255, 248, 240, 0.75);
+}
+
+.app-door-arrow {
+  position: absolute;
+  right: 0.7rem;
+  top: 0.7rem;
+  display: grid;
+  height: 1.95rem;
+  width: 1.95rem;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+/* ---------------------------------------------------------------------
+   Banners de campaña
+   --------------------------------------------------------------------- */
+.app-banner-track {
+  display: flex;
+  gap: 0.75rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  margin-inline: -1rem;
+  padding-inline: 1rem;
+  overscroll-behavior-x: contain;
+}
+
+.app-banner-track::-webkit-scrollbar {
+  display: none;
+}
+
+.app-banner {
+  position: relative;
+  isolation: isolate;
+  flex: 0 0 100%;
+  overflow: hidden;
+  scroll-snap-align: center;
+  border-radius: 2rem;
+  padding: 1.5rem 1.35rem 1.25rem;
+  color: #fff;
+  box-shadow: var(--app-shadow-lg);
+}
+
+.app-banner-multi {
+  flex-basis: 88%;
+}
+
+.app-banner::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60% 80% at 100% 0%, rgba(255, 255, 255, 0.26) 0%, transparent 60%),
+    radial-gradient(50% 70% at 0% 100%, rgba(0, 0, 0, 0.22) 0%, transparent 70%);
+  pointer-events: none;
+}
+
+.app-banner-title {
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.8rem;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.app-banner-emoji {
+  position: absolute;
+  right: 1rem;
+  top: 0.9rem;
+  font-size: 3.75rem;
+  line-height: 1;
+  filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.25));
+  animation: app-float 5s ease-in-out infinite;
+}
+
+.app-banner-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7rem;
+  border-radius: 9999px;
+  background: #fff;
+  padding: 0.35rem 0.35rem 0.35rem 1.05rem;
+  font-size: 0.84rem;
+  font-weight: 600;
+  box-shadow: 0 12px 26px -14px rgba(0, 0, 0, 0.6);
+  transition: transform 0.3s var(--app-spring);
+}
+
+.app-banner-cta .app-cta-arrow {
+  height: 1.9rem;
+  width: 1.9rem;
+  background: currentColor;
+}
+
+.app-banner-cta .app-cta-arrow svg {
+  color: #fff;
+}
+
+.app-banner-cta:active {
+  transform: scale(0.95);
+}
+
+.app-countdown {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.88);
+}
+
+.app-countdown i {
+  height: 0.4rem;
+  width: 0.4rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.2);
+  animation: app-blink 1.6s ease-in-out infinite;
+}
+
+/* ---------------------------------------------------------------------
+   Líneas de producto (fiestas / desayunos) como capítulos
+   --------------------------------------------------------------------- */
+.app-line {
+  padding-top: 2.75rem;
+}
+
+.app-line + .app-line {
+  margin-top: 3rem;
+  border-top: 1px solid var(--app-border);
+  padding-top: 2.5rem;
+}
+
+.app-line-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+  margin-bottom: 1.6rem;
+}
+
+.app-line-index {
+  flex-shrink: 0;
+  padding-top: 0.15rem;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 2.4rem;
+  font-style: italic;
+  font-weight: 400;
+  line-height: 0.85;
+  letter-spacing: -0.05em;
+  color: var(--app-accent);
+}
+
+.app-line-title {
+  margin-top: 0.35rem;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.04em;
+  color: var(--app-text);
+}
+
+.app-line-title em {
+  font-style: italic;
+  font-weight: 450;
+  color: var(--app-primary);
+}
+
+.app-line-lead {
+  margin-top: 0.55rem;
+  font-size: 0.85rem;
+  line-height: 1.55;
+  color: var(--app-text-secondary);
+}
+
+/* Subtítulo con filete: "Combos ———" */
+.app-subsection {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.9rem;
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--app-text-muted);
+}
+
+.app-subsection::after {
+  content: '';
+  height: 1px;
+  flex: 1;
+  background: var(--app-border);
+}
+
+.app-section-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.app-section-title {
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  color: var(--app-text);
+}
+
+.app-tip {
+  display: flex;
+  gap: 0.7rem;
+  margin-top: 1.4rem;
+  border-top: 1px dashed var(--app-border);
+  padding-top: 1.1rem;
+  font-size: 0.8rem;
+  line-height: 1.55;
+  color: var(--app-text-secondary);
+}
+
+/* ---------------------------------------------------------------------
+   Tarjetas de producto con foto
+   --------------------------------------------------------------------- */
+.app-product {
+  display: flex;
+  gap: 0.95rem;
+  border-radius: 1.4rem;
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-surface);
+  padding: 0.6rem;
+  box-shadow: var(--app-shadow);
+  transition:
+    border-color 0.25s ease,
+    box-shadow 0.3s var(--app-ease),
+    transform 0.3s var(--app-ease);
+}
+
+.app-product-selected {
+  border-color: color-mix(in srgb, var(--app-accent-card, var(--app-primary)) 45%, transparent);
+  box-shadow:
+    var(--app-shadow),
+    0 0 0 3px color-mix(in srgb, var(--app-accent-card, var(--app-primary)) 12%, transparent);
+}
+
+.app-photo {
+  position: relative;
+  isolation: isolate;
+  width: 6.4rem;
+  flex-shrink: 0;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: 1.05rem;
+  background: linear-gradient(160deg, #efe2cf 0%, #e3cba9 100%);
+}
+
+.app-photo img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  opacity: 0;
+  transform: scale(1.08);
+  transition:
+    opacity 0.6s ease,
+    transform 0.9s var(--app-ease);
+}
+
+.app-photo-loaded img {
+  opacity: 1;
+  transform: scale(1);
+}
+
+.app-product-selected .app-photo-loaded img {
+  transform: scale(1.06);
+}
+
+.app-product-body {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  padding: 0.25rem 0.15rem 0.1rem 0;
+}
+
+.app-product-name {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.012em;
+  color: var(--app-text);
+}
+
+.app-product-desc {
+  display: -webkit-box;
+  margin-top: 0.2rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--app-text-muted);
+}
+
+.app-product-foot {
+  display: flex;
+  margin-top: auto;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.65rem;
+}
+
+.app-price {
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.2rem;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-accent-card, var(--app-text));
+}
+
+.app-price-ref {
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--app-text-muted);
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--app-text-muted) 70%, transparent);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Variante destacada (carrusel de combos) */
+.app-carousel {
+  display: flex;
+  gap: 0.8rem;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+  margin-inline: -1rem;
+  padding: 0.25rem 1rem 1rem;
+  scroll-padding-inline: 1rem;
+  overscroll-behavior-x: contain;
+}
+
+.app-carousel::-webkit-scrollbar {
+  display: none;
+}
+
+.app-carousel > * {
+  flex: 0 0 16.25rem;
+  scroll-snap-align: start;
+}
+
+.app-product-featured {
+  height: 100%;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.5rem;
+  border-radius: 1.6rem;
+}
+
+.app-product-featured .app-photo {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 1.2rem;
+}
+
+.app-product-featured .app-photo::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(18, 6, 8, 0) 42%, rgba(18, 6, 8, 0.72) 100%);
+  pointer-events: none;
+}
+
+.app-product-featured .app-product-body {
+  padding: 0 0.4rem 0.3rem;
+}
+
+/* Tinte de campaña sobre la foto */
+.app-photo-shade {
+  position: absolute;
+  inset: 0;
+  opacity: 0.45;
+  mix-blend-mode: multiply;
+  pointer-events: none;
+}
+
+.app-photo-caption {
+  position: absolute;
+  left: 0.85rem;
+  bottom: 0.7rem;
+  z-index: 1;
+  display: flex;
+  align-items: baseline;
+  gap: 0.4rem;
+  color: #fff8f0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+}
+
+.app-photo-num {
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 2.6rem;
+  font-weight: 600;
+  line-height: 0.85;
+  letter-spacing: -0.05em;
+}
+
+.app-photo-unit {
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+/* ---------------------------------------------------------------------
+   Cantidad: botón agregar y stepper
+   --------------------------------------------------------------------- */
+.app-add-btn,
+.app-stepper {
+  --btn-fill: var(--app-accent-card, var(--app-primary));
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.16) 0%, rgba(255, 255, 255, 0) 55%),
+    var(--btn-fill);
+  color: #fff;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.25),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.18),
+    0 10px 20px -10px color-mix(in srgb, var(--btn-fill) 85%, transparent);
+}
+
+.app-add-btn {
+  position: relative;
+  display: inline-grid;
+  height: 2.55rem;
+  width: 2.55rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9999px;
+  transition: transform 0.35s var(--app-spring);
+}
+
+.app-add-btn svg {
+  transition: transform 0.45s var(--app-spring);
+}
+
+.app-add-btn:hover svg {
+  transform: rotate(90deg);
+}
+
+.app-add-btn:active {
+  transform: scale(0.86);
+}
+
+.app-stepper {
+  display: inline-flex;
+  height: 2.55rem;
+  align-items: center;
+  gap: 0.1rem;
+  border-radius: 9999px;
+  padding: 0.25rem;
+  animation: app-stepper-in 0.4s var(--app-spring) both;
+  transform-origin: right center;
+}
+
+.app-stepper button {
+  display: grid;
+  height: 2.05rem;
+  width: 2.05rem;
+  place-items: center;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.14);
+  transition:
+    transform 0.25s var(--app-spring),
+    background-color 0.15s ease;
+}
+
+.app-stepper button:active:not(:disabled) {
+  transform: scale(0.82);
+  background: rgba(255, 255, 255, 0.26);
+}
+
+.app-stepper button:disabled {
+  opacity: 0.35;
+}
+
+.app-stepper-value {
+  min-width: 1.7rem;
+  overflow: hidden;
+  text-align: center;
+  font-size: 0.88rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-stepper-sm {
+  height: 2.15rem;
+  animation: none;
+}
+
+.app-stepper-sm button {
+  height: 1.65rem;
+  width: 1.65rem;
+}
+
+.app-stepper-sm .app-stepper-value {
+  min-width: 1.4rem;
+  font-size: 0.8rem;
+}
+
+/* Número que cambia con un pequeño "tick" vertical */
+.app-tick {
+  display: inline-block;
+  animation: app-tick 0.32s var(--app-ease) both;
+}
+
+/* ---------------------------------------------------------------------
+   Enlace a seguimiento
+   --------------------------------------------------------------------- */
+.app-track-link {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  margin-top: 3rem;
+  border-radius: 1.35rem;
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-surface);
+  padding: 0.9rem 1.1rem 0.9rem 0.9rem;
+  box-shadow: var(--app-shadow);
+  transition: transform 0.3s var(--app-spring);
+}
+
+.app-track-link:active {
+  transform: scale(0.98);
+}
+
+.app-track-icon {
+  display: grid;
+  height: 2.75rem;
+  width: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.95rem;
+  background: var(--app-accent-soft);
+  color: var(--app-primary);
+}
+
+/* ---------------------------------------------------------------------
+   Barra de carrito (aparece al agregar el primer producto)
+   --------------------------------------------------------------------- */
+.app-cart-bar {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 30;
+  padding: 1.5rem 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+  background: linear-gradient(transparent, rgba(246, 240, 231, 0.95) 45%);
+  pointer-events: none;
+  transform: translateY(110%);
+  transition: transform 0.55s var(--app-spring);
+}
+
+.app-cart-bar-visible {
+  transform: none;
+}
+
+.app-cart-bar > * {
+  pointer-events: auto;
+}
+
+.app-cart-pill {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.8rem;
+  overflow: hidden;
+  border-radius: 1.45rem;
+  background:
+    radial-gradient(80% 140% at 0% 0%, rgba(154, 45, 59, 0.7), transparent 60%),
+    linear-gradient(150deg, #4a0f19 0%, #2c0910 100%);
+  padding: 0.55rem 0.55rem 0.55rem 0.6rem;
+  color: #fbeee2;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 22px 44px -18px rgba(44, 9, 16, 0.85);
+  transition: transform 0.3s var(--app-spring);
+}
+
+.app-cart-pill:active {
+  transform: scale(0.98);
+}
+
+.app-cart-icon {
+  display: grid;
+  height: 2.75rem;
+  width: 2.75rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 1rem;
+  border: 1px solid rgba(251, 238, 226, 0.12);
+  background: rgba(251, 238, 226, 0.08);
+}
+
+.app-cart-total {
+  overflow: hidden;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.15rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-cart-arrow {
+  display: grid;
+  height: 2.5rem;
+  width: 2.5rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 9999px;
+  background: #fbeee2;
+  color: var(--app-primary-ink);
+  box-shadow: inset 0 -1px 0 rgba(74, 15, 25, 0.12);
+}
+
+.app-fab {
+  position: fixed;
+  right: 1rem;
+  z-index: 29;
+  transition: bottom 0.55s var(--app-spring);
+}
+
+/* ---------------------------------------------------------------------
+   Hoja inferior (bottom sheet)
+   --------------------------------------------------------------------- */
+.app-sheet-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: var(--app-overlay);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  backdrop-filter: blur(3px);
+  -webkit-backdrop-filter: blur(3px);
+}
+
+.app-sheet-overlay-open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.app-sheet {
+  position: fixed;
+  inset-inline: 0;
+  bottom: 0;
+  z-index: 50;
+  margin-inline: auto;
+  display: flex;
+  max-height: 88dvh;
+  max-width: 40rem;
+  flex-direction: column;
+  border-radius: 1.9rem 1.9rem 0 0;
+  background: var(--app-surface);
+  box-shadow: 0 -24px 60px -20px rgba(34, 22, 15, 0.45);
+  transform: translateY(105%);
+  visibility: hidden;
+  transition:
+    transform 0.5s var(--app-ease),
+    visibility 0s linear 0.5s;
+}
+
+.app-sheet-open {
+  transform: translateY(0);
+  visibility: visible;
+  transition:
+    transform 0.5s var(--app-ease),
+    visibility 0s;
+}
+
+.app-sheet-dragging {
+  transition: none;
+}
+
+.app-sheet-grab {
+  touch-action: none;
+  cursor: grab;
+}
+
+.app-sheet-handle {
+  margin: 0.6rem auto 0;
+  height: 0.3rem;
+  width: 2.5rem;
+  border-radius: 9999px;
+  background: var(--app-border);
+}
+
+.app-sheet-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 1.15rem 1rem;
+}
+
+.app-sheet-footer {
+  border-top: 1px solid var(--app-border-subtle);
+  padding: 0.9rem 1.15rem calc(0.9rem + env(safe-area-inset-bottom));
+}
+
+.app-line-item {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  border-bottom: 1px solid var(--app-border-subtle);
+  padding-block: 0.75rem;
+}
+
+.app-line-item:last-child {
+  border-bottom: 0;
+}
+
+.app-line-thumb {
+  height: 3.3rem;
+  width: 3.3rem;
+  flex-shrink: 0;
+  border-radius: 0.9rem;
+  background: var(--app-bg-subtle);
+  object-fit: cover;
+}
+
+/* Preparación dentro del pedido */
+.app-prep {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-top: 0.5rem;
+  border-radius: 1.15rem;
+  background: var(--app-bg-subtle);
+  padding: 0.95rem 1rem;
+}
+
+.app-switch {
+  position: relative;
+  height: 1.9rem;
+  width: 3.2rem;
+  flex-shrink: 0;
+  border-radius: 9999px;
+  background: #d8ccbc;
+  box-shadow: inset 0 1px 2px rgba(60, 30, 10, 0.15);
+  transition:
+    background-color 0.25s ease,
+    opacity 0.2s ease;
+}
+
+.app-switch span {
+  position: absolute;
+  left: 0.2rem;
+  top: 0.2rem;
+  height: 1.5rem;
+  width: 1.5rem;
+  border-radius: 9999px;
+  background: #fff;
+  box-shadow:
+    0 1px 2px rgba(0, 0, 0, 0.15),
+    0 3px 8px rgba(0, 0, 0, 0.12);
+  transition: transform 0.4s var(--app-spring);
+}
+
+.app-switch[aria-checked='true'] {
+  background: var(--app-primary);
+}
+
+.app-switch[aria-checked='true'] span {
+  transform: translateX(1.3rem);
+}
+
+.app-switch:active:not(:disabled) span {
+  width: 1.75rem;
+}
+
+.app-switch[aria-checked='true']:active:not(:disabled) span {
+  transform: translateX(1.05rem);
+}
+
+.app-switch:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.app-totals {
+  margin-top: 1.1rem;
+  font-size: 0.84rem;
+  color: var(--app-text-secondary);
+}
+
+.app-totals > div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 0.22rem;
+}
+
+.app-totals dd {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Progreso del flujo (encabezado) */
+.app-flow-progress {
+  height: 3px;
+  background: var(--app-border-subtle);
+}
+
+.app-flow-progress > span {
+  display: block;
+  height: 100%;
+  border-radius: 0 9999px 9999px 0;
+  background: linear-gradient(90deg, var(--app-accent), var(--app-primary));
+  transition: width 0.6s var(--app-ease);
+}
+
+/* ---------------------------------------------------------------------
+   Animaciones
+   --------------------------------------------------------------------- */
+@keyframes app-stepper-in {
+  from {
+    opacity: 0;
+    transform: scaleX(0.55);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes app-tick {
+  from {
+    opacity: 0;
+    transform: translateY(45%);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes app-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes app-kenburns {
+  from {
+    transform: scale(1.04) translate3d(0, 0, 0);
+  }
+  to {
+    transform: scale(1.12) translate3d(-1.5%, -1%, 0);
+  }
+}
+
+@keyframes app-float {
+  0%,
+  100% {
+    transform: translateY(0) rotate(-5deg);
+  }
+  50% {
+    transform: translateY(-6px) rotate(4deg);
+  }
+}
+
+@keyframes app-blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+/* Desayunos: tono frío de congelador sobre la foto */
+.app-door-frost img {
+  filter: saturate(0.85) brightness(1.04);
+}
+
+.app-door-frost .app-door-shade {
+  background:
+    linear-gradient(180deg, rgba(170, 205, 230, 0.18) 0%, rgba(20, 40, 60, 0.12) 38%, rgba(12, 24, 38, 0.82) 100%);
+}
+
+/* ---------------------------------------------------------------------
+   Estado vacío de imágenes (sin URL o la foto no cargó)
+   --------------------------------------------------------------------- */
+.app-img-empty {
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.4rem;
+  overflow: hidden;
+  opacity: 1 !important;
+  transform: none !important;
+  animation: none !important;
+  container-type: inline-size;
+}
+
+.app-img-empty-light {
+  background:
+    radial-gradient(120% 90% at 20% 10%, rgba(255, 255, 255, 0.55) 0%, transparent 60%),
+    linear-gradient(160deg, #f3e7d6 0%, #e6d0b1 100%);
+  color: #b08a64;
+}
+
+.app-img-empty-dark {
+  background:
+    radial-gradient(90% 70% at 80% 10%, rgba(224, 122, 47, 0.28) 0%, transparent 60%),
+    linear-gradient(160deg, #5a1824 0%, #2c0910 100%);
+  color: rgba(253, 231, 207, 0.55);
+}
+
+.app-img-empty-icon {
+  width: clamp(1.1rem, 34cqi, 3.4rem);
+  height: auto;
+}
+
+.app-img-empty-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* Contenedores donde la foto va de fondo, posicionada. */
+.app-hero .app-img-empty,
+.app-door .app-img-empty {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+}
+
+.app-photo .app-img-empty {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+}
+
+/* En el hero y las tarjetas el ícono sube para no chocar con los textos. */
+.app-hero .app-img-empty,
+.app-door .app-img-empty {
+  align-content: start;
+  padding-top: 18%;
+}

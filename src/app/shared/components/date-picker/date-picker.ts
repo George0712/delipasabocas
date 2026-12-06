@@ -1,12 +1,14 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   forwardRef,
+  input,
   signal,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
-import { formatDateCo } from '../../utils/format';
+import { formatFriendlyDate } from '../../utils/format';
 
 interface DayCell {
   day: number;
@@ -15,11 +17,12 @@ interface DayCell {
   isToday: boolean;
 }
 
-const WEEKDAYS = ['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'];
+const WEEKDAYS = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const MONTHS = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
 ];
+const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numeric', month: 'long' });
 
 @Component({
   selector: 'app-date-picker',
@@ -31,64 +34,81 @@ const MONTHS = [
       multi: true,
     },
   ],
+  host: { '(document:keydown.escape)': 'close()' },
   template: `
     <button
       type="button"
+      class="app-field app-field-button"
+      [class.app-field-invalid]="invalid()"
       (click)="toggle()"
       [disabled]="disabled()"
-      class="app-input flex w-full items-center justify-between text-left disabled:opacity-50"
+      [attr.aria-expanded]="open()"
     >
-      <span [class.app-text-muted]="!value()">
-        {{ value() ? displayDate() : 'Selecciona la fecha' }}
+      <span class="app-field-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
       </span>
-      <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
-        <rect x="3" y="4" width="18" height="18" rx="2" />
-        <path stroke-linecap="round" d="M3 9h18M8 2v4M16 2v4" />
-      </svg>
+      <span class="app-field-main">
+        <span class="app-field-label">{{ label() }}</span>
+        <span class="app-field-value" [class.app-field-placeholder]="!value()">{{ value() ? friendly() : 'Elige el día' }}</span>
+      </span>
+      <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
     </button>
 
     @if (open()) {
       <div class="app-modal-overlay" (click)="close()"></div>
-      <div class="app-popover">
-        <div class="mb-3 flex items-center justify-between">
-          <button type="button" (click)="prevMonth()" class="grid h-8 w-8 place-items-center rounded-full app-text-muted transition hover:bg-[var(--app-bg-subtle)]" aria-label="Mes anterior">‹</button>
-          <span class="app-text text-sm font-semibold capitalize">{{ monthName() }} {{ viewYear() }}</span>
-          <button type="button" (click)="nextMonth()" class="grid h-8 w-8 place-items-center rounded-full app-text-muted transition hover:bg-[var(--app-bg-subtle)]" aria-label="Mes siguiente">›</button>
-        </div>
-
-        <div class="app-text-muted mb-1 grid grid-cols-7 text-center text-xs font-medium">
-          @for (wd of weekdays; track wd) {
-            <span>{{ wd }}</span>
-          }
-        </div>
-
-        <div class="grid grid-cols-7 gap-1">
-          @for (blank of leadingBlanks(); track $index) {
-            <span></span>
-          }
-          @for (cell of days(); track cell.iso) {
-            <button
-              type="button"
-              [disabled]="cell.disabled"
-              (click)="pick(cell)"
-              class="grid h-9 w-9 place-items-center rounded-full text-sm transition"
-              [style.background]="cell.iso === value() ? 'var(--app-primary)' : null"
-              [class.text-white]="cell.iso === value()"
-              [class.font-bold]="cell.isToday"
-              [class.app-text-primary]="cell.isToday && cell.iso !== value()"
-              [class.app-text-secondary]="!cell.isToday && cell.iso !== value()"
-              [class.opacity-30]="cell.disabled"
-              [class.hover:bg-\[var\(--app-bg-subtle\)\]]="!cell.disabled && cell.iso !== value()"
-            >
-              {{ cell.day }}
+      <div class="app-picker-sheet" role="dialog" aria-modal="true" aria-label="Elegir fecha de entrega">
+        <div class="app-sheet-handle"></div>
+        <div class="flex items-center justify-between px-5 pb-4 pt-4">
+          <div>
+            <p class="app-eyebrow">Fecha de entrega</p>
+            <p class="app-picker-title capitalize">{{ monthName() }} <span class="app-text-muted font-normal">{{ viewYear() }}</span></p>
+          </div>
+          <div class="flex gap-2">
+            <button type="button" class="app-icon-btn !h-9 !w-9" (click)="prevMonth()" [disabled]="!canGoBack()" aria-label="Mes anterior">
+              <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
             </button>
-          }
+            <button type="button" class="app-icon-btn !h-9 !w-9" (click)="nextMonth()" aria-label="Mes siguiente">
+              <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7" /></svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          <div class="app-text-muted mb-1.5 grid grid-cols-7 text-center text-[11px] font-semibold tracking-wider">
+            @for (wd of weekdays; track $index) {
+              <span>{{ wd }}</span>
+            }
+          </div>
+
+          <div class="grid grid-cols-7 gap-y-1">
+            @for (blank of leadingBlanks(); track $index) {
+              <span></span>
+            }
+            @for (cell of days(); track cell.iso) {
+              <button
+                type="button"
+                class="app-day"
+                [class.app-day-selected]="cell.iso === value()"
+                [class.app-day-today]="cell.isToday"
+                [disabled]="cell.disabled"
+                (click)="pick(cell)"
+                [attr.aria-label]="ariaLabel(cell)"
+                [attr.aria-pressed]="cell.iso === value()"
+              >
+                {{ cell.day }}
+              </button>
+            }
+          </div>
         </div>
       </div>
     }
   `,
 })
 export class DatePicker implements ControlValueAccessor {
+  readonly label = input('Fecha');
+  /** Marca el campo en rojo (por ejemplo, al intentar continuar sin fecha). */
+  readonly invalid = input(false);
+
   readonly value = signal<string>('');
   readonly disabled = signal(false);
   readonly open = signal(false);
@@ -99,11 +119,23 @@ export class DatePicker implements ControlValueAccessor {
   readonly viewYear = signal(this.today.getFullYear());
   readonly viewMonth = signal(this.today.getMonth());
 
+  readonly canGoBack = computed(
+    () =>
+      this.viewYear() > this.today.getFullYear() ||
+      (this.viewYear() === this.today.getFullYear() && this.viewMonth() > this.today.getMonth()),
+  );
+
   private onChange: (value: string) => void = () => {};
   private onTouched: () => void = () => {};
 
-  displayDate(): string {
-    return formatDateCo(this.value());
+  /** "Hoy, sábado 6 dic" / "Mañana, domingo 7 dic" / "Lunes 8 de diciembre". */
+  friendly(): string {
+    return formatFriendlyDate(this.value(), this.today);
+  }
+
+  ariaLabel(cell: DayCell): string {
+    const date = this.fromIso(cell.iso);
+    return date ? FRIENDLY.format(date) : cell.iso;
   }
 
   monthName(): string {
@@ -149,6 +181,9 @@ export class DatePicker implements ControlValueAccessor {
   }
 
   prevMonth(): void {
+    if (!this.canGoBack()) {
+      return;
+    }
     const m = this.viewMonth();
     if (m === 0) {
       this.viewMonth.set(11);
@@ -174,6 +209,7 @@ export class DatePicker implements ControlValueAccessor {
     }
     this.value.set(cell.iso);
     this.onChange(cell.iso);
+    navigator.vibrate?.(6);
     this.close();
   }
 
@@ -201,6 +237,11 @@ export class DatePicker implements ControlValueAccessor {
   private startOfToday(): Date {
     const now = new Date();
     return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  }
+
+  private fromIso(value: string): Date | null {
+    const [y, m, d] = value.split('-').map(Number);
+    return y && m && d ? new Date(y, m - 1, d) : null;
   }
 
   private toIso(date: Date): string {

@@ -6,14 +6,18 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import { environment } from '../../../../environments/environment';
 import {
   SETTINGS_SECTIONS,
   SettingsSectionId,
+  BusinessSettings,
 } from '../../../core/models/business-settings.model';
+import { calculateFryCost } from '../../../core/models/frying.model';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
+import { formatCop } from '../../../shared/utils/format';
 
 const inputClass = 'adm-input';
 
@@ -139,7 +143,7 @@ const inputClass = 'adm-input';
                       <input
                         type="text"
                         formControlName="label"
-                        placeholder="DeliPasabocas, Malambo"
+                        placeholder="DelisAna, Malambo"
                         [class]="inputClass"
                       />
                     </label>
@@ -158,23 +162,44 @@ const inputClass = 'adm-input';
                     </p>
                   </div>
 
+                  <div class="adm-surface-inset space-y-4 p-4">
+                    <p class="adm-text-muted text-xs font-semibold uppercase tracking-wide">
+                      Zona local (Malambo)
+                    </p>
+                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                      <label class="block space-y-1.5">
+                        <span class="adm-label">Valor del domicilio (COP)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="500"
+                          formControlName="localCost"
+                          [class]="inputClass"
+                        />
+                        <span class="adm-text-muted text-xs">
+                          {{ localCostHint() }}
+                        </span>
+                      </label>
+                      <label class="block space-y-1.5">
+                        <span class="adm-label">Radio de la zona local (km)</span>
+                        <input
+                          type="number"
+                          min="0"
+                          step="0.5"
+                          formControlName="freeRadiusKm"
+                          [class]="inputClass"
+                        />
+                        <span class="adm-text-muted text-xs">Malambo y alrededores cercanos.</span>
+                      </label>
+                    </div>
+                  </div>
+
                   <p class="adm-text-muted text-xs font-semibold uppercase tracking-wide">
-                    Tarifas de domicilio
+                    Fuera de la zona local
                   </p>
                   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="block space-y-1.5">
-                      <span class="adm-label">Radio gratis (km)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="0.5"
-                        formControlName="freeRadiusKm"
-                        [class]="inputClass"
-                      />
-                      <span class="adm-text-muted text-xs">Malambo y alrededores cercanos.</span>
-                    </label>
-                    <label class="block space-y-1.5">
-                      <span class="adm-label">Referencia Malambo (COP)</span>
+                      <span class="adm-label">Base fuera de zona (COP)</span>
                       <input
                         type="number"
                         min="0"
@@ -182,7 +207,7 @@ const inputClass = 'adm-input';
                         formControlName="malamboReferenceCost"
                         [class]="inputClass"
                       />
-                      <span class="adm-text-muted text-xs">Base típica 3.000 – 4.000.</span>
+                      <span class="adm-text-muted text-xs">Se suma al cobro por km extra.</span>
                     </label>
                     <label class="block space-y-1.5">
                       <span class="adm-label">Cobro por km extra (COP)</span>
@@ -215,6 +240,33 @@ const inputClass = 'adm-input';
                       />
                       <span class="adm-text-muted text-xs">Ej. 500 redondea a $10.500, $11.000...</span>
                     </label>
+                  </div>
+                </div>
+              }
+
+              @case ('frying') {
+                <div formGroupName="frying" class="space-y-4">
+                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    <label class="block space-y-1.5 sm:col-span-2">
+                      <span class="adm-label">Valor por cada 100 unidades (COP)</span>
+                      <input
+                        type="number"
+                        min="0"
+                        step="500"
+                        formControlName="pricePer100"
+                        [class]="inputClass"
+                      />
+                      <span class="adm-text-muted text-xs">
+                        Se pueden pedir fritos en cualquier cantidad y se cobra proporcional: 25 und = un cuarto de este valor.
+                      </span>
+                    </label>
+                  </div>
+                  <div class="adm-surface-inset px-4 py-3">
+                    <p class="adm-text-muted text-xs uppercase tracking-wide">Ejemplo</p>
+                    <p class="adm-text mt-1 text-sm">{{ fryExample() }}</p>
+                    <p class="adm-text-muted mt-1 text-xs">
+                      Aplica solo a pasabocas de fiesta. Las picadas de desayuno se entregan congeladas.
+                    </p>
                   </div>
                 </div>
               }
@@ -277,11 +329,34 @@ export class Settings implements OnInit {
         lng: [0, [Validators.required, Validators.min(-180), Validators.max(180)]],
       }),
       freeRadiusKm: [0, [Validators.required, Validators.min(0)]],
+      localCost: [0, [Validators.required, Validators.min(0)]],
       malamboReferenceCost: [0, [Validators.required, Validators.min(0)]],
       perKmBeyondFree: [0, [Validators.required, Validators.min(0)]],
       maxCost: [0, [Validators.required, Validators.min(0)]],
       roundTo: [500, [Validators.required, Validators.min(100)]],
     }),
+    frying: this.fb.nonNullable.group({
+      pricePer100: [0, [Validators.required, Validators.min(0)]],
+    }),
+  });
+
+  private readonly formValue = toSignal(this.form.valueChanges, {
+    initialValue: this.form.getRawValue(),
+  });
+
+  readonly localCostHint = computed(() => {
+    const cost = Number(this.formValue().shipping?.localCost ?? 0);
+    return cost > 0
+      ? `Los clientes en Malambo pagarán ${formatCop(cost)}.`
+      : 'En 0 el domicilio en Malambo es gratis.';
+  });
+
+  readonly fryExample = computed(() => {
+    const frying = this.formValue().frying;
+    const config = { pricePer100: Number(frying?.pricePer100 ?? 0) };
+    return `25 und fritas suman ${formatCop(calculateFryCost(25, config))}; 150 und suman ${formatCop(
+      calculateFryCost(150, config),
+    )}.`;
   });
 
   async ngOnInit(): Promise<void> {
@@ -301,7 +376,7 @@ export class Settings implements OnInit {
     }
 
     const ok = confirm(
-      '¿Guardar los cambios de configuración? Los clientes verán contacto, pagos y domicilio actualizados.',
+      '¿Guardar los cambios de configuración? Los clientes verán contacto, pagos, domicilio y fritas actualizados.',
     );
     if (!ok) {
       return;
@@ -321,34 +396,29 @@ export class Settings implements OnInit {
         shipping: {
           origin: raw.shipping.origin,
           freeRadiusKm: raw.shipping.freeRadiusKm,
+          localCost: raw.shipping.localCost,
           malamboReferenceCost: raw.shipping.malamboReferenceCost,
           perKmBeyondFree: raw.shipping.perKmBeyondFree,
           maxCost: raw.shipping.maxCost,
           roundTo: raw.shipping.roundTo,
         },
+        frying: raw.frying,
       });
       this.success.set('Configuración guardada correctamente.');
-    } catch {
-      this.error.set('No se pudo guardar. Inténtalo de nuevo.');
+    } catch (err) {
+      console.error('No se pudo guardar la configuración', err);
+      const message = err instanceof Error ? err.message : '';
+      this.error.set(
+        /column|schema cache/i.test(message)
+          ? 'Falta aplicar la migración de base de datos (supabase/migrations). Ejecútala en Supabase y vuelve a intentar.'
+          : 'No se pudo guardar. Inténtalo de nuevo.',
+      );
     } finally {
       this.saving.set(false);
     }
   }
 
-  private patchForm(settings: {
-    whatsappNumber: string;
-    nequi: string;
-    bancolombiaAccount: string;
-    bancolombiaHolder: string;
-    shipping: {
-      origin: { lat: number; lng: number; label: string };
-      freeRadiusKm: number;
-      malamboReferenceCost: number;
-      perKmBeyondFree: number;
-      maxCost: number;
-      roundTo: number;
-    };
-  } | null): void {
+  private patchForm(settings: BusinessSettings | null): void {
     if (!settings) {
       return;
     }
@@ -359,34 +429,19 @@ export class Settings implements OnInit {
         bancolombiaAccount: settings.bancolombiaAccount,
         bancolombiaHolder: settings.bancolombiaHolder,
       },
-      shipping: {
-        origin: settings.shipping.origin,
-        freeRadiusKm: settings.shipping.freeRadiusKm,
-        malamboReferenceCost: settings.shipping.malamboReferenceCost,
-        perKmBeyondFree: settings.shipping.perKmBeyondFree,
-        maxCost: settings.shipping.maxCost,
-        roundTo: settings.shipping.roundTo,
-      },
+      shipping: settings.shipping,
+      frying: settings.frying,
     });
   }
 
   private patchFormFromEnv(): void {
-    const s = environment.business.shipping;
-    this.form.patchValue({
-      contact: { whatsappNumber: environment.whatsappNumber },
-      payments: {
-        nequi: environment.business.nequi,
-        bancolombiaAccount: environment.business.bancolombiaAccount,
-        bancolombiaHolder: environment.business.bancolombiaHolder,
-      },
-      shipping: {
-        origin: s.origin,
-        freeRadiusKm: s.freeRadiusKm,
-        malamboReferenceCost: s.malamboReferenceCost,
-        perKmBeyondFree: s.perKmBeyondFree,
-        maxCost: s.maxCost,
-        roundTo: s.roundTo,
-      },
+    this.patchForm({
+      whatsappNumber: environment.whatsappNumber,
+      nequi: environment.business.nequi,
+      bancolombiaAccount: environment.business.bancolombiaAccount,
+      bancolombiaHolder: environment.business.bancolombiaHolder,
+      shipping: environment.business.shipping,
+      frying: environment.business.frying,
     });
   }
 }

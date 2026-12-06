@@ -71,6 +71,9 @@ export class ProductService {
         image_url: product.imageUrl,
         available: product.available,
         kind: product.kind,
+        category: product.category,
+        units: product.units,
+        campaign_id: product.campaignId,
         reference_price: product.referencePrice,
         tray_count: product.trayCount,
       })
@@ -92,6 +95,9 @@ export class ProductService {
     if (changes.imageUrl !== undefined) payload['image_url'] = changes.imageUrl;
     if (changes.available !== undefined) payload['available'] = changes.available;
     if (changes.kind !== undefined) payload['kind'] = changes.kind;
+    if (changes.category !== undefined) payload['category'] = changes.category;
+    if (changes.units !== undefined) payload['units'] = changes.units;
+    if (changes.campaignId !== undefined) payload['campaign_id'] = changes.campaignId;
     if (changes.referencePrice !== undefined) payload['reference_price'] = changes.referencePrice;
     if (changes.trayCount !== undefined) payload['tray_count'] = changes.trayCount;
 

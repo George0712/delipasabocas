@@ -87,13 +87,14 @@ export class ShippingService {
   private costForDistance(distanceKm: number): number {
     const {
       freeRadiusKm,
+      localCost,
       malamboReferenceCost,
       perKmBeyondFree,
       maxCost,
     } = this.config;
 
     if (distanceKm <= freeRadiusKm) {
-      return 0;
+      return Math.max(0, localCost);
     }
 
     const extraKm = distanceKm - freeRadiusKm;
@@ -126,6 +127,9 @@ export class ShippingService {
   ): string {
     if (cost === 0) {
       return 'Gratis en Malambo';
+    }
+    if (zone === 'malambo') {
+      return 'Domicilio en Malambo';
     }
 
     const place = placeLabel ?? this.defaultPlaceLabel(zone);

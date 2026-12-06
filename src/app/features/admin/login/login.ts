@@ -22,7 +22,7 @@ import { AdminThemeService } from '../../../core/services/admin-theme.service';
     <div class="admin-shell grid min-h-screen place-items-center px-4" [attr.data-theme]="theme.theme()">
       <div class="adm-page w-full max-w-sm">
         <div class="mb-8 text-center">
-          <span class="font-brand text-3xl text-[var(--adm-primary-soft)]">DeliPasabocas</span>
+          <span class="font-brand text-3xl text-[var(--adm-primary-soft)]">DelisAna</span>
           <p class="adm-subheading mt-2">Panel administrativo</p>
         </div>
 

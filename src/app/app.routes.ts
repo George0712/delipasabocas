@@ -8,25 +8,24 @@ export const routes: Routes = [
     path: '',
     loadComponent: () =>
       import('./features/home/home').then((m) => m.Home),
-    title: 'DeliPasabocas | Elige tu pasabocas',
+    title: 'DelisAna | Elige tu pasabocas',
   },
   {
+    // Ruta anterior de "pedido personalizado": ahora todo vive en el catálogo.
     path: 'pedido',
-    loadComponent: () =>
-      import('./features/order/custom-order').then((m) => m.CustomOrder),
-    title: 'Pedido personalizado | DeliPasabocas',
+    redirectTo: '',
   },
   {
     path: 'entrega',
     loadComponent: () =>
       import('./features/checkout/delivery').then((m) => m.Delivery),
-    title: 'Información de entrega | DeliPasabocas',
+    title: 'Información de entrega | DelisAna',
   },
   {
     path: 'pago',
     loadComponent: () =>
       import('./features/checkout/payment').then((m) => m.Payment),
-    title: 'Pago | DeliPasabocas',
+    title: 'Pago | DelisAna',
   },
   {
     path: 'confirmacion',
@@ -34,19 +33,19 @@ export const routes: Routes = [
       import('./features/confirmation/confirmation').then(
         (m) => m.Confirmation,
       ),
-    title: 'Pedido recibido | DeliPasabocas',
+    title: 'Pedido recibido | DelisAna',
   },
   {
     path: 'seguimiento',
     loadComponent: () =>
       import('./features/tracking/tracking').then((m) => m.Tracking),
-    title: 'Seguimiento | DeliPasabocas',
+    title: 'Rastrear pedido | DelisAna',
   },
   {
     path: 'seguimiento/:orderNumber',
     loadComponent: () =>
       import('./features/tracking/tracking').then((m) => m.Tracking),
-    title: 'Seguimiento | DeliPasabocas',
+    title: 'Rastrear pedido | DelisAna',
   },
   {
     path: 'admin/login',
@@ -88,6 +87,14 @@ export const routes: Routes = [
             (m) => m.ProductsAdmin,
           ),
         title: 'Productos | Admin',
+      },
+      {
+        path: 'campanas',
+        loadComponent: () =>
+          import('./features/admin/campaigns/campaigns-admin').then(
+            (m) => m.CampaignsAdmin,
+          ),
+        title: 'Campañas | Admin',
       },
       {
         path: 'configuracion',

@@ -1,11 +1,44 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
-  <rect width="32" height="32" rx="7" fill="#7a1d2b" />
-  <path
-    d="M9 18c0-4 3.2-7 7-7s7 3 7 7c0 .6-.5 1-1 1H10c-.5 0-1-.4-1-1Z"
-    fill="#f6a623"
-  />
-  <path
-    d="M10 19h12c0 1.2-2.7 3-6 3s-6-1.8-6-3Z"
-    fill="#ef8a1e"
-  />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#9a2b3b" />
+      <stop offset="1" stop-color="#4a0f19" />
+    </linearGradient>
+    <radialGradient id="glow" cx="0.28" cy="0.18" r="0.85">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.18" />
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="dough" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd690" />
+      <stop offset="1" stop-color="#e3892e" />
+    </linearGradient>
+    <linearGradient id="crimp" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f2b35a" />
+      <stop offset="1" stop-color="#cc6c20" />
+    </linearGradient>
+  </defs>
+
+  <!-- Fondo vino de la marca -->
+  <rect width="64" height="64" rx="15" fill="url(#bg)" />
+  <rect width="64" height="64" rx="15" fill="url(#glow)" />
+  <rect x="0.75" y="0.75" width="62.5" height="62.5" rx="14.3" fill="none" stroke="#ffffff" stroke-opacity="0.1" stroke-width="1.5" />
+
+  <!-- Empanada dorada con repulgue -->
+  <g transform="translate(32 33) scale(1.12) translate(-32 -33)">
+  <ellipse cx="32" cy="44" rx="19" ry="2.6" fill="#1a0408" opacity="0.45" />
+  <g fill="url(#crimp)">
+    <circle cx="13.42" cy="37.05" r="3.6" />
+    <circle cx="15.8" cy="31.07" r="3.6" />
+    <circle cx="20.04" cy="26.23" r="3.6" />
+    <circle cx="25.66" cy="23.09" r="3.6" />
+    <circle cx="32" cy="22" r="3.6" />
+    <circle cx="38.34" cy="23.09" r="3.6" />
+    <circle cx="43.96" cy="26.23" r="3.6" />
+    <circle cx="48.2" cy="31.07" r="3.6" />
+    <circle cx="50.58" cy="37.05" r="3.6" />
+  </g>
+  <path d="M13 41a19 19 0 0 1 38 0Z" fill="url(#dough)" />
+  <path d="M20.5 35.5a12.5 12.5 0 0 1 8.5-8.5" fill="none" stroke="#fff4dc" stroke-opacity="0.75" stroke-width="2.6" stroke-linecap="round" />
+  <path d="M14 41h36" stroke="#b05316" stroke-opacity="0.55" stroke-width="1.4" stroke-linecap="round" />
+  </g>
 </svg>

@@ -23,7 +23,7 @@ export interface ConfirmedOrder {
 
 /**
  * Mantiene el estado del pedido en curso mientras el cliente avanza por
- * los pasos del flujo (producto → entrega → pago → confirmación).
+ * los pasos del flujo (catálogo → entrega → pago → confirmación).
  * Es estado de UI, no toca la base de datos.
  */
 @Injectable({ providedIn: 'root' })
@@ -35,12 +35,19 @@ export class OrderStateService {
   private readonly _shippingLabel = signal<string>('Según dirección');
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
 
+  /** Selección del catálogo (productId → cantidad); sobrevive al volver atrás. */
+  private readonly _cart = signal<Record<string, number>>({});
+  /** El cliente quiere sus pasabocas de fiesta fritos. */
+  private readonly _fried = signal(false);
+
   readonly items = this._items.asReadonly();
   readonly delivery = this._delivery.asReadonly();
   readonly paymentMethod = this._paymentMethod.asReadonly();
   readonly shippingCost = this._shippingCost.asReadonly();
   readonly shippingLabel = this._shippingLabel.asReadonly();
   readonly confirmedOrder = this._confirmedOrder.asReadonly();
+  readonly cart = this._cart.asReadonly();
+  readonly fried = this._fried.asReadonly();
 
   readonly subtotal = computed(() =>
     this._items().reduce((acc, item) => acc + item.subtotal, 0),
@@ -50,26 +57,34 @@ export class OrderStateService {
 
   readonly hasItems = computed(() => this._items().length > 0);
 
-  setItems(items: OrderItem[]): void {
-    this._items.set(items.filter((item) => item.quantity > 0));
+  quantityOf(productId: string): number {
+    return this._cart()[productId] ?? 0;
   }
 
-  addItem(item: OrderItem): void {
-    this._items.update((items) => {
-      const existing = items.find((i) => i.productId === item.productId);
-      if (existing) {
-        return items.map((i) =>
-          i.productId === item.productId
-            ? {
-                ...i,
-                quantity: i.quantity + item.quantity,
-                subtotal: (i.quantity + item.quantity) * i.unitPrice,
-              }
-            : i,
-        );
+  setQuantity(productId: string, quantity: number): void {
+    this._cart.update((cart) => {
+      const next = { ...cart };
+      if (quantity > 0) {
+        next[productId] = quantity;
+      } else {
+        delete next[productId];
       }
-      return [...items, item];
+      return next;
     });
+  }
+
+  /** Vacía la selección del catálogo sin tocar datos de entrega. */
+  clearSelection(): void {
+    this._cart.set({});
+    this._fried.set(false);
+  }
+
+  setFried(fried: boolean): void {
+    this._fried.set(fried);
+  }
+
+  setItems(items: OrderItem[]): void {
+    this._items.set(items.filter((item) => item.quantity > 0));
   }
 
   setShipping(cost: number, label: string): void {
@@ -90,12 +105,14 @@ export class OrderStateService {
   }
 
   /**
-   * Limpia el pedido en curso (items, entrega y método de pago) tras crear
-   * el pedido, pero conserva `confirmedOrder` para la pantalla de
+   * Limpia el pedido en curso (selección, entrega y método de pago) tras
+   * crear el pedido, pero conserva `confirmedOrder` para la pantalla de
    * confirmación.
    */
   clearCart(): void {
     this._items.set([]);
+    this._cart.set({});
+    this._fried.set(false);
     this._delivery.set(null);
     this._paymentMethod.set('nequi');
     this._shippingCost.set(0);
@@ -103,11 +120,7 @@ export class OrderStateService {
   }
 
   reset(): void {
-    this._items.set([]);
-    this._delivery.set(null);
-    this._paymentMethod.set('nequi');
-    this._shippingCost.set(0);
-    this._shippingLabel.set('Según dirección');
+    this.clearCart();
     this._confirmedOrder.set(null);
   }
 }

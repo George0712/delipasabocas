@@ -80,6 +80,8 @@ export interface OrderTracking {
   items: OrderTrackingItem[];
 }
 
+export type OrderItemCategory = 'breakfast' | 'party';
+
 export interface OrderItem {
   id?: string;
   orderId?: string;
@@ -88,6 +90,10 @@ export interface OrderItem {
   quantity: number;
   unitPrice: number;
   subtotal: number;
+  /** Piezas por cada unidad pedida (una "Bandeja 50" trae 50). */
+  units?: number | null;
+  /** Línea del producto: desayunos (siempre congelados) o fiestas. */
+  category?: OrderItemCategory | null;
 }
 
 export interface Order {
@@ -105,7 +111,13 @@ export interface Order {
   status: OrderStatus;
   items: OrderItem[];
   paymentMethod?: PaymentMethod;
+  /** El admin ya verificó el pago. */
+  paymentValidated?: boolean;
   receiptUrl?: string | null;
+  /** Zona del domicilio calculada al pedir ("Barranquilla · 28 km", "Zona por confirmar"). */
+  shippingLabel?: string | null;
+  /** Los pasabocas de fiesta se entregan fritos, listos para servir. */
+  fried?: boolean;
   createdAt?: string;
   updatedAt?: string;
 }

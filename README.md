@@ -28,7 +28,7 @@ Requisitos: Node.js 20+ y npm.
 
 ## Descripción General
 
-DeliPasabocas es una plataforma web de pedidos diseñada para facilitar la compra de bandejas de empanadas, deditos de queso y futuros productos para eventos y celebraciones.
+DelisAna es una plataforma web de pedidos diseñada para facilitar la compra de bandejas de empanadas, deditos de queso y futuros productos para eventos y celebraciones.
 
 El objetivo principal es permitir que un cliente realice un pedido en menos de un minuto desde su teléfono móvil, minimizando la navegación y eliminando cualquier complejidad innecesaria.
 

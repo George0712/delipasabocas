@@ -17,6 +17,7 @@ import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
+import { isFryServiceItem } from '../../shared/utils/format';
 import {
   whatsappPaymentReceiptMessage,
   whatsappPaymentSupportMessage,
@@ -28,10 +29,10 @@ import {
   imports: [CopPipe, FlowHeader, QrImage, WhatsappButton],
   template: `
     <div class="app-shell app-page">
-    <app-flow-header title="Pago" />
+    <app-flow-header title="Pago" [step]="3" />
 
-    <main class="px-4 pb-44 pt-2">
-      <h2 class="app-heading mb-4">4. Realiza tu pago</h2>
+    <main class="app-container px-4 pb-48 pt-4">
+      <h2 class="app-heading mb-1 text-lg">Realiza tu pago</h2>
       <p class="app-subheading mb-3">Realiza el pago por Nequi o Transferencia Bancolombia</p>
 
       <div class="grid grid-cols-2 gap-3">
@@ -68,7 +69,8 @@ import {
     </main>
 
     <footer class="app-footer-bar">
-      <app-whatsapp-button class="absolute bottom-full right-4 mb-3" variant="icon" [message]="supportMessage()" />
+      <div class="app-container relative flex flex-col gap-3">
+      <app-whatsapp-button class="absolute bottom-full right-0 mb-7" variant="icon" [message]="supportMessage()" />
       <div class="app-text flex justify-between text-base font-bold">
         <span>Total</span>
         <span>{{ orderState.total() | cop }}</span>
@@ -79,6 +81,7 @@ import {
       @if (error()) {
         <p class="text-center text-xs text-red-600">{{ error() }}</p>
       }
+      </div>
     </footer>
     </div>
   `,})
@@ -95,6 +98,7 @@ export class Payment implements OnInit {
     bancolombiaHolder: environment.business.bancolombiaHolder,
     whatsappNumber: environment.whatsappNumber,
     shipping: environment.business.shipping,
+    frying: environment.business.frying,
   });
   readonly methods: { id: PaymentMethod; label: string }[] = [
     { id: 'nequi', label: 'Nequi' },
@@ -156,6 +160,8 @@ export class Payment implements OnInit {
       status: 'pending_payment',
       items: this.orderState.items(),
       paymentMethod: this.selected(),
+      shippingLabel: this.orderState.shippingLabel(),
+      fried: this.orderState.items().some((item) => isFryServiceItem(item)),
     };
 
     try {

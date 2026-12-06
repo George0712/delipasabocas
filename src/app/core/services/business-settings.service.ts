@@ -6,6 +6,7 @@ import {
   BusinessSettingsRow,
   mapBusinessSettingsRow,
 } from '../models/business-settings.model';
+import { FryingConfig } from '../models/frying.model';
 import { ShippingConfig } from '../models/shipping.model';
 import { SupabaseService } from './supabase.service';
 
@@ -20,9 +21,12 @@ export class BusinessSettingsService {
   readonly shippingConfig = signal<ShippingConfig>(
     environment.business.shipping,
   );
+  readonly fryingConfig = signal<FryingConfig>(environment.business.frying);
 
   constructor() {
-    void this.get().then((settings) => this.applyToCache(settings));
+    void this.get()
+      .then((settings) => this.applyToCache(settings))
+      .catch(() => undefined);
   }
 
   private fallback(): BusinessSettings {
@@ -32,12 +36,14 @@ export class BusinessSettingsService {
       bancolombiaHolder: environment.business.bancolombiaHolder,
       whatsappNumber: environment.whatsappNumber,
       shipping: environment.business.shipping,
+      frying: environment.business.frying,
     };
   }
 
   private applyToCache(settings: BusinessSettings): void {
     this.whatsappNumber.set(settings.whatsappNumber);
     this.shippingConfig.set(settings.shipping);
+    this.fryingConfig.set(settings.frying);
   }
 
   private normalizeWhatsapp(value: string): string {
@@ -61,7 +67,7 @@ export class BusinessSettingsService {
   }
 
   async save(settings: BusinessSettings): Promise<BusinessSettings> {
-    const { shipping } = settings;
+    const { shipping, frying } = settings;
     const payload = {
       id: ROW_ID,
       nequi: settings.nequi.trim(),
@@ -72,10 +78,12 @@ export class BusinessSettingsService {
       shipping_origin_lng: shipping.origin.lng,
       shipping_origin_label: shipping.origin.label.trim(),
       shipping_free_radius_km: shipping.freeRadiusKm,
+      shipping_local_cost: shipping.localCost,
       shipping_reference_cost: shipping.malamboReferenceCost,
       shipping_per_km: shipping.perKmBeyondFree,
       shipping_max_cost: shipping.maxCost,
       shipping_round_to: shipping.roundTo,
+      fry_price_per_100: frying.pricePer100,
       updated_at: new Date().toISOString(),
     };
 

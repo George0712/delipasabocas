@@ -8,12 +8,20 @@ import {
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
-import { isCombo, Product, ProductKind } from '../../../core/models/product.model';
+import { Campaign } from '../../../core/models/campaign.model';
+import {
+  isCombo,
+  Product,
+  PRODUCT_CATEGORY_LABELS,
+  ProductCategory,
+  ProductKind,
+} from '../../../core/models/product.model';
+import { CampaignService } from '../../../core/services/campaign.service';
 import { ProductService } from '../../../core/services/product.service';
 import { CustomSelect } from '../../../shared/components/custom-select/custom-select';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 
-type Filter = 'all' | ProductKind;
+type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 
 @Component({
   selector: 'app-products-admin',
@@ -23,7 +31,7 @@ type Filter = 'all' | ProductKind;
     <div class="mb-6 flex items-center justify-between gap-3">
       <div>
         <h1 class="adm-heading">Productos</h1>
-        <p class="adm-subheading">Bandejas y combos para eventos.</p>
+        <p class="adm-subheading">Picadas de desayuno, pasabocas para fiestas y combos de campaña.</p>
       </div>
       <button type="button" (click)="openCreate()" class="adm-btn-primary flex shrink-0 items-center gap-1.5">
         <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -62,8 +70,16 @@ type Filter = 'all' | ProductKind;
           <div class="adm-card adm-card-interactive flex flex-col p-4">
             <div class="flex items-start justify-between gap-2">
               <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <p class="adm-text truncate text-sm font-bold">{{ product.name }}</p>
+                <p class="adm-text truncate text-sm font-bold">{{ product.name }}</p>
+                <p class="adm-text-muted truncate text-xs">{{ product.description }}</p>
+                <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
+                  <span
+                    class="adm-badge"
+                    [class.adm-badge-warning]="product.category === 'breakfast'"
+                    [class.adm-badge-blue]="product.category === 'party'"
+                  >
+                    {{ categoryLabels[product.category] }}
+                  </span>
                   <span
                     class="adm-badge"
                     [class.adm-badge-violet]="isCombo(product)"
@@ -71,8 +87,10 @@ type Filter = 'all' | ProductKind;
                   >
                     {{ isCombo(product) ? 'Combo' : 'Bandeja' }}
                   </span>
+                  @if (campaignName(product.campaignId); as name) {
+                    <span class="adm-badge adm-badge-danger">🎁 {{ name }}</span>
+                  }
                 </div>
-                <p class="adm-text-muted truncate text-xs">{{ product.description }}</p>
               </div>
               <span
                 class="adm-badge"
@@ -93,7 +111,10 @@ type Filter = 'all' | ProductKind;
                 }
               </div>
               <span class="adm-text-muted text-xs">
-                {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}
+                {{ product.units }} und
+                @if (isCombo(product)) {
+                  · {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}
+                }
               </span>
             </div>
 
@@ -126,14 +147,29 @@ type Filter = 'all' | ProductKind;
           {{ editingId() ? 'Editar producto' : 'Nuevo producto' }}
         </h2>
         <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
-          <label class="block">
-            <span class="adm-label">Tipo</span>
-            <app-custom-select
-              formControlName="kind"
-              placeholder="Selecciona el tipo"
-              [options]="kindOptions"
-            />
-          </label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="block">
+              <span class="adm-label">Línea</span>
+              <app-custom-select
+                formControlName="category"
+                placeholder="Selecciona"
+                [options]="categoryOptions"
+              />
+            </label>
+            <label class="block">
+              <span class="adm-label">Tipo</span>
+              <app-custom-select
+                formControlName="kind"
+                placeholder="Selecciona el tipo"
+                [options]="kindOptions"
+              />
+            </label>
+          </div>
+          <p class="adm-text-muted -mt-1 text-[11px]">
+            {{ form.controls.category.value === 'breakfast'
+              ? 'Desayunos: picadas congeladas de tamaño grande.'
+              : 'Fiestas: pasabocas congelados o fritos (las fritas se cobran según las unidades).' }}
+          </p>
 
           <label class="block">
             <span class="adm-label">Nombre</span>
@@ -145,21 +181,21 @@ type Filter = 'all' | ProductKind;
             <input type="text" formControlName="description" placeholder="Empanadas de pollo" class="adm-input" />
           </label>
 
-          @if (form.controls.kind.value === 'combo') {
-            <div class="grid grid-cols-2 gap-3">
-              <label class="block">
-                <span class="adm-label">Precio</span>
-                <input type="number" formControlName="price" placeholder="25000" class="adm-input" />
-              </label>
-              <label class="block">
-                <span class="adm-label">Bandejas que incluye</span>
-                <input type="number" formControlName="trayCount" min="1" class="adm-input" />
-              </label>
-            </div>
-          } @else {
+          <div class="grid grid-cols-2 gap-3">
             <label class="block">
               <span class="adm-label">Precio</span>
               <input type="number" formControlName="price" placeholder="25000" class="adm-input" />
+            </label>
+            <label class="block">
+              <span class="adm-label">Unidades</span>
+              <input type="number" formControlName="units" min="1" placeholder="25" class="adm-input" />
+            </label>
+          </div>
+
+          @if (form.controls.kind.value === 'combo') {
+            <label class="block">
+              <span class="adm-label">Bandejas que incluye</span>
+              <input type="number" formControlName="trayCount" min="1" class="adm-input" />
             </label>
           }
 
@@ -172,6 +208,20 @@ type Filter = 'all' | ProductKind;
               <input type="number" formControlName="referencePrice" placeholder="63000" class="adm-input" />
             </label>
           }
+
+          <label class="block">
+            <span class="adm-label">
+              Campaña <span class="adm-text-muted opacity-60">(fecha especial)</span>
+            </span>
+            <app-custom-select
+              formControlName="campaignId"
+              placeholder="Sin campaña"
+              [options]="campaignOptions()"
+            />
+            <span class="adm-text-muted mt-1 block text-[11px]">
+              Con campaña, el producto solo se vende mientras la campaña esté vigente y aparece en su sección especial.
+            </span>
+          </label>
 
           <label class="block">
             <span class="adm-label">
@@ -204,14 +254,29 @@ type Filter = 'all' | ProductKind;
 })
 export class ProductsAdmin implements OnInit {
   private readonly productService = inject(ProductService);
+  private readonly campaignService = inject(CampaignService);
   private readonly fb = inject(FormBuilder);
 
   readonly isCombo = isCombo;
+  readonly categoryLabels = PRODUCT_CATEGORY_LABELS;
   readonly filters: { value: Filter; label: string }[] = [
     { value: 'all', label: 'Todos' },
-    { value: 'tray', label: 'Bandejas' },
+    { value: 'party', label: 'Fiestas' },
+    { value: 'breakfast', label: 'Desayunos' },
     { value: 'combo', label: 'Combos' },
+    { value: 'campaign', label: 'Campañas' },
   ];
+
+  readonly categoryOptions = [
+    { value: 'party', label: 'Fiestas' },
+    { value: 'breakfast', label: 'Desayunos' },
+  ];
+
+  readonly campaigns = signal<Campaign[]>([]);
+  readonly campaignOptions = computed(() => [
+    { value: '', label: 'Sin campaña' },
+    ...this.campaigns().map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}` })),
+  ]);
 
   readonly kindOptions = [
     { value: 'tray', label: 'Bandeja' },
@@ -230,11 +295,23 @@ export class ProductsAdmin implements OnInit {
   readonly filtered = computed(() => {
     const f = this.filter();
     const all = this.products();
-    return f === 'all' ? all : all.filter((p) => p.kind === f);
+    switch (f) {
+      case 'all':
+        return all;
+      case 'combo':
+        return all.filter((p) => p.kind === 'combo');
+      case 'campaign':
+        return all.filter((p) => !!p.campaignId);
+      default:
+        return all.filter((p) => p.category === f);
+    }
   });
 
   readonly form = this.fb.group({
     kind: this.fb.nonNullable.control<ProductKind>('tray'),
+    category: this.fb.nonNullable.control<ProductCategory>('party'),
+    units: this.fb.nonNullable.control(25, [Validators.required, Validators.min(1)]),
+    campaignId: this.fb.nonNullable.control(''),
     name: this.fb.nonNullable.control('', Validators.required),
     description: this.fb.nonNullable.control(''),
     price: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0)]),
@@ -250,6 +327,10 @@ export class ProductsAdmin implements OnInit {
 
   private async load(): Promise<void> {
     this.loading.set(true);
+    void this.campaignService
+      .getAll()
+      .then((list) => this.campaigns.set(list))
+      .catch(() => this.campaigns.set([]));
     try {
       this.products.set(await this.productService.getAll());
     } catch {
@@ -264,6 +345,9 @@ export class ProductsAdmin implements OnInit {
     this.editingId.set(null);
     this.form.reset({
       kind: 'tray',
+      category: this.filter() === 'breakfast' ? 'breakfast' : 'party',
+      units: 25,
+      campaignId: '',
       name: '',
       description: '',
       price: 0,
@@ -280,6 +364,9 @@ export class ProductsAdmin implements OnInit {
     this.editingId.set(product.id);
     this.form.reset({
       kind: product.kind,
+      category: product.category,
+      units: product.units || 1,
+      campaignId: product.campaignId ?? '',
       name: product.name,
       description: product.description ?? '',
       price: product.price,
@@ -318,6 +405,9 @@ export class ProductsAdmin implements OnInit {
       available: v.available,
       deleted: false,
       kind: v.kind,
+      category: v.category,
+      units: Number(v.units),
+      campaignId: v.campaignId || null,
       referencePrice,
       trayCount: v.kind === 'tray' ? 1 : v.trayCount,
     };
@@ -333,11 +423,23 @@ export class ProductsAdmin implements OnInit {
       }
       this.closeForm();
     } catch (err) {
-      this.error.set('No se pudo guardar. Verifica la conexión con Supabase.');
+      const message = err instanceof Error ? err.message : '';
+      this.error.set(
+        /column|schema cache/i.test(message)
+          ? 'Falta aplicar la migración de base de datos (supabase/migrations) en Supabase.'
+          : 'No se pudo guardar. Verifica la conexión con Supabase.',
+      );
       console.error(err);
     } finally {
       this.saving.set(false);
     }
+  }
+
+  campaignName(id: string | null): string | null {
+    if (!id) {
+      return null;
+    }
+    return this.campaigns().find((c) => c.id === id)?.name ?? 'Campaña';
   }
 
   async toggleAvailability(product: Product): Promise<void> {

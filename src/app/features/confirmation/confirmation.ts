@@ -15,6 +15,7 @@ import { TimeCoPipe } from '../../shared/pipes/time-co.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { whatsappConfirmationReceiptMessage } from '../../shared/utils/whatsapp-messages';
 import { launchConfetti } from '../../shared/utils/confetti';
+import { rememberOrder } from '../../shared/utils/recent-orders';
 
 @Component({
   selector: 'app-confirmation',
@@ -59,7 +60,7 @@ import { launchConfetti } from '../../shared/utils/confetti';
       </div>
 
       <div class="animate-fade-up mt-8 w-full max-w-sm space-y-3">
-        <button type="button" (click)="track()" class="app-btn-primary w-full">Ver seguimiento del pedido</button>
+        <button type="button" (click)="track()" class="app-btn-primary w-full">Rastrear mi pedido</button>
         <app-whatsapp-button label="Enviar comprobante por WhatsApp" [fullWidth]="true" [message]="receiptMessage()" />
         <button type="button" (click)="newOrder()" class="app-btn-ghost w-full">Hacer otro pedido</button>
       </div>
@@ -89,9 +90,12 @@ export class Confirmation implements OnInit {
   }
 
   ngOnInit(): void {
-    if (!this.order()) {
+    const number = this.order()?.orderNumber;
+    if (!number) {
       this.router.navigate(['/']);
+      return;
     }
+    rememberOrder(number);
   }
 
   track(): void {

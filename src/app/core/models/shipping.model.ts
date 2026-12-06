@@ -6,8 +6,10 @@ export interface ShippingOrigin {
 
 export interface ShippingConfig {
   origin: ShippingOrigin;
-  /** Radio en km donde no se cobra domicilio (Malambo y alrededores inmediatos). */
+  /** Radio en km de la zona local (Malambo y alrededores inmediatos). */
   freeRadiusKm: number;
+  /** Valor del domicilio dentro de la zona local (0 = gratis). */
+  localCost: number;
   /** Costo de referencia en Malambo (3k–4k); base para estimar fuera del radio gratis. */
   malamboReferenceCost: number;
   /** Recargo por km adicional fuera del radio gratis. */

@@ -758,3 +758,333 @@ main:has(.adm-modal-overlay) {
     transition: none;
   }
 }
+
+/* ---------------------------------------------------------------------
+   Pedidos: tarjeta con todo lo necesario para atender
+   --------------------------------------------------------------------- */
+.adm-order {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.adm-order-late {
+  border-color: var(--adm-badge-danger-text);
+}
+
+.adm-order-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 1rem 1rem 0.75rem;
+}
+
+.adm-order-number {
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  color: var(--adm-text);
+}
+
+.adm-order-received {
+  margin-top: 0.1rem;
+  font-size: 0.72rem;
+  color: var(--adm-text-muted);
+}
+
+.adm-order-when {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 1rem;
+  border-radius: 0.75rem;
+  background: var(--adm-bg-subtle);
+  padding: 0.55rem 0.75rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--adm-text);
+}
+
+.adm-order-when-label {
+  margin-right: 0.25rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--adm-text-muted);
+}
+
+.adm-order-when strong {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.adm-order-when-today {
+  background: var(--adm-alert-warning-bg);
+  color: var(--adm-alert-warning-text);
+}
+
+.adm-order-when-late {
+  background: var(--adm-alert-error-bg);
+  color: var(--adm-alert-error-text);
+}
+
+.adm-order-when-today .adm-order-when-label,
+.adm-order-when-late .adm-order-when-label {
+  color: inherit;
+  opacity: 0.75;
+}
+
+.adm-order-section {
+  border-top: 1px solid var(--adm-border-subtle);
+  margin-top: 0.85rem;
+  padding: 0.85rem 1rem 0;
+}
+
+.adm-order-section-title {
+  margin-bottom: 0.5rem;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--adm-text-muted);
+}
+
+.adm-order-customer {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--adm-text);
+}
+
+.adm-order-contact {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.adm-order-phone {
+  font-size: 0.88rem;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  color: var(--adm-text-secondary);
+}
+
+.adm-order-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  border-radius: 9999px;
+  border: 1px solid var(--adm-border);
+  padding: 0.3rem 0.7rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--adm-text-secondary);
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.adm-order-action:hover {
+  background: var(--adm-surface-hover);
+}
+
+.adm-order-action:active {
+  transform: scale(0.95);
+}
+
+.adm-order-action-wa {
+  border-color: transparent;
+  background: var(--adm-badge-success-bg);
+  color: var(--adm-badge-success-text);
+}
+
+.adm-order-address {
+  margin-top: 0.6rem;
+  font-size: 0.85rem;
+  line-height: 1.45;
+  color: var(--adm-text);
+}
+
+.adm-order-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.3rem;
+  font-size: 0.74rem;
+  color: var(--adm-text-muted);
+}
+
+.adm-order-link {
+  font-weight: 600;
+  color: var(--adm-primary-soft);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.admin-shell[data-theme='dark'] .adm-order-link {
+  color: #f0a3ad;
+}
+
+.adm-order-warn {
+  font-weight: 600;
+  color: var(--adm-alert-warning-text);
+}
+
+.adm-order-paid {
+  font-weight: 600;
+  color: var(--adm-alert-success-text);
+}
+
+.adm-order-prep {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.35rem;
+  font-size: 0.82rem;
+  color: var(--adm-text-secondary);
+}
+
+.adm-order-prep strong {
+  font-weight: 600;
+  color: var(--adm-text);
+}
+
+.adm-order-prep-dot {
+  height: 0.5rem;
+  width: 0.5rem;
+  flex-shrink: 0;
+  transform: translateY(-0.05rem);
+  border-radius: 9999px;
+  background: var(--adm-badge-info-text);
+}
+
+.adm-order-prep-fried .adm-order-prep-dot {
+  background: #e07a2f;
+}
+
+.adm-order-items {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  margin-top: 0.6rem;
+  border-radius: 0.75rem;
+  background: var(--adm-bg-subtle);
+  padding: 0.65rem 0.75rem;
+}
+
+.adm-order-items li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: var(--adm-text-secondary);
+}
+
+.adm-order-qty {
+  min-width: 1.6rem;
+  font-weight: 700;
+  color: var(--adm-text);
+}
+
+.adm-order-units {
+  margin-left: 0.25rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--adm-text-muted);
+}
+
+.adm-order-amount {
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  color: var(--adm-text);
+}
+
+.adm-order-empty {
+  font-size: 0.78rem;
+  color: var(--adm-text-muted);
+}
+
+.adm-order-note {
+  margin: 0.85rem 1rem 0;
+  border-radius: 0.75rem;
+  background: var(--adm-alert-warning-bg);
+  padding: 0.6rem 0.75rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  white-space: pre-line;
+  color: var(--adm-text);
+}
+
+.adm-order-note-label {
+  margin-bottom: 0.15rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--adm-alert-warning-text);
+}
+
+.adm-order-totals {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  font-size: 0.76rem;
+  color: var(--adm-text-muted);
+}
+
+.adm-order-totals > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.adm-order-totals dd {
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-order-grand {
+  margin-top: 0.2rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: var(--adm-text);
+}
+
+.adm-order-grand dd {
+  color: var(--adm-primary);
+}
+
+.admin-shell[data-theme='dark'] .adm-order-grand dd {
+  color: #f0a3ad;
+}
+
+.adm-order-payment {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.55rem;
+  border-radius: 0.65rem;
+  border: 1px dashed var(--adm-border);
+  padding: 0.45rem 0.7rem;
+  font-size: 0.76rem;
+  color: var(--adm-text-secondary);
+}
+
+.adm-order-payment strong {
+  font-weight: 600;
+  color: var(--adm-text);
+}
+
+.adm-order-footer {
+  margin-top: auto;
+  padding: 1rem;
+}

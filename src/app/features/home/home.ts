@@ -1,441 +1,551 @@
 import {
-
   ChangeDetectionStrategy,
-
   Component,
-
   computed,
-
+  effect,
   inject,
-
   OnInit,
-
   signal,
-
 } from '@angular/core';
-
+import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
 
-
-
-import { Product } from '../../core/models/product.model';
-
+import {
+  Campaign,
+  campaignTheme,
+  CampaignThemeMeta,
+  daysLeft,
+} from '../../core/models/campaign.model';
+import {
+  isCombo,
+  Product,
+  PRODUCT_CATEGORIES,
+  ProductCategoryMeta,
+} from '../../core/models/product.model';
+import { CartService } from '../../core/services/cart.service';
+import { CatalogService } from '../../core/services/catalog.service';
 import { OrderStateService } from '../../core/services/order-state.service';
-
-import { ProductService } from '../../core/services/product.service';
-
-import { environment } from '../../../environments/environment';
-
-import { CopPipe } from '../../shared/pipes/cop.pipe';
-
-import { DEFAULT_PRODUCTS } from '../../shared/data/default-products';
-
+import { ProductCard } from '../../shared/components/product-card/product-card';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
-
+import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
+import { AppImg } from '../../shared/components/app-img/app-img';
+import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { whatsappHomeMessage } from '../../shared/utils/whatsapp-messages';
 
-
+const SHEET_CLOSE_THRESHOLD = 110;
 
 @Component({
-
   selector: 'app-home',
-
   changeDetection: ChangeDetectionStrategy.OnPush,
-
-  imports: [CopPipe, RouterLink, WhatsappButton],
-
+  imports: [CopPipe, NgTemplateOutlet, RouterLink, ProductCard, WhatsappButton, AppImg],
+  host: { '(window:scroll)': 'onScroll()', '(document:keydown.escape)': 'closeSheet()' },
   template: `
-
-    <div class="app-shell app-page pb-32">
-
-      <header class="flex items-center justify-between px-4 pt-5">
-
-        <span class="font-brand text-2xl text-[var(--app-primary)]">DeliPasabocas</span>
-
+    <div class="app-shell app-page">
+      <!-- Barra superior -->
+      <header class="app-topbar" [class.app-topbar-scrolled]="scrolled()">
+        <div class="app-container app-topbar-inner px-4">
+          <a routerLink="/" class="app-brand" aria-label="DelisAna, inicio">
+            <span class="app-brand-name font-brand">DelisAna</span>
+            <span class="app-brand-place">
+              <svg viewBox="0 0 24 24" class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></svg>
+              Malambo y alrededores
+            </span>
+          </a>
+          <a routerLink="/seguimiento" class="app-topbar-action" aria-label="Rastrear un pedido con su número">
+            <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2.2" /><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h4" stroke-dasharray="2.2 2.6" /><path d="M18 9.5s-3-2.7-3-5a3 3 0 0 1 6 0c0 2.3-3 5-3 5Z" /><circle cx="18" cy="4.6" r=".9" fill="currentColor" stroke="none" /></svg>
+            <span>Rastrear pedido</span>
+          </a>
+        </div>
       </header>
 
+      <main class="app-container px-4 pb-40">
+        <!-- Banners de campaña o hero fotográfico -->
+        @if (sections().length > 0) {
+          <section class="app-banner-track mt-2" aria-label="Campañas especiales">
+            @for (section of sections(); track section.campaign.id) {
+              <article
+                class="app-banner app-grain"
+                [class.app-banner-multi]="sections().length > 1"
+                [style.background]="themeOf(section.campaign).gradient"
+              >
+                <span class="app-banner-emoji" aria-hidden="true">{{ section.campaign.emoji }}</span>
+                <div class="pr-20">
+                  <p class="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-white/70">
+                    Edición especial · {{ section.campaign.name }}
+                  </p>
+                  <h2 class="app-banner-title mt-1.5">{{ section.campaign.headline }}</h2>
+                  @if (section.campaign.message) {
+                    <p class="mt-2 text-[13px] leading-snug text-white/85">{{ section.campaign.message }}</p>
+                  }
+                </div>
+                <div class="mt-5 flex items-center justify-between gap-3">
+                  <button
+                    type="button"
+                    class="app-banner-cta"
+                    [style.color]="themeOf(section.campaign).accent"
+                    (click)="scrollTo('campana-' + section.campaign.id)"
+                  >
+                    Ver combos
+                    <span class="app-cta-arrow" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12M13 7l5 5-5 5" /></svg>
+                    </span>
+                  </button>
+                  <span class="app-countdown"><i></i>{{ countdown(section.campaign) }}</span>
+                </div>
+              </article>
+            }
+          </section>
+        } @else {
+          <section class="app-hero mt-1.5" aria-labelledby="hero-title">
+            <app-img
+              [imgClass]="heroLoaded() ? 'app-hero-img app-hero-img-loaded' : 'app-hero-img'"
+              src="/images/hero-picada-600.webp"
+              srcset="/images/hero-picada-600.webp 600w, /images/hero-picada.webp 1200w"
+              sizes="(min-width: 40rem) 40rem, 100vw"
+              alt="Picada de empanadas, deditos de queso, bolitas de carne y salchipanes de DelisAna"
+              tone="dark"
+              [priority]="true"
+              (loaded)="heroLoaded.set(true)"
+            />
+            <div class="app-hero-shade" aria-hidden="true"></div>
+            <div class="app-hero-content">
+              <p class="app-hero-kicker">Hecho en casa · Malambo</p>
+              <h1 id="hero-title" class="app-hero-title">Pasabocas que se <em>roban</em> la fiesta</h1>
+              <p class="app-hero-lead">
+                Empanadas y deditos dorados, crocantes por fuera y jugosos por dentro. Tú eliges, nosotros lo llevamos.
+              </p>
+              <button type="button" class="app-hero-cta mt-6" (click)="scrollTo('fiestas')">
+                Ver el menú
+                <span class="app-cta-arrow" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
+                </span>
+              </button>
+            </div>
+          </section>
+        }
 
+        <!-- Entradas a cada línea -->
+        <nav class="app-doors" aria-label="Líneas de producto">
+          <button type="button" class="app-door" (click)="scrollTo('fiestas')">
+            <app-img [src]="partyPhoto" tone="dark" />
+            <span class="app-door-shade" aria-hidden="true"></span>
+            <span class="app-door-label">
+              <span class="app-door-title">Fiestas</span>
+              <span class="app-door-sub">{{ party.tagline }}</span>
+            </span>
+            <span class="app-door-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8" /></svg>
+            </span>
+          </button>
+          <button type="button" class="app-door app-door-frost" (click)="scrollTo('desayunos')">
+            <app-img [src]="breakfastPhoto" tone="dark" />
+            <span class="app-door-shade" aria-hidden="true"></span>
+            <span class="app-door-label">
+              <span class="app-door-title">Desayunos</span>
+              <span class="app-door-sub">{{ breakfast.tagline }}</span>
+            </span>
+            <span class="app-door-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7 17 17 7M9 7h8v8" /></svg>
+            </span>
+          </button>
+        </nav>
 
-      <main class="px-4">
+        <!-- Secciones especiales de campaña -->
+        @for (section of sections(); track section.campaign.id) {
+          <section [id]="'campana-' + section.campaign.id" class="app-line scroll-mt-20">
+            <header class="app-line-head">
+              <span class="app-line-index" [style.color]="themeOf(section.campaign).accent">{{ section.campaign.emoji }}</span>
+              <div class="min-w-0">
+                <p class="app-eyebrow" [style.color]="themeOf(section.campaign).accent">{{ countdown(section.campaign) }}</p>
+                <h2 class="app-line-title">{{ section.campaign.name }}</h2>
+              </div>
+            </header>
+            <div class="app-carousel app-stagger">
+              @for (product of section.products; track product.id) {
+                <app-product-card
+                  layout="featured"
+                  [product]="product"
+                  [quantity]="cart.quantityOf(product.id)"
+                  [max]="cart.maxPerProduct"
+                  [accent]="themeOf(section.campaign).accent"
+                  [tileGradient]="themeOf(section.campaign).gradient"
+                  (add)="add(product)"
+                  (remove)="cart.decrement(product)"
+                />
+              }
+            </div>
+          </section>
+        }
 
-        <section class="app-card-kpi mt-4 overflow-hidden px-5 py-6">
+        @if (!catalog.loaded()) {
+          <div class="mt-8 space-y-3">
+            @for (i of [1, 2, 3]; track i) {
+              <div class="app-skeleton h-[7.5rem]"></div>
+            }
+          </div>
+        } @else {
+          <!-- Línea: fiestas -->
+          <section id="fiestas" class="app-line scroll-mt-20" aria-labelledby="line-party">
+            <header class="app-line-head">
+              <span class="app-line-index">01</span>
+              <div class="min-w-0">
+                <p class="app-eyebrow">{{ party.tagline }}</p>
+                <h2 id="line-party" class="app-line-title">Para tus <em>fiestas</em></h2>
+                <p class="app-line-lead">{{ party.description }}</p>
+              </div>
+            </header>
 
-          <p class="text-xs font-medium uppercase tracking-widest text-white/70">
-
-            Malambo, Atlántico
-
-          </p>
-
-          <h1 class="mt-1 text-2xl font-extrabold leading-tight">
-
-            Pasabocas deliciosos para cada ocasión
-
-          </h1>
-
-          <p class="mt-1.5 text-sm text-white/80">
-
-            Haz tu pedido en menos de un minuto. Empanadas, deditos y bandejas
-
-            para tu evento.
-
-          </p>
-
-        </section>
-
-
-
-        <a
-
-          routerLink="/seguimiento"
-
-          class="app-card app-card-interactive mt-4 flex items-center justify-between px-4 py-3 text-sm"
-
-        >
-
-          <span class="app-text-secondary flex items-center gap-2 font-medium">
-
-            <svg viewBox="0 0 24 24" class="h-5 w-5 text-[var(--app-primary)]" fill="none" stroke="currentColor" stroke-width="2">
-
-              <circle cx="11" cy="11" r="7" />
-
-              <path stroke-linecap="round" d="M21 21l-4-4" />
-
-            </svg>
-
-            ¿Ya hiciste un pedido? Ver seguimiento
-
-          </span>
-
-          <span class="app-text-muted">›</span>
-
-        </a>
-
-
-
-        <h2 class="app-heading mb-3 mt-6">1. Elige tu producto</h2>
-
-        <p class="app-eyebrow mb-3">
-
-          Bandejas más vendidas · máx. {{ maxPerProduct }} por producto
-
-        </p>
-
-
-
-        @if (loading()) {
-
-          <div class="grid grid-cols-1 gap-3">
-
-            @for (i of [1, 2, 3, 4]; track i) {
-
-              <div class="app-skeleton h-52"></div>
-
+            @if (partyCombos().length === 0 && partyTrays().length === 0) {
+              <ng-container *ngTemplateOutlet="soon" />
             }
 
-          </div>
+            @if (partyCombos().length > 0) {
+              <h3 class="app-subsection">Combos</h3>
+              <div class="app-carousel app-stagger mb-4">
+                @for (product of partyCombos(); track product.id) {
+                  <app-product-card
+                    layout="featured"
+                    [product]="product"
+                    [quantity]="cart.quantityOf(product.id)"
+                    [max]="cart.maxPerProduct"
+                    (add)="add(product)"
+                    (remove)="cart.decrement(product)"
+                  />
+                }
+              </div>
+            }
 
-        } @else {
+            @if (partyTrays().length > 0) {
+              <h3 class="app-subsection">Bandejas</h3>
+              <div class="app-stagger space-y-3">
+                @for (product of partyTrays(); track product.id) {
+                  <app-product-card
+                    [product]="product"
+                    [quantity]="cart.quantityOf(product.id)"
+                    [max]="cart.maxPerProduct"
+                    (add)="add(product)"
+                    (remove)="cart.decrement(product)"
+                  />
+                }
+              </div>
+            }
+          </section>
 
-          <div class="app-stagger grid grid-cols-1 items-stretch gap-3">
+          <!-- Línea: desayunos -->
+          <section id="desayunos" class="app-line scroll-mt-20" aria-labelledby="line-breakfast">
+            <header class="app-line-head">
+              <span class="app-line-index">02</span>
+              <div class="min-w-0">
+                <p class="app-eyebrow">{{ breakfast.tagline }}</p>
+                <h2 id="line-breakfast" class="app-line-title">Para tus <em>desayunos</em></h2>
+                <p class="app-line-lead">{{ breakfast.description }}</p>
+              </div>
+            </header>
 
-            @for (product of products(); track product.id) {
-
-              <div
-
-                class="app-card app-card-interactive relative flex h-full flex-col overflow-hidden text-left"
-
-                [class.app-card-selected]="quantityOf(product.id) > 0"
-
-              >
-
-                <div class="app-media h-32 shrink-0 text-4xl">🥟</div>
-
-                <div class="flex flex-1 flex-col p-3">
-
-                  <div class="flex-1">
-
-                    <p class="app-text text-sm font-semibold">{{ product.name }}</p>
-
-                    <p class="app-text-muted line-clamp-2 text-xs">{{ product.description }}</p>
-
-                    <p class="app-text-primary mt-1 text-sm font-bold">{{ product.price | cop }}</p>
-
-                  </div>
-
-
-
-                  <div class="mt-auto min-h-10 pt-3">
-
-                    @if (quantityOf(product.id) === 0) {
-
-                      <button type="button" (click)="increment(product.id)" class="app-btn-soft flex h-10 w-full items-center justify-center gap-1">
-
-                        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-
-                          <path d="M12 5v14M5 12h14" />
-
-                        </svg>
-
-                        Agregar
-
-                      </button>
-
-                    } @else {
-
-                      <div class="flex h-10 items-center justify-between rounded-xl bg-[var(--app-primary)] px-1.5 text-white">
-
-                        <button type="button" (click)="decrement(product.id)" aria-label="Quitar uno" class="grid h-7 w-7 place-items-center rounded-lg bg-white/15 transition active:scale-90">
-
-                          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-
-                            <path d="M5 12h14" />
-
-                          </svg>
-
-                        </button>
-
-                        <span class="text-sm font-bold">{{ quantityOf(product.id) }}</span>
-
-                        <button type="button" (click)="increment(product.id)" [disabled]="quantityOf(product.id) >= maxPerProduct" aria-label="Agregar uno" class="grid h-7 w-7 place-items-center rounded-lg bg-white/15 transition active:scale-90 disabled:opacity-40">
-
-                          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-
-                            <path d="M12 5v14M5 12h14" />
-
-                          </svg>
-
-                        </button>
-
-                      </div>
-
-                    }
-
-                  </div>
-
-                </div>
-
+            @if (breakfastProducts().length === 0) {
+              <ng-container *ngTemplateOutlet="soon" />
+            } @else {
+              <div class="app-stagger space-y-3">
+                @for (product of breakfastProducts(); track product.id) {
+                  <app-product-card
+                    [product]="product"
+                    [quantity]="cart.quantityOf(product.id)"
+                    [max]="cart.maxPerProduct"
+                    (add)="add(product)"
+                    (remove)="cart.decrement(product)"
+                  />
+                }
               </div>
 
+              <aside class="app-tip">
+                <svg viewBox="0 0 24 24" class="mt-0.5 h-[18px] w-[18px] shrink-0 text-[var(--app-accent)]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3.3 2.6 5.5 5.6 5.5 9a5.5 5.5 0 0 1-11 0c0-1.8.7-3.4 1.8-4.7.4 1.3 1.3 2.2 2.3 2.6-.3-2.6.3-4.8 1.4-6.9Z" /></svg>
+                <p>
+                  <span class="app-text font-semibold">Del congelador a la sartén.</span>
+                  Fríelas sin descongelar en aceite bien caliente, de 4 a 6 minutos. Quedan como recién hechas.
+                </p>
+              </aside>
             }
-
-          </div>
-
+          </section>
         }
 
-
-
-        <h3 class="app-text-secondary mb-2 mt-6 text-sm font-medium">¿Es para un evento?</h3>
-
-        <button type="button" (click)="goCustom()" class="app-card app-card-interactive flex w-full items-center justify-between p-4 text-left">
-
-          <div>
-
-            <p class="app-text-primary text-sm font-semibold">Pedido personalizado</p>
-
-            <p class="app-text-muted text-xs">Combos con pedido mínimo y mejor precio para tu evento</p>
-
+        <ng-template #soon>
+          <div class="app-card px-5 py-8 text-center">
+            <p class="app-section-title">Muy pronto</p>
+            <p class="app-text-muted mx-auto mt-1 max-w-[16rem] text-[13px]">Estamos preparando esta línea. Escríbenos y te contamos qué hay disponible.</p>
+            <app-whatsapp-button class="mt-4 inline-block" label="Preguntar por WhatsApp" variant="soft" [message]="whatsappMessage()" />
           </div>
+        </ng-template>
 
-          <span class="text-xl text-[var(--app-primary-soft)]">›</span>
-
-        </button>
-
+        <a routerLink="/seguimiento" class="app-track-link">
+          <span class="app-track-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.5V7.8A1.8 1.8 0 0 1 4.8 6h8.4A1.8 1.8 0 0 1 15 7.8v8.7M15 10h3.2l2.8 3.4v3.1h-6" /><circle cx="7.5" cy="17.5" r="1.9" /><circle cx="17.5" cy="17.5" r="1.9" /></svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="app-text block text-[14px] font-semibold">¿Ya hiciste un pedido?</span>
+            <span class="app-text-muted block text-[12.5px]">Síguelo en tiempo real con tu número</span>
+          </span>
+          <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7" /></svg>
+        </a>
       </main>
 
+      <!-- WhatsApp flotante (sube cuando aparece el carrito) -->
+      <app-whatsapp-button
+        class="app-fab"
+        [style.bottom]="hasItems() ? 'calc(6rem + env(safe-area-inset-bottom))' : 'calc(1rem + env(safe-area-inset-bottom))'"
+        variant="icon"
+        [message]="whatsappMessage()"
+      />
 
-
-      <footer class="app-footer-bar">
-
-        <app-whatsapp-button class="absolute bottom-full right-4 mb-3" variant="icon" [message]="whatsappMessage()" />
-
-        @if (itemCount() > 0) {
-
-          <div class="flex items-center justify-between text-sm">
-
-            <span class="app-text-muted">{{ itemCount() }} {{ itemCount() === 1 ? 'producto' : 'productos' }}</span>
-
-            <span class="app-text font-bold">{{ subtotal() | cop }}</span>
-
-          </div>
-
-        }
-
-        <button type="button" [disabled]="itemCount() === 0" (click)="continue()" class="app-btn-primary w-full">
-
-          Continuar
-
-          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
-
-            <path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7" />
-
-          </svg>
-
-        </button>
-
+      <!-- Barra de carrito: abre el resumen del pedido -->
+      <footer class="app-cart-bar" [class.app-cart-bar-visible]="hasItems()" [attr.aria-hidden]="!hasItems()">
+        <div class="app-container">
+          <button type="button" class="app-cart-pill app-grain" (click)="openSheet()" [attr.tabindex]="hasItems() ? 0 : -1">
+            <span class="app-cart-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="h-[21px] w-[21px]" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 8.5h13l-1 10.6a1.6 1.6 0 0 1-1.6 1.4H8.1a1.6 1.6 0 0 1-1.6-1.4l-1-10.6Z" /><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5" /></svg>
+            </span>
+            <span class="min-w-0 flex-1 text-left leading-tight">
+              <span class="block text-[14.5px] font-semibold">Ver tu pedido</span>
+              <span class="block truncate text-[12px] text-[#fbeee2]/60">{{ cartSummary() }}</span>
+            </span>
+            <span class="app-cart-total">
+              @for (t of [cart.total()]; track t) {
+                <span class="app-tick">{{ t | cop }}</span>
+              }
+            </span>
+            <span class="app-cart-arrow" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7" /></svg>
+            </span>
+          </button>
+        </div>
       </footer>
 
+      <!-- Hoja inferior: resumen editable del pedido -->
+      <div class="app-sheet-overlay" [class.app-sheet-overlay-open]="sheetOpen()" (click)="closeSheet()" aria-hidden="true"></div>
+      <section
+        class="app-sheet"
+        [class.app-sheet-open]="sheetOpen()"
+        [class.app-sheet-dragging]="dragOffset() > 0"
+        [style.transform]="dragOffset() > 0 ? 'translateY(' + dragOffset() + 'px)' : null"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="sheet-title"
+        [attr.aria-hidden]="!sheetOpen()"
+      >
+        <div
+          class="app-sheet-grab"
+          (pointerdown)="onDragStart($event)"
+          (pointermove)="onDragMove($event)"
+          (pointerup)="onDragEnd()"
+          (pointercancel)="onDragEnd()"
+        >
+          <div class="app-sheet-handle"></div>
+          <div class="flex items-center justify-between px-5 pb-2 pt-3">
+            <h2 id="sheet-title" class="app-section-title">Tu pedido</h2>
+            <button type="button" class="app-text-muted text-[13px] font-medium" (click)="clear()">Vaciar</button>
+          </div>
+        </div>
+
+        <div class="app-sheet-body">
+          <ul>
+            @for (line of cart.lines(); track line.product.id) {
+              <li class="app-line-item">
+                <app-img imgClass="app-line-thumb" [src]="thumb(line.product)" [alt]="line.product.name" />
+                <div class="min-w-0 flex-1">
+                  <p class="app-text truncate text-[14px] font-semibold">{{ line.product.name }}</p>
+                  <p class="app-text-muted truncate text-[12px]">
+                    {{ line.product.category === 'breakfast' ? 'Desayuno' : 'Fiesta' }} · {{ line.product.price | cop }} c/u
+                  </p>
+                </div>
+                <div class="app-stepper app-stepper-sm">
+                  <button type="button" (click)="cart.decrement(line.product)" [attr.aria-label]="'Quitar un ' + line.product.name">
+                    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12" /></svg>
+                  </button>
+                  <span class="app-stepper-value">{{ line.quantity }}</span>
+                  <button type="button" (click)="add(line.product)" [disabled]="line.quantity >= cart.maxPerProduct" [attr.aria-label]="'Agregar otro ' + line.product.name">
+                    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 6v12M6 12h12" /></svg>
+                  </button>
+                </div>
+              </li>
+            }
+          </ul>
+
+          <!-- Preparación: se decide aquí, dentro del pedido -->
+          @if (cart.partyUnits() > 0) {
+            <div class="app-prep">
+              <div class="min-w-0 flex-1">
+                <p class="app-text text-[14px] font-semibold">Entregar fritos, listos para servir</p>
+                <p class="app-text-muted mt-0.5 text-[12.5px] leading-snug">
+                  Freímos tus {{ cart.partyUnits() }} pasabocas de fiesta por {{ cart.potentialFryCost() | cop }} adicionales.
+                </p>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                class="app-switch"
+                [attr.aria-checked]="cart.fried()"
+                (click)="cart.setFried(!cart.fried())"
+                aria-label="Entregar fritos"
+              >
+                <span></span>
+              </button>
+            </div>
+          }
+
+          <dl class="app-totals">
+            <div><dt>Productos</dt><dd>{{ cart.productsSubtotal() | cop }}</dd></div>
+            @if (cart.fryCost() > 0) {
+              <div><dt>Fritos</dt><dd>{{ cart.fryCost() | cop }}</dd></div>
+            }
+            <div class="app-text-muted"><dt>Domicilio</dt><dd>Según tu dirección</dd></div>
+          </dl>
+        </div>
+
+        <div class="app-sheet-footer">
+          <button type="button" class="app-btn-primary w-full !justify-between" (click)="continue()">
+            <span>Continuar con la entrega</span>
+            <span class="tabular-nums">{{ cart.total() | cop }}</span>
+          </button>
+        </div>
+      </section>
     </div>
-
   `,
-
 })
-
 export class Home implements OnInit {
-
-  private readonly productService = inject(ProductService);
-
-  private readonly orderState = inject(OrderStateService);
-
   private readonly router = inject(Router);
+  private readonly orderState = inject(OrderStateService);
+  protected readonly catalog = inject(CatalogService);
+  protected readonly cart = inject(CartService);
 
+  readonly party = this.categoryMeta('party');
+  readonly breakfast = this.categoryMeta('breakfast');
+  readonly sections = this.catalog.campaignSections;
 
+  readonly partyPhoto = OWN_PHOTOS.picadaFrita;
+  readonly breakfastPhoto = OWN_PHOTOS.deditosCrudos.small;
 
-  readonly products = signal<Product[]>([]);
+  readonly scrolled = signal(false);
+  readonly heroLoaded = signal(false);
+  readonly sheetOpen = signal(false);
+  readonly dragOffset = signal(0);
+  private dragStartY: number | null = null;
 
-  readonly loading = signal(true);
+  readonly hasItems = computed(() => this.cart.itemCount() > 0);
 
-  readonly quantities = signal<Record<string, number>>({});
+  private readonly partyProducts = computed(() => this.catalog.ofCategory('party'));
+  readonly partyCombos = computed(() => this.partyProducts().filter((p) => isCombo(p)));
+  readonly partyTrays = computed(() => this.partyProducts().filter((p) => !isCombo(p)));
+  readonly breakfastProducts = computed(() => this.catalog.ofCategory('breakfast'));
 
-  readonly maxPerProduct = environment.business.maxTraysPerProduct;
-
-
-
-  readonly itemCount = computed(() =>
-
-    Object.values(this.quantities()).reduce((acc, n) => acc + n, 0),
-
-  );
-
-
-
-  readonly subtotal = computed(() =>
-
-    this.products().reduce(
-
-      (acc, p) => acc + this.quantityOf(p.id) * p.price,
-
-      0,
-
-    ),
-
-  );
-
-
+  readonly cartSummary = computed(() => {
+    const count = this.cart.itemCount();
+    const units = this.cart.partyUnits() + this.cart.breakfastUnits();
+    const items = `${count} ${count === 1 ? 'producto' : 'productos'}`;
+    return units > 0 ? `${items} · ${units} unidades` : items;
+  });
 
   readonly whatsappMessage = computed(() =>
-
-    whatsappHomeMessage(this.itemCount(), this.subtotal()),
-
+    whatsappHomeMessage(this.cart.itemCount(), this.cart.total()),
   );
 
+  constructor() {
+    // Si el carrito queda vacío con la hoja abierta, se cierra sola.
+    effect(() => {
+      if (!this.hasItems() && this.sheetOpen()) {
+        this.closeSheet();
+      }
+    });
+  }
 
+  ngOnInit(): void {
+    void this.catalog.load();
+  }
 
-  async ngOnInit(): Promise<void> {
-
-    try {
-
-      const data = await this.productService.getAvailableTrays();
-
-      this.products.set(data.length ? data : DEFAULT_PRODUCTS);
-
-    } catch {
-
-      this.products.set(DEFAULT_PRODUCTS);
-
-    } finally {
-
-      this.loading.set(false);
-
+  onScroll(): void {
+    const scrolled = window.scrollY > 8;
+    if (scrolled !== this.scrolled()) {
+      this.scrolled.set(scrolled);
     }
-
   }
 
-
-
-  quantityOf(id: string): number {
-
-    return this.quantities()[id] ?? 0;
-
+  add(product: Product): void {
+    this.cart.increment(product);
+    // Pequeña respuesta háptica en Android (se ignora donde no existe).
+    navigator.vibrate?.(8);
   }
 
-
-
-  increment(id: string): void {
-
-    this.quantities.update((q) => ({
-
-      ...q,
-
-      [id]: Math.min(this.maxPerProduct, (q[id] ?? 0) + 1),
-
-    }));
-
+  thumb(product: Product): string {
+    return productPhotoUrl(product, 120, 120);
   }
 
-
-
-  decrement(id: string): void {
-
-    this.quantities.update((q) => ({
-
-      ...q,
-
-      [id]: Math.max(0, (q[id] ?? 0) - 1),
-
-    }));
-
+  private categoryMeta(id: ProductCategoryMeta['id']): ProductCategoryMeta {
+    return PRODUCT_CATEGORIES.find((c) => c.id === id) ?? PRODUCT_CATEGORIES[0];
   }
 
+  themeOf(campaign: Campaign): CampaignThemeMeta {
+    return campaignTheme(campaign.theme);
+  }
 
+  countdown(campaign: Campaign): string {
+    const days = daysLeft(campaign);
+    if (days === 0) {
+      return '¡Último día!';
+    }
+    if (days === 1) {
+      return 'Termina mañana';
+    }
+    return `Quedan ${days} días`;
+  }
+
+  scrollTo(id: string): void {
+    document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  openSheet(): void {
+    if (this.hasItems()) {
+      this.sheetOpen.set(true);
+    }
+  }
+
+  closeSheet(): void {
+    this.sheetOpen.set(false);
+    this.dragOffset.set(0);
+  }
+
+  clear(): void {
+    this.orderState.clearSelection();
+    this.closeSheet();
+  }
+
+  onDragStart(event: PointerEvent): void {
+    if ((event.target as HTMLElement).closest('button')) {
+      return;
+    }
+    this.dragStartY = event.clientY;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  }
+
+  onDragMove(event: PointerEvent): void {
+    if (this.dragStartY !== null) {
+      this.dragOffset.set(Math.max(0, event.clientY - this.dragStartY));
+    }
+  }
+
+  onDragEnd(): void {
+    if (this.dragStartY === null) {
+      return;
+    }
+    this.dragStartY = null;
+    if (this.dragOffset() > SHEET_CLOSE_THRESHOLD) {
+      this.closeSheet();
+    } else {
+      this.dragOffset.set(0);
+    }
+  }
 
   continue(): void {
-
-    const items = this.products()
-
-      .filter((p) => this.quantityOf(p.id) > 0)
-
-      .map((p) => {
-
-        const quantity = this.quantityOf(p.id);
-
-        return {
-
-          productId: p.id,
-
-          productName: `${p.name} · ${p.description ?? ''}`.trim(),
-
-          quantity,
-
-          unitPrice: p.price,
-
-          subtotal: quantity * p.price,
-
-        };
-
-      });
-
-
-
-    if (!items.length) {
-
-      return;
-
+    if (this.cart.commit()) {
+      this.sheetOpen.set(false);
+      this.router.navigate(['/entrega']);
     }
-
-    this.orderState.setItems(items);
-
-    this.router.navigate(['/entrega']);
-
   }
-
-
-
-  goCustom(): void {
-
-    this.router.navigate(['/pedido']);
-
-  }
-
 }
-
-

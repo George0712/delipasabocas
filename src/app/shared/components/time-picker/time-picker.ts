@@ -8,14 +8,23 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
-interface ClockNumber {
+import { formatTime12 } from '../../utils/format';
+
+interface TimeSlot {
+  value: string;
   label: string;
-  value: number;
-  x: number;
-  y: number;
   disabled: boolean;
-  selected: boolean;
 }
+
+interface SlotGroup {
+  label: string;
+  slots: TimeSlot[];
+}
+
+/** Franja de entregas: de 7:00 a. m. a 8:00 p. m., cada 30 minutos. */
+const FIRST_SLOT_MINUTES = 7 * 60;
+const LAST_SLOT_MINUTES = 20 * 60;
+const SLOT_STEP_MINUTES = 30;
 
 @Component({
   selector: 'app-time-picker',
@@ -27,48 +36,58 @@ interface ClockNumber {
       multi: true,
     },
   ],
+  host: { '(document:keydown.escape)': 'close()' },
   template: `
     <button
       type="button"
+      class="app-field app-field-button"
+      [class.app-field-invalid]="invalid()"
       (click)="toggle()"
       [disabled]="disabled()"
-      class="app-input flex w-full items-center justify-between text-left disabled:opacity-50"
+      [attr.aria-expanded]="open()"
     >
-      <span [class.app-text-muted]="!value()">
-        {{ value() ? displayTime() : 'Selecciona la hora' }}
+      <span class="app-field-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>
       </span>
-      <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2">
-        <circle cx="12" cy="12" r="9" />
-        <path stroke-linecap="round" d="M12 7v5l3 2" />
-      </svg>
+      <span class="app-field-main">
+        <span class="app-field-label">{{ label() }}</span>
+        <span class="app-field-value" [class.app-field-placeholder]="!value()">{{ value() ? display() : 'Elige la hora' }}</span>
+      </span>
+      <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
     </button>
 
     @if (open()) {
-      <div class="app-modal-overlay" (click)="cancel()"></div>
-      <div class="app-modal-panel">
-        <div class="mb-4 flex items-center justify-center gap-2">
-          <button type="button" (click)="mode.set('hours')" class="rounded-lg px-2 py-1 text-3xl font-bold tabular-nums" [class.app-text-primary]="mode() === 'hours'" [class.app-text-muted]="mode() !== 'hours'">{{ hour12String() }}</button>
-          <span class="app-text-muted text-3xl font-bold">:</span>
-          <button type="button" (click)="mode.set('minutes')" class="rounded-lg px-2 py-1 text-3xl font-bold tabular-nums" [class.app-text-primary]="mode() === 'minutes'" [class.app-text-muted]="mode() !== 'minutes'">{{ minuteString() }}</button>
-          <div class="ml-2 flex flex-col gap-1">
-            <button type="button" (click)="setPeriod('AM')" class="rounded-md px-2 py-0.5 text-xs font-semibold" [style.background]="period() === 'AM' ? 'var(--app-primary)' : 'transparent'" [class.text-white]="period() === 'AM'" [class.app-text-muted]="period() !== 'AM'">AM</button>
-            <button type="button" (click)="setPeriod('PM')" class="rounded-md px-2 py-0.5 text-xs font-semibold" [style.background]="period() === 'PM' ? 'var(--app-primary)' : 'transparent'" [class.text-white]="period() === 'PM'" [class.app-text-muted]="period() !== 'PM'">PM</button>
-          </div>
+      <div class="app-modal-overlay" (click)="close()"></div>
+      <div class="app-picker-sheet" role="dialog" aria-modal="true" aria-label="Elegir hora de entrega">
+        <div class="app-sheet-handle"></div>
+        <div class="px-5 pb-3 pt-4">
+          <p class="app-eyebrow">Hora aproximada</p>
+          <p class="app-picker-title">¿A qué hora lo quieres?</p>
         </div>
 
-        <div class="app-clock-face relative mx-auto h-56 w-56">
-          <span class="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full" [style.background]="'var(--app-primary)'"></span>
-          @if (selectedAngle() !== null) {
-            <span class="absolute bottom-1/2 left-1/2 w-0.5 origin-bottom -translate-x-1/2" [style.height.px]="80" [style.background]="'var(--app-primary)'" [style.transform]="'translateX(-50%) rotate(' + selectedAngle() + 'deg)'"></span>
+        <div class="app-picker-scroll px-4 pb-[calc(1.25rem+env(safe-area-inset-bottom))]">
+          @for (group of groups(); track group.label) {
+            @if (group.slots.length > 0) {
+              <p class="app-subsection mb-2.5 mt-3 first:mt-0">{{ group.label }}</p>
+              <div class="grid grid-cols-4 gap-2">
+                @for (slot of group.slots; track slot.value) {
+                  <button
+                    type="button"
+                    class="app-slot"
+                    [class.app-slot-selected]="slot.value === value()"
+                    [disabled]="slot.disabled"
+                    (click)="pick(slot)"
+                    [attr.aria-pressed]="slot.value === value()"
+                  >
+                    {{ slot.label }}
+                  </button>
+                }
+              </div>
+            }
           }
-          @for (n of clockNumbers(); track n.label) {
-            <button type="button" [disabled]="n.disabled" (click)="pickNumber(n.value)" class="absolute grid h-9 w-9 -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full text-sm transition" [style.left.px]="n.x" [style.top.px]="n.y" [style.background]="n.selected ? 'var(--app-primary)' : null" [class.text-white]="n.selected" [class.app-text-secondary]="!n.selected && !n.disabled" [class.opacity-25]="n.disabled">{{ n.label }}</button>
+          @if (allDisabled()) {
+            <p class="app-text-muted mt-4 text-center text-[13px]">Por hoy ya no hay horarios. Elige otro día.</p>
           }
-        </div>
-
-        <div class="mt-4 flex justify-end gap-2">
-          <button type="button" (click)="cancel()" class="app-btn-ghost">Cancelar</button>
-          <button type="button" (click)="confirm()" class="app-btn-primary px-4 py-2">Listo</button>
         </div>
       </div>
     }
@@ -77,26 +96,15 @@ interface ClockNumber {
 export class TimePicker implements ControlValueAccessor {
   /** Fecha seleccionada (YYYY-MM-DD) para bloquear horas pasadas si es hoy. */
   readonly minDate = input<string>('');
+  readonly label = input('Hora');
+  readonly invalid = input(false);
 
   readonly value = signal<string>('');
   readonly disabled = signal(false);
   readonly open = signal(false);
-  readonly mode = signal<'hours' | 'minutes'>('hours');
-
-  readonly hour24 = signal(12);
-  readonly minute = signal(0);
 
   private onChange: (value: string) => void = () => {};
   private onTouched: () => void = () => {};
-
-  readonly period = computed<'AM' | 'PM'>(() =>
-    this.hour24() >= 12 ? 'PM' : 'AM',
-  );
-
-  private readonly nowMinutes = computed(() => {
-    const now = new Date();
-    return now.getHours() * 60 + now.getMinutes();
-  });
 
   private readonly isToday = computed(() => {
     const d = this.minDate();
@@ -108,127 +116,61 @@ export class TimePicker implements ControlValueAccessor {
     return d === todayIso;
   });
 
-  hour12String(): string {
-    const h = this.hour24() % 12;
-    return String(h === 0 ? 12 : h).padStart(2, '0');
-  }
+  readonly groups = computed<SlotGroup[]>(() => {
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const blockPast = this.isToday() || this.open();
+    const groups: SlotGroup[] = [
+      { label: 'Mañana', slots: [] },
+      { label: 'Tarde', slots: [] },
+      { label: 'Noche', slots: [] },
+    ];
 
-  minuteString(): string {
-    return String(this.minute()).padStart(2, '0');
-  }
-
-  displayTime(): string {
-    return `${this.hour12String()}:${this.minuteString()} ${this.period()}`;
-  }
-
-  readonly selectedAngle = computed<number | null>(() => {
-    if (this.mode() === 'hours') {
-      const h = this.hour24() % 12;
-      return h * 30;
-    }
-    return this.minute() * 6;
-  });
-
-  readonly clockNumbers = computed<ClockNumber[]>(() => {
-    const radius = 92;
-    const center = 112;
-    const isHours = this.mode() === 'hours';
-    const count = 12;
-
-    return Array.from({ length: count }, (_, i) => {
-      const angle = (i / count) * 2 * Math.PI - Math.PI / 2;
-      const x = center + radius * Math.cos(angle);
-      const y = center + radius * Math.sin(angle);
-
-      if (isHours) {
-        const h12 = i === 0 ? 12 : i;
-        const h24 = this.to24(h12, this.period());
-        return {
-          label: String(h12),
-          value: h12,
-          x,
-          y,
-          disabled: this.isHourDisabled(h24),
-          selected: this.hour24() % 12 === i,
-        };
-      }
-
-      const minute = i * 5;
-      return {
-        label: String(minute).padStart(2, '0'),
-        value: minute,
-        x,
-        y,
-        disabled: this.isMinuteDisabled(minute),
-        selected: this.minute() === minute,
+    for (let t = FIRST_SLOT_MINUTES; t <= LAST_SLOT_MINUTES; t += SLOT_STEP_MINUTES) {
+      const value = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+      const slot: TimeSlot = {
+        value,
+        label: formatTime12(value).replace(/ [ap]\. m\./, ''),
+        disabled: blockPast && this.isToday() && t <= nowMinutes,
       };
-    });
+      const index = t < 12 * 60 ? 0 : t < 18 * 60 ? 1 : 2;
+      groups[index].slots.push(slot);
+    }
+    return groups;
   });
 
-  private to24(h12: number, period: 'AM' | 'PM'): number {
-    if (period === 'AM') {
-      return h12 === 12 ? 0 : h12;
-    }
-    return h12 === 12 ? 12 : h12 + 12;
-  }
+  readonly allDisabled = computed(() =>
+    this.groups().every((g) => g.slots.every((s) => s.disabled)),
+  );
 
-  private isHourDisabled(h24: number): boolean {
-    if (!this.isToday()) {
-      return false;
-    }
-    return h24 * 60 + 59 < this.nowMinutes();
-  }
-
-  private isMinuteDisabled(minute: number): boolean {
-    if (!this.isToday()) {
-      return false;
-    }
-    return this.hour24() * 60 + minute < this.nowMinutes();
+  display(): string {
+    return formatTime12(this.value());
   }
 
   toggle(): void {
     if (this.disabled()) {
       return;
     }
-    if (!this.open()) {
-      this.mode.set('hours');
-    }
     this.open.update((v) => !v);
     this.onTouched();
   }
 
-  setPeriod(period: 'AM' | 'PM'): void {
-    const h12 = this.hour24() % 12 === 0 ? 12 : this.hour24() % 12;
-    this.hour24.set(this.to24(h12, period));
+  close(): void {
+    this.open.set(false);
   }
 
-  pickNumber(value: number): void {
-    if (this.mode() === 'hours') {
-      this.hour24.set(this.to24(value, this.period()));
-      this.mode.set('minutes');
-    } else {
-      this.minute.set(value);
+  pick(slot: TimeSlot): void {
+    if (slot.disabled) {
+      return;
     }
-  }
-
-  confirm(): void {
-    const v = `${String(this.hour24()).padStart(2, '0')}:${this.minuteString()}`;
-    this.value.set(v);
-    this.onChange(v);
-    this.open.set(false);
-  }
-
-  cancel(): void {
-    this.open.set(false);
+    this.value.set(slot.value);
+    this.onChange(slot.value);
+    navigator.vibrate?.(6);
+    this.close();
   }
 
   writeValue(value: string | null): void {
     this.value.set(value ?? '');
-    if (value) {
-      const [h, m] = value.split(':').map(Number);
-      this.hour24.set(h);
-      this.minute.set(m);
-    }
   }
 
   registerOnChange(fn: (value: string) => void): void {
