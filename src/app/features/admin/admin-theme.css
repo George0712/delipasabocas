@@ -1891,6 +1891,41 @@ main:has(.adm-modal-overlay) {
   padding: 0.85rem;
 }
 
+.adm-photo-field {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.9rem;
+}
+
+.adm-photo-preview {
+  display: grid;
+  place-items: center;
+  height: 6.5rem;
+  width: 6.5rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 1.1rem;
+  border: 1px dashed var(--adm-border);
+  background: var(--adm-bg);
+  color: var(--adm-text-muted);
+}
+
+.adm-photo-preview img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+.adm-photo-pick:focus-within {
+  outline: 2px solid var(--adm-primary);
+  outline-offset: 2px;
+}
+
+.adm-photo-preview .adm-icon {
+  height: 1.6rem;
+  width: 1.6rem;
+}
+
 .adm-prod-thumb {
   height: 4.75rem;
   width: 4.75rem;

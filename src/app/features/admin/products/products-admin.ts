@@ -18,6 +18,10 @@ import {
 } from '../../../core/models/product.model';
 import { CampaignService } from '../../../core/services/campaign.service';
 import { ProductService } from '../../../core/services/product.service';
+import {
+  ProductImageError,
+  ProductImageService,
+} from '../../../core/services/product-image.service';
 import { CustomSelect } from '../../../shared/components/custom-select/custom-select';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { AppImg } from '../../../shared/components/app-img/app-img';
@@ -153,6 +157,41 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           {{ editingId() ? 'Editar producto' : 'Nuevo producto' }}
         </h2>
         <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
+          <div class="adm-photo-field">
+            <div class="adm-photo-preview">
+              @if (photoPreview(); as src) {
+                <img [src]="src" alt="Foto del producto" [class.hidden]="previewBroken()" (error)="onPreviewError()" />
+                @if (previewBroken()) {
+                  <adm-icon name="camera" />
+                }
+              } @else {
+                <adm-icon name="camera" />
+              }
+            </div>
+            <div class="min-w-0 flex-1">
+              <span class="adm-label">Foto</span>
+              <p class="adm-text-muted text-[11px] leading-snug">
+                Horizontal o cuadrada, con el producto centrado y buena luz.
+                @if (!photoPreview()) {
+                  Sin foto, la tienda muestra una imagen de referencia.
+                }
+              </p>
+              <div class="mt-2 flex flex-wrap gap-2">
+                <label class="adm-btn-ghost adm-photo-pick cursor-pointer">
+                  <adm-icon name="camera" />
+                  {{ photoPreview() ? 'Cambiar' : 'Subir foto' }}
+                  <input type="file" accept="image/jpeg,image/png,image/webp,image/*" class="sr-only" (change)="onPhotoSelected($event)" />
+                </label>
+                @if (photoPreview()) {
+                  <button type="button" class="adm-btn-ghost" (click)="removePhoto()">Quitar</button>
+                }
+              </div>
+            </div>
+          </div>
+          @if (photoError()) {
+            <p class="adm-alert adm-alert-error -mt-1 text-xs">{{ photoError() }}</p>
+          }
+
           <div class="grid grid-cols-2 gap-3">
             <label class="block">
               <span class="adm-label">Línea</span>
@@ -247,8 +286,8 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 
           <div class="flex justify-end gap-2 pt-2">
             <button type="button" (click)="closeForm()" class="adm-btn-ghost">Cancelar</button>
-            <button type="submit" [disabled]="form.invalid || saving()" class="adm-btn-primary disabled:opacity-40">
-              {{ saving() ? 'Guardando...' : editingId() ? 'Guardar' : 'Agregar' }}
+            <button type="submit" [disabled]="form.invalid || saving() || !!photoError()" class="adm-btn-primary disabled:opacity-40">
+              {{ savingLabel() }}
             </button>
           </div>
         </form>
@@ -260,6 +299,7 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 })
 export class ProductsAdmin implements OnInit {
   private readonly productService = inject(ProductService);
+  private readonly images = inject(ProductImageService);
   private readonly campaignService = inject(CampaignService);
   private readonly fb = inject(FormBuilder);
 
@@ -298,6 +338,26 @@ export class ProductsAdmin implements OnInit {
   readonly editingId = signal<string | null>(null);
   readonly filter = signal<Filter>('all');
   readonly togglingId = signal<string | null>(null);
+
+  /** Foto guardada del producto en edición (o null). */
+  private originalPhoto: string | null = null;
+  /** Foto que quedará al guardar si no se elige una nueva (la guardada o ninguna). */
+  private readonly keptPhoto = signal<string | null>(null);
+  private readonly photoFile = signal<File | null>(null);
+  private readonly filePreview = signal<string | null>(null);
+  readonly photoError = signal<string | null>(null);
+  readonly uploading = signal(false);
+  readonly previewBroken = signal(false);
+  readonly photoPreview = computed(() => this.filePreview() ?? this.keptPhoto());
+  readonly savingLabel = computed(() => {
+    if (this.uploading()) {
+      return 'Subiendo foto...';
+    }
+    if (this.saving()) {
+      return 'Guardando...';
+    }
+    return this.editingId() ? 'Guardar' : 'Agregar';
+  });
 
   readonly hiddenCount = computed(() => this.products().filter((p) => !p.available).length);
 
@@ -352,6 +412,7 @@ export class ProductsAdmin implements OnInit {
   openCreate(): void {
     this.error.set(null);
     this.editingId.set(null);
+    this.resetPhoto(null);
     this.form.reset({
       kind: 'tray',
       category: this.filter() === 'breakfast' ? 'breakfast' : 'party',
@@ -371,6 +432,7 @@ export class ProductsAdmin implements OnInit {
   openEdit(product: Product): void {
     this.error.set(null);
     this.editingId.set(product.id);
+    this.resetPhoto(product.imageUrl);
     this.form.reset({
       kind: product.kind,
       category: product.category,
@@ -389,14 +451,86 @@ export class ProductsAdmin implements OnInit {
 
   closeForm(): void {
     this.showForm.set(false);
+    this.resetPhoto(null);
+  }
+
+  onPhotoSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) {
+      return;
+    }
+    if (!file.type.startsWith('image/')) {
+      this.photoError.set('Ese archivo no es una imagen. Usa una foto JPG, PNG o WebP.');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      this.photoError.set('La foto pesa más de 25 MB. Elige una más liviana.');
+      return;
+    }
+    this.photoError.set(null);
+    this.setFilePreview(URL.createObjectURL(file));
+    this.photoFile.set(file);
+  }
+
+  onPreviewError(): void {
+    this.previewBroken.set(true);
+    if (this.photoFile()) {
+      this.photoError.set('No se pudo leer esa foto (¿formato HEIC?). Usa una foto JPG, PNG o WebP.');
+    }
+  }
+
+  removePhoto(): void {
+    this.previewBroken.set(false);
+    this.photoError.set(null);
+    this.photoFile.set(null);
+    this.setFilePreview(null);
+    this.keptPhoto.set(null);
+  }
+
+  private resetPhoto(url: string | null): void {
+    this.originalPhoto = url;
+    this.keptPhoto.set(url);
+    this.photoFile.set(null);
+    this.photoError.set(null);
+    this.setFilePreview(null);
+  }
+
+  private setFilePreview(url: string | null): void {
+    this.previewBroken.set(false);
+    const previous = this.filePreview();
+    if (previous) {
+      URL.revokeObjectURL(previous);
+    }
+    this.filePreview.set(url);
   }
 
   async save(): Promise<void> {
-    if (this.form.invalid) {
+    if (this.form.invalid || this.photoError()) {
       return;
     }
     this.saving.set(true);
     this.error.set(null);
+
+    let imageUrl = this.keptPhoto();
+    let uploaded: string | null = null;
+    const file = this.photoFile();
+    if (file) {
+      this.uploading.set(true);
+      try {
+        uploaded = await this.images.upload(file);
+        imageUrl = uploaded;
+      } catch (err) {
+        this.error.set(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.');
+        console.error(err);
+        this.saving.set(false);
+        return;
+      } finally {
+        this.uploading.set(false);
+      }
+    }
+
     const v = this.form.getRawValue();
     const stock =
       v.stock === null || (v.stock as unknown as string) === '' ? null : Number(v.stock);
@@ -410,7 +544,7 @@ export class ProductsAdmin implements OnInit {
       description: v.description,
       price: v.price,
       stock,
-      imageUrl: null,
+      imageUrl,
       available: v.available,
       deleted: false,
       kind: v.kind,
@@ -430,8 +564,14 @@ export class ProductsAdmin implements OnInit {
         const created = await this.productService.create(payload);
         this.products.update((list) => [...list, created]);
       }
+      if (this.originalPhoto && this.originalPhoto !== imageUrl) {
+        void this.images.remove(this.originalPhoto);
+      }
       this.closeForm();
     } catch (err) {
+      if (uploaded) {
+        void this.images.remove(uploaded);
+      }
       const message = err instanceof Error ? err.message : '';
       this.error.set(
         /column|schema cache/i.test(message)

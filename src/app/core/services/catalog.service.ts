@@ -2,7 +2,6 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 
 import { Campaign } from '../models/campaign.model';
 import { Product, ProductCategory } from '../models/product.model';
-import { DEFAULT_PRODUCTS } from '../../shared/data/default-products';
 import { CampaignService } from './campaign.service';
 import { ProductService } from './product.service';
 
@@ -62,7 +61,8 @@ export class CatalogService {
       this.productService.getAvailable().catch(() => [] as Product[]),
       this.campaignService.getLive().catch(() => [] as Campaign[]),
     ]);
-    this._products.set(products.length ? products : DEFAULT_PRODUCTS);
+    // Sin productos se muestra "Muy pronto" por línea: nunca un catálogo de ejemplo.
+    this._products.set(products);
     this._campaigns.set(campaigns);
     this._loaded.set(true);
   }
