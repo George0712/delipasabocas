@@ -118,6 +118,10 @@ export interface Order {
   shippingLabel?: string | null;
   /** Los pasabocas de fiesta se entregan fritos, listos para servir. */
   fried?: boolean;
+  /** Cupón de domicilio gratis usado en el pedido. */
+  couponCode?: string | null;
+  /** Domicilio que se regaló con el cupón (shippingCost ya queda en 0). */
+  shippingDiscount?: number;
   createdAt?: string;
   updatedAt?: string;
 }

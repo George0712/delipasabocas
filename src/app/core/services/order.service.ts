@@ -55,8 +55,30 @@ interface OrderRow {
   updated_at: string;
   shipping_label?: string | null;
   fried?: boolean | null;
+  coupon_code?: string | null;
+  shipping_discount?: number | string | null;
   order_items?: OrderItemRow[];
   payments?: PaymentRow[];
+}
+
+/**
+ * El servidor rechazó el pedido. `reason` trae el código de la regla
+ * (delivery_date_too_soon, coupon_invalid) y `detail` el motivo.
+ */
+export class OrderRejectedError extends Error {
+  readonly reason: 'delivery_date_too_soon' | 'coupon_invalid' | null;
+
+  constructor(
+    message: string,
+    readonly detail: string | null,
+  ) {
+    super(message);
+    this.reason = /delivery_date_too_soon/.test(message)
+      ? 'delivery_date_too_soon'
+      : /coupon_invalid/.test(message)
+        ? 'coupon_invalid'
+        : null;
+  }
 }
 
 @Injectable({ providedIn: 'root' })
@@ -86,6 +108,7 @@ export class OrderService {
         total: order.total,
         shipping_label: order.shippingLabel ?? null,
         fried: order.fried ?? false,
+        coupon_code: order.couponCode ?? null,
       },
       p_items: order.items.map((item) => ({
         product_id: item.productId,
@@ -100,7 +123,7 @@ export class OrderService {
     });
 
     if (error) {
-      throw new Error(error.message);
+      throw new OrderRejectedError(error.message, error.details ?? null);
     }
     if (!data) {
       throw new Error('No se recibió el número de pedido del servidor.');
@@ -243,6 +266,8 @@ export class OrderService {
       receiptUrl: payment?.receipt_url ?? null,
       shippingLabel: row.shipping_label ?? null,
       fried: row.fried ?? undefined,
+      couponCode: row.coupon_code ?? null,
+      shippingDiscount: Number(row.shipping_discount ?? 0),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

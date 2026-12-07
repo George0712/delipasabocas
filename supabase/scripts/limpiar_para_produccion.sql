@@ -10,6 +10,7 @@
 --   · celulares con notificaciones activas (admin_push_subscriptions)
 --   · configuración del negocio (pagos, contacto, domicilios, fritos)
 --   · campañas (ver el bloque opcional al final)
+--   · cupones: se conservan, pero su contador de usos vuelve a 0
 --
 -- Cómo usarlo:
 --   1. Supabase → SQL Editor → pega todo el script → Run.
@@ -34,6 +35,15 @@ truncate table
   public.orders,
   public.products
 cascade;
+
+-- Los cupones siguen, pero sin los usos de los pedidos de prueba.
+do $$
+begin
+  if to_regclass('public.coupons') is not null then
+    update public.coupons set used_count = 0 where used_count <> 0;
+  end if;
+end;
+$$;
 
 commit;
 

@@ -62,6 +62,9 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
           <div>
             <p class="app-eyebrow">Fecha de entrega</p>
             <p class="app-picker-title capitalize">{{ monthName() }} <span class="app-text-muted font-normal">{{ viewYear() }}</span></p>
+            @if (hint()) {
+              <p class="app-text-muted mt-0.5 text-[12px]">{{ hint() }}</p>
+            }
           </div>
           <div class="flex gap-2">
             <button type="button" class="app-icon-btn !h-9 !w-9" (click)="prevMonth()" [disabled]="!canGoBack()" aria-label="Mes anterior">
@@ -106,6 +109,10 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
 })
 export class DatePicker implements ControlValueAccessor {
   readonly label = input('Fecha');
+  /** Primer día elegible (YYYY-MM-DD). Vacío: desde hoy. */
+  readonly minDate = input<string>('');
+  /** Nota corta bajo el título del calendario. */
+  readonly hint = input<string>('');
   /** Marca el campo en rojo (por ejemplo, al intentar continuar sin fecha). */
   readonly invalid = input(false);
 
@@ -119,11 +126,19 @@ export class DatePicker implements ControlValueAccessor {
   readonly viewYear = signal(this.today.getFullYear());
   readonly viewMonth = signal(this.today.getMonth());
 
-  readonly canGoBack = computed(
-    () =>
-      this.viewYear() > this.today.getFullYear() ||
-      (this.viewYear() === this.today.getFullYear() && this.viewMonth() > this.today.getMonth()),
-  );
+  /** Primer día que se puede elegir: hoy o la fecha mínima, la que sea mayor. */
+  private readonly firstDay = computed(() => {
+    const min = this.fromIso(this.minDate());
+    return min && min > this.today ? min : this.today;
+  });
+
+  readonly canGoBack = computed(() => {
+    const first = this.firstDay();
+    return (
+      this.viewYear() > first.getFullYear() ||
+      (this.viewYear() === first.getFullYear() && this.viewMonth() > first.getMonth())
+    );
+  });
 
   private onChange: (value: string) => void = () => {};
   private onTouched: () => void = () => {};
@@ -162,7 +177,7 @@ export class DatePicker implements ControlValueAccessor {
       return {
         day,
         iso,
-        disabled: date < this.today,
+        disabled: date < this.firstDay(),
         isToday: iso === todayIso,
       };
     });
@@ -171,6 +186,9 @@ export class DatePicker implements ControlValueAccessor {
   toggle(): void {
     if (this.disabled()) {
       return;
+    }
+    if (!this.open()) {
+      this.showFirstAvailableMonth();
     }
     this.open.update((v) => !v);
     this.onTouched();
@@ -232,6 +250,17 @@ export class DatePicker implements ControlValueAccessor {
 
   setDisabledState(isDisabled: boolean): void {
     this.disabled.set(isDisabled);
+  }
+
+  /** Sin fecha elegida (o una ya vencida), abre en el mes del primer día disponible. */
+  private showFirstAvailableMonth(): void {
+    const first = this.firstDay();
+    const selected = this.fromIso(this.value());
+    if (selected && selected >= first) {
+      return;
+    }
+    this.viewYear.set(first.getFullYear());
+    this.viewMonth.set(first.getMonth());
   }
 
   private startOfToday(): Date {

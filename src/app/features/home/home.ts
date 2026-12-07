@@ -261,7 +261,7 @@ const SHEET_CLOSE_THRESHOLD = 110;
                 <svg viewBox="0 0 24 24" class="mt-0.5 h-[18px] w-[18px] shrink-0 text-[var(--app-accent)]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3.5c3.3 2.6 5.5 5.6 5.5 9a5.5 5.5 0 0 1-11 0c0-1.8.7-3.4 1.8-4.7.4 1.3 1.3 2.2 2.3 2.6-.3-2.6.3-4.8 1.4-6.9Z" /></svg>
                 <p>
                   <span class="app-text font-semibold">Del congelador a la sartén.</span>
-                  Fríelas sin descongelar en aceite bien caliente, de 4 a 6 minutos. Quedan como recién hechas.
+                  Fríelas sin descongelar en aceite caliente, de 4 a 6 minutos. Quedan como recién hechas.
                 </p>
               </aside>
             }

@@ -14,6 +14,11 @@ export interface DeliveryInfo {
   deliveryTime: string;
 }
 
+/** Cupón de domicilio gratis ya validado con el servidor. */
+export interface AppliedCoupon {
+  code: string;
+}
+
 export interface ConfirmedOrder {
   orderNumber: string;
   total: number;
@@ -34,6 +39,7 @@ export class OrderStateService {
   private readonly _shippingCost = signal<number>(0);
   private readonly _shippingLabel = signal<string>('Según dirección');
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
+  private readonly _coupon = signal<AppliedCoupon | null>(null);
 
   /** Selección del catálogo (productId → cantidad); sobrevive al volver atrás. */
   private readonly _cart = signal<Record<string, number>>({});
@@ -46,6 +52,7 @@ export class OrderStateService {
   readonly shippingCost = this._shippingCost.asReadonly();
   readonly shippingLabel = this._shippingLabel.asReadonly();
   readonly confirmedOrder = this._confirmedOrder.asReadonly();
+  readonly coupon = this._coupon.asReadonly();
   readonly cart = this._cart.asReadonly();
   readonly fried = this._fried.asReadonly();
 
@@ -53,7 +60,13 @@ export class OrderStateService {
     this._items().reduce((acc, item) => acc + item.subtotal, 0),
   );
 
-  readonly total = computed(() => this.subtotal() + this._shippingCost());
+  /** Domicilio que regala el cupón (todo el domicilio estimado). */
+  readonly shippingDiscount = computed(() => (this._coupon() ? this._shippingCost() : 0));
+
+  /** Domicilio a pagar después del cupón. */
+  readonly shippingToPay = computed(() => this._shippingCost() - this.shippingDiscount());
+
+  readonly total = computed(() => this.subtotal() + this.shippingToPay());
 
   readonly hasItems = computed(() => this._items().length > 0);
 
@@ -92,6 +105,10 @@ export class OrderStateService {
     this._shippingLabel.set(label);
   }
 
+  setCoupon(coupon: AppliedCoupon | null): void {
+    this._coupon.set(coupon);
+  }
+
   setDelivery(info: DeliveryInfo): void {
     this._delivery.set(info);
   }
@@ -117,6 +134,7 @@ export class OrderStateService {
     this._paymentMethod.set('nequi');
     this._shippingCost.set(0);
     this._shippingLabel.set('Según dirección');
+    this._coupon.set(null);
   }
 
   reset(): void {

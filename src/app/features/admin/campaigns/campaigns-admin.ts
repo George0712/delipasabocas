@@ -26,6 +26,7 @@ import { CampaignService } from '../../../core/services/campaign.service';
 import { ProductService } from '../../../core/services/product.service';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
 import { AdmSheet } from '../shared/adm-sheet';
+import { CouponsAdmin } from './coupons-admin';
 
 /** Plantillas rápidas para fechas especiales en Colombia. */
 const PRESETS: { name: string; headline: string; message: string; emoji: string; theme: CampaignTheme }[] = [
@@ -40,12 +41,12 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
 @Component({
   selector: 'app-campaigns-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DateCoPipe, AdmSheet],
+  imports: [ReactiveFormsModule, RouterLink, DateCoPipe, AdmSheet, CouponsAdmin],
   template: `
     <div class="adm-pagehead">
       <div>
         <h1 class="adm-heading">Campañas</h1>
-        <p class="adm-subheading">Fechas especiales con banner y combos propios en la tienda.</p>
+        <p class="adm-subheading">Fechas especiales con banner y combos propios, y cupones de domicilio gratis.</p>
       </div>
       <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
         <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -55,15 +56,30 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
       </button>
     </div>
 
-    <div class="adm-surface-inset mb-5 px-4 py-3 text-sm">
-      <p class="adm-text font-semibold">¿Cómo funciona?</p>
-      <p class="adm-text-secondary mt-1 text-xs leading-relaxed">
-        1. Crea la campaña con sus fechas. 2. En
-        <a routerLink="/admin/productos" class="adm-text-primary font-semibold underline">Productos</a>
-        crea combos y asígnales la campaña. 3. Mientras esté vigente, tus clientes verán el banner
-        y la sección especial; al terminar, esos combos se ocultan solos.
-      </p>
-    </div>
+    <section class="adm-surface-inset mb-5 px-4 py-3.5" aria-labelledby="campaigns-guide-title">
+      <p id="campaigns-guide-title" class="adm-text text-sm font-semibold">¿Cómo funciona?</p>
+      <ol class="adm-steps">
+        <li>
+          <span class="adm-step-num" aria-hidden="true">1</span>
+          <span>Crea la campaña con sus fechas de inicio y fin.</span>
+        </li>
+        <li>
+          <span class="adm-step-num" aria-hidden="true">2</span>
+          <span>
+            En <a routerLink="/admin/productos" class="adm-text-primary font-semibold underline">Productos</a>
+            crea los combos y asígnales la campaña.
+          </span>
+        </li>
+        <li>
+          <span class="adm-step-num" aria-hidden="true">3</span>
+          <span>Mientras esté vigente, tus clientes verán el banner y la sección especial.</span>
+        </li>
+        <li>
+          <span class="adm-step-num" aria-hidden="true">4</span>
+          <span>Al terminar, esos combos se ocultan solos.</span>
+        </li>
+      </ol>
+    </section>
 
     @if (notice()) {
       <p class="adm-alert adm-alert-warning mb-4">{{ notice() }}</p>
@@ -125,6 +141,8 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
         }
       </div>
     }
+
+    <adm-coupons class="mt-4 block" />
 
     @if (showForm()) {
       <adm-sheet #sheet labelledBy="campaign-form-title" (closed)="closeForm()">

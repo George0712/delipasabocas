@@ -11,12 +11,15 @@ import { environment } from '../../../environments/environment';
 import { BusinessSettings } from '../../core/models/business-settings.model';
 import { Order, PaymentMethod } from '../../core/models/order.model';
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
-import { OrderService } from '../../core/services/order.service';
+import { CouponProblem } from '../../core/models/coupon.model';
+import { couponProblemMessage } from '../../core/services/coupon.service';
+import { OrderRejectedError, OrderService } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
+import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
 import { isFryServiceItem } from '../../shared/utils/format';
 import {
   whatsappPaymentReceiptMessage,
@@ -71,6 +74,14 @@ import {
     <footer class="app-footer-bar">
       <div class="app-container relative flex flex-col gap-3">
       <app-whatsapp-button class="absolute bottom-full right-0 mb-7" variant="icon" [message]="supportMessage()" />
+      @if (orderState.coupon(); as coupon) {
+        @if (orderState.shippingDiscount() > 0) {
+          <div class="flex justify-between text-sm" style="color: #166534">
+            <span>Domicilio gratis · {{ coupon.code }}</span>
+            <span class="tabular-nums">−{{ orderState.shippingDiscount() | cop }}</span>
+          </div>
+        }
+      }
       <div class="app-text flex justify-between text-base font-bold">
         <span>Total</span>
         <span>{{ orderState.total() | cop }}</span>
@@ -143,6 +154,11 @@ export class Payment implements OnInit {
       this.router.navigate(['/']);
       return;
     }
+    if (!isDeliveryDateAllowed(delivery.deliveryDate)) {
+      // Se quedó en esta pantalla hasta después de medianoche: que elija otro día.
+      this.router.navigate(['/entrega']);
+      return;
+    }
 
     this.submitting.set(true);
     this.error.set(null);
@@ -162,6 +178,8 @@ export class Payment implements OnInit {
       paymentMethod: this.selected(),
       shippingLabel: this.orderState.shippingLabel(),
       fried: this.orderState.items().some((item) => isFryServiceItem(item)),
+      // Sin domicilio que regalar el cupón no se envía (no gasta un uso).
+      couponCode: this.orderState.shippingDiscount() > 0 ? (this.orderState.coupon()?.code ?? null) : null,
     };
 
     try {
@@ -179,9 +197,19 @@ export class Payment implements OnInit {
       this.router.navigate(['/confirmacion']);
     } catch (err) {
       console.error('No se pudo registrar el pedido:', err);
-      this.error.set(
-        'No pudimos registrar tu pedido. Verifica tu conexión e inténtalo de nuevo.',
-      );
+      if (err instanceof OrderRejectedError && err.reason === 'delivery_date_too_soon') {
+        this.router.navigate(['/entrega']);
+      } else if (err instanceof OrderRejectedError && err.reason === 'coupon_invalid') {
+        // El cupón dejó de servir (se agotó o venció): se quita y el total se actualiza.
+        this.orderState.setCoupon(null);
+        this.error.set(
+          `${couponProblemMessage(err.detail as CouponProblem, null)} Quitamos el cupón: revisa el total y vuelve a intentarlo.`,
+        );
+      } else {
+        this.error.set(
+          'No pudimos registrar tu pedido. Verifica tu conexión e inténtalo de nuevo.',
+        );
+      }
     } finally {
       this.submitting.set(false);
     }

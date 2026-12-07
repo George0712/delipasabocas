@@ -270,6 +270,15 @@ interface Toast {
                   }
                   · Domicilio {{ view.order.shippingCost > 0 ? (view.order.shippingCost | cop) : 'gratis' }}
                 </p>
+                @if (view.order.couponCode) {
+                  <p class="adm-oc-coupon">
+                    <adm-icon name="ticket" />
+                    Cupón {{ view.order.couponCode }}
+                    @if (view.order.shippingDiscount) {
+                      · domicilio gratis ({{ view.order.shippingDiscount | cop }})
+                    }
+                  </p>
+                }
                 @if (view.order.receiptUrl) {
                   <a class="adm-oc-receipt" [href]="view.order.receiptUrl" target="_blank" rel="noopener">
                     <adm-icon name="receipt" /> Ver comprobante

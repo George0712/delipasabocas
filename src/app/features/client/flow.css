@@ -550,3 +550,111 @@ app-time-picker {
     width: 100%;
   }
 }
+
+/* ---------------------------------------------------------------------
+   Nota bajo un grupo de campos y cupón de domicilio gratis
+   --------------------------------------------------------------------- */
+.app-field-hint {
+  margin: 0.55rem 0.4rem 0;
+  font-size: 0.78rem;
+  color: var(--app-text-muted);
+}
+
+.app-coupon-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 0.7rem;
+  margin-top: 1.6rem;
+  border-radius: 1.4rem;
+  border: 1.5px dashed var(--app-border);
+  padding: 0.9rem 1.05rem;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--app-text-secondary);
+  transition:
+    background-color 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.app-coupon-toggle:active {
+  background: var(--app-surface-hover);
+}
+
+.app-coupon {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  margin-top: 1.6rem;
+  border-radius: 1.4rem;
+  border: 1px solid var(--app-border-subtle);
+  background: var(--app-surface);
+  padding: 0.7rem 0.75rem 0.7rem 0.8rem;
+  box-shadow: var(--app-shadow);
+  animation: app-rise 0.3s var(--app-ease) both;
+}
+
+.app-coupon:focus-within .app-field-icon {
+  background: var(--app-accent-soft);
+  color: var(--app-primary);
+}
+
+.app-coupon .app-field-input::placeholder {
+  text-transform: none;
+}
+
+.app-coupon-applied {
+  border-color: #cfe9d9;
+  background: #f0faf3;
+  box-shadow: none;
+}
+
+.app-coupon-applied .app-field-icon {
+  background: #dcf2e4;
+  color: #1f6b3a;
+}
+
+.app-coupon-code {
+  display: block;
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #166534;
+}
+
+.app-coupon-sub {
+  display: block;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: #2f6b45;
+}
+
+.app-coupon-action {
+  flex-shrink: 0;
+  border-radius: 999px;
+  padding: 0.5rem 0.9rem;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--app-text-secondary);
+  transition:
+    background-color 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.app-coupon-action:active {
+  background: var(--app-surface-hover);
+}
+
+.app-coupon-apply {
+  background: var(--app-primary);
+  color: #fff;
+}
+
+.app-coupon-apply:active {
+  background: var(--app-primary);
+  opacity: 0.85;
+}
+
+.app-coupon-apply:disabled {
+  opacity: 0.4;
+}

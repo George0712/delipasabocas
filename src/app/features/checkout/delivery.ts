@@ -1,33 +1,46 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   ElementRef,
   inject,
+  Injector,
   OnInit,
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
+  AbstractControl,
   FormBuilder,
   ReactiveFormsModule,
+  ValidationErrors,
   Validators,
 } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
 
+import { COUPON_CODE_PATTERN, normalizeCouponCode } from '../../core/models/coupon.model';
 import { CatalogService } from '../../core/services/catalog.service';
+import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
 import { OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
+import { formatCop } from '../../shared/utils/format';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { DatePicker } from '../../shared/components/date-picker/date-picker';
 import { TimePicker } from '../../shared/components/time-picker/time-picker';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { whatsappDeliveryMessage } from '../../shared/utils/whatsapp-messages';
+import { earliestDeliveryIso, isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
+
+/** No se agendan pedidos para el mismo día (ver delivery-dates.ts). */
+function deliveryDateValidator(control: AbstractControl<string>): ValidationErrors | null {
+  return !control.value || isDeliveryDateAllowed(control.value) ? null : { tooSoon: true };
+}
 
 type DeliveryField = 'customerName' | 'customerPhone' | 'address' | 'deliveryDate' | 'deliveryTime';
 
@@ -182,8 +195,11 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
                 <span class="app-text-muted flex-1">Calculando el domicilio…</span>
               } @else {
                 <span class="min-w-0 flex-1 truncate">{{ shippingPlace() }}</span>
-                <span class="shrink-0 font-semibold tabular-nums" [style.color]="orderState.shippingCost() === 0 ? '#1f6b3a' : null">
-                  {{ orderState.shippingCost() === 0 ? 'Gratis' : (orderState.shippingCost() | cop) }}
+                @if (orderState.shippingDiscount() > 0) {
+                  <s class="app-text-muted shrink-0 tabular-nums">{{ orderState.shippingCost() | cop }}</s>
+                }
+                <span class="shrink-0 font-semibold tabular-nums" [style.color]="orderState.shippingToPay() === 0 ? '#1f6b3a' : null">
+                  {{ orderState.shippingToPay() === 0 ? 'Gratis' : (orderState.shippingToPay() | cop) }}
                 </span>
               }
             </div>
@@ -211,11 +227,77 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
         <!-- Cuándo -->
         <h2 class="app-form-title">¿Cuándo lo quieres?</h2>
         <div class="app-fieldset">
-          <app-date-picker id="field-deliveryDate" label="Día de entrega" formControlName="deliveryDate" [invalid]="showError('deliveryDate')" />
+          <app-date-picker
+            id="field-deliveryDate"
+            label="Día de entrega"
+            formControlName="deliveryDate"
+            [minDate]="minDeliveryDate"
+            hint="Preparamos tu pedido con un día de anticipación"
+            [invalid]="showError('deliveryDate') || form.controls.deliveryDate.hasError('tooSoon')"
+          />
           <app-time-picker id="field-deliveryTime" label="Hora aproximada" formControlName="deliveryTime" [minDate]="selectedDate()" [invalid]="showError('deliveryTime')" />
         </div>
-        @if (showError('deliveryDate') || showError('deliveryTime')) {
+        @if (form.controls.deliveryDate.hasError('tooSoon')) {
+          <p class="app-field-error">Los pedidos se agendan a partir de mañana. Elige otro día.</p>
+        } @else if (showError('deliveryDate') || showError('deliveryTime')) {
           <p class="app-field-error">Elige el día y la hora de entrega.</p>
+        } @else {
+          <p class="app-field-hint">Agendamos pedidos a partir de mañana.</p>
+        }
+
+        <!-- Cupón de domicilio gratis -->
+        @if (orderState.coupon(); as coupon) {
+          <div class="app-coupon app-coupon-applied" aria-live="polite">
+            <span class="app-field-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12.5 4.2 4.2L19 7" /></svg>
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="app-coupon-code">{{ coupon.code }}</span>
+              <span class="app-coupon-sub">{{ couponNote() }}</span>
+            </span>
+            <button type="button" class="app-coupon-action" (click)="removeCoupon()">Quitar</button>
+          </div>
+        } @else if (couponOpen()) {
+          <div class="app-coupon" [class.app-field-invalid]="couponError()">
+            <span class="app-field-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3.5 9V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1V9a3 3 0 0 0 0 6v2.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V15a3 3 0 0 0 0-6Z" /><path d="M14.5 5.5v13" stroke-dasharray="2 2.2" /></svg>
+            </span>
+            <label class="app-field-main">
+              <span class="app-field-label">Cupón de domicilio</span>
+              <input
+                #couponInput
+                id="field-coupon"
+                type="text"
+                [value]="couponCode()"
+                (input)="onCouponInput(couponInput.value)"
+                (keydown.enter)="$event.preventDefault(); applyCoupon()"
+                placeholder="Escribe tu código"
+                autocomplete="off"
+                autocapitalize="characters"
+                spellcheck="false"
+                enterkeyhint="done"
+                maxlength="30"
+                class="app-field-input uppercase"
+              />
+            </label>
+            <button
+              type="button"
+              class="app-coupon-action app-coupon-apply"
+              [disabled]="couponChecking() || couponCode().length < 3"
+              (click)="applyCoupon()"
+            >
+              {{ couponChecking() ? 'Validando…' : 'Aplicar' }}
+            </button>
+          </div>
+          @if (couponError()) {
+            <p class="app-field-error">{{ couponError() }}</p>
+          }
+        } @else {
+          <button type="button" class="app-coupon-toggle" (click)="openCoupon()">
+            <svg viewBox="0 0 24 24" class="h-[18px] w-[18px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 9V6.5a1 1 0 0 1 1-1h15a1 1 0 0 1 1 1V9a3 3 0 0 0 0 6v2.5a1 1 0 0 1-1 1h-15a1 1 0 0 1-1-1V15a3 3 0 0 0 0-6Z" /><path d="M14.5 5.5v13" stroke-dasharray="2 2.2" /></svg>
+            <span class="flex-1 text-left">¿Tienes un cupón de domicilio gratis?</span>
+            <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
         }
       </form>
 
@@ -249,6 +331,8 @@ export class Delivery implements OnInit {
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly shippingService = inject(ShippingService);
   private readonly catalog = inject(CatalogService);
+  private readonly coupons = inject(CouponService);
+  private readonly injector = inject(Injector);
   protected readonly orderState = inject(OrderStateService);
 
   readonly selectedDate = signal('');
@@ -257,11 +341,19 @@ export class Delivery implements OnInit {
   readonly submitted = signal(false);
   private readonly addressValue = signal('');
 
+  /** Primer día que se puede agendar (mañana). */
+  readonly minDeliveryDate = earliestDeliveryIso();
+
+  readonly couponOpen = signal(false);
+  readonly couponCode = signal('');
+  readonly couponChecking = signal(false);
+  readonly couponError = signal<string | null>(null);
+
   readonly form = this.fb.nonNullable.group({
     customerName: ['', [Validators.required, Validators.minLength(3)]],
     customerPhone: ['', [Validators.required, Validators.minLength(7)]],
     address: ['', [Validators.required, Validators.minLength(5)]],
-    deliveryDate: ['', Validators.required],
+    deliveryDate: ['', [Validators.required, deliveryDateValidator]],
     deliveryTime: ['', Validators.required],
     notes: [''],
   });
@@ -303,8 +395,22 @@ export class Delivery implements OnInit {
     if (!this.hasAddress()) {
       return 'Más domicilio según tu dirección';
     }
+    if (this.orderState.shippingDiscount() > 0) {
+      return 'Domicilio gratis con tu cupón';
+    }
     const cost = this.orderState.shippingCost();
     return cost === 0 ? 'Domicilio gratis incluido' : 'Incluye el domicilio';
+  });
+
+  readonly couponNote = computed(() => {
+    if (!this.hasAddress()) {
+      return 'Domicilio gratis al escribir tu dirección';
+    }
+    const discount = this.orderState.shippingDiscount();
+    if (discount > 0) {
+      return `Domicilio gratis · ahorras ${formatCop(discount)}`;
+    }
+    return this.shippingLoading() ? 'Domicilio gratis' : 'Tu domicilio ya es gratis';
   });
 
   constructor() {
@@ -339,6 +445,10 @@ export class Delivery implements OnInit {
     const existing = this.orderState.delivery();
     if (existing) {
       this.form.patchValue(existing);
+      if (existing.deliveryDate && !isDeliveryDateAllowed(existing.deliveryDate)) {
+        // La fecha guardada ya no sirve (es hoy o ya pasó): que elija otra.
+        this.form.controls.deliveryDate.markAsTouched();
+      }
       this.addressValue.set(existing.address);
       this.selectedDate.set(existing.deliveryDate);
       void this.updateShipping(existing.address);
@@ -368,6 +478,54 @@ export class Delivery implements OnInit {
     } finally {
       this.shippingLoading.set(false);
     }
+  }
+
+  openCoupon(): void {
+    this.couponOpen.set(true);
+    this.couponError.set(null);
+    afterNextRender(
+      () => this.host.nativeElement.querySelector<HTMLInputElement>('#field-coupon')?.focus(),
+      { injector: this.injector },
+    );
+  }
+
+  onCouponInput(value: string): void {
+    this.couponCode.set(normalizeCouponCode(value));
+    this.couponError.set(null);
+  }
+
+  async applyCoupon(): Promise<void> {
+    const code = this.couponCode();
+    if (this.couponChecking() || code.length < 3) {
+      return;
+    }
+    if (!COUPON_CODE_PATTERN.test(code)) {
+      this.couponError.set(couponProblemMessage('not_found', null));
+      return;
+    }
+    this.couponChecking.set(true);
+    this.couponError.set(null);
+    try {
+      const result = await this.coupons.check(code, this.orderState.subtotal());
+      if (result.valid) {
+        this.orderState.setCoupon({ code: result.code ?? code });
+        this.couponOpen.set(false);
+        navigator.vibrate?.(8);
+      } else {
+        this.couponError.set(couponProblemMessage(result.reason, result.minSubtotal));
+      }
+    } catch (err) {
+      console.error('No se pudo validar el cupón', err);
+      this.couponError.set('No pudimos validar el cupón. Revisa tu conexión e inténtalo de nuevo.');
+    } finally {
+      this.couponChecking.set(false);
+    }
+  }
+
+  removeCoupon(): void {
+    this.orderState.setCoupon(null);
+    this.couponCode.set('');
+    this.couponOpen.set(false);
   }
 
   submit(): void {
