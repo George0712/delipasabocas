@@ -307,6 +307,12 @@ interface Toast {
             Ver {{ hiddenHistory() > historyPage ? historyPage : hiddenHistory() }} más
           </button>
         </div>
+      } @else if (activeTab() === 'historial' && store.hasMoreHistory()) {
+        <div class="mt-5 flex justify-center">
+          <button type="button" class="adm-btn-ghost" [disabled]="loadingMore()" (click)="loadMoreHistory()">
+            {{ loadingMore() ? 'Cargando…' : 'Ver pedidos anteriores' }}
+          </button>
+        </div>
       }
     }
 
@@ -384,6 +390,7 @@ export class Orders {
   readonly focusId = signal<string | null>(null);
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
   private focusRetried = false;
+  readonly loadingMore = signal(false);
 
   private readonly views = computed(() => {
     const today = todayIso();
@@ -512,6 +519,22 @@ export class Orders {
     void this.store.load();
   }
 
+  async loadMoreHistory(): Promise<void> {
+    if (this.loadingMore()) {
+      return;
+    }
+    this.loadingMore.set(true);
+    // Muestra una página más desde lo que ya se veía (el límite local puede
+    // ir por delante de lo cargado).
+    const shown = Math.min(this.historyLimit(), this.inTab().length);
+    try {
+      await this.store.loadMoreHistory();
+      this.historyLimit.set(shown + this.historyPage);
+    } finally {
+      this.loadingMore.set(false);
+    }
+  }
+
   async advance(view: OrderView, next: OrderStatus): Promise<void> {
     await this.changeStatus(view, next);
   }
@@ -582,10 +605,22 @@ export class Orders {
     const view = this.views().find((v) => v.number.toLowerCase() === number);
 
     if (!view) {
-      // Puede que el pedido acabe de entrar y la lista aún no lo tenga.
+      // Puede que el pedido acabe de entrar o sea viejo (fuera del historial
+      // cargado): se busca en el servidor una vez.
       if (!this.focusRetried) {
         this.focusRetried = true;
-        void this.store.load(true);
+        void this.store.ensureOrder(wanted).then((found) => {
+          if (!found) {
+            this.focusRetried = false;
+            this.updateParams({ pedido: null });
+            this.showToast({
+              title: `No encontramos el pedido #${wanted}`,
+              text: 'Puede que lo hayan eliminado.',
+              whatsappHref: null,
+              error: true,
+            });
+          }
+        });
         return;
       }
       this.focusRetried = false;

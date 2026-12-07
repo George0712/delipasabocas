@@ -6,6 +6,8 @@ import { OrderChangedError, OrderService } from './order.service';
 
 /** Al volver al panel tras este tiempo se recarga (el tiempo real se corta en segundo plano). */
 const STALE_AFTER_MS = 30_000;
+/** Pedidos del historial que se traen por vez (los activos se traen todos). */
+const HISTORY_BATCH = 100;
 
 /**
  * Pedidos del panel en un solo lugar: Inicio, Pedidos y el contador del
@@ -21,6 +23,12 @@ export class AdminOrdersStore {
   readonly loaded = signal(false);
   readonly loading = signal(false);
   readonly failed = signal(false);
+  /** Totales reales del historial en el servidor. */
+  private readonly historyCounts = signal({ delivered: 0, cancelled: 0 });
+  private readonly historyLoaded = signal(0);
+  private historyLimit = HISTORY_BATCH;
+  /** Pedidos viejos abiertos por número (fuera del historial cargado). */
+  private extras: Order[] = [];
 
   private stopLive: (() => void) | null = null;
   private inFlight: Promise<void> | null = null;
@@ -45,7 +53,17 @@ export class AdminOrdersStore {
     for (const order of this.orders()) {
       counts[order.status] += 1;
     }
+    // El historial no se carga completo: sus totales vienen del servidor.
+    const server = this.historyCounts();
+    counts.delivered = Math.max(counts.delivered, server.delivered);
+    counts.cancelled = Math.max(counts.cancelled, server.cancelled);
     return counts;
+  });
+
+  /** Quedan pedidos del historial sin traer del servidor. */
+  readonly hasMoreHistory = computed(() => {
+    const server = this.historyCounts();
+    return this.historyLoaded() < server.delivered + server.cancelled;
   });
 
   /** Pedidos que todavía requieren algo (no entregados ni cancelados). */
@@ -74,6 +92,8 @@ export class AdminOrdersStore {
     this.stopLive = null;
     this.orders.set([]);
     this.loaded.set(false);
+    this.extras = [];
+    this.historyLimit = HISTORY_BATCH;
   }
 
   /** Recarga la lista. En silencio mantiene la actual si algo falla. */
@@ -90,9 +110,13 @@ export class AdminOrdersStore {
       this.loading.set(true);
     }
     this.inFlight = this.orderService
-      .list()
-      .then((list) => {
-        this.orders.set(list);
+      .listForAdmin(this.historyLimit)
+      .then((page) => {
+        const ids = new Set(page.orders.map((o) => o.id));
+        this.extras = this.extras.filter((o) => !ids.has(o.id));
+        this.orders.set([...page.orders, ...this.extras]);
+        this.historyCounts.set(page.historyCounts);
+        this.historyLoaded.set(page.historyLoaded);
         this.loaded.set(true);
         this.failed.set(false);
       })
@@ -111,6 +135,36 @@ export class AdminOrdersStore {
         }
       });
     return this.inFlight;
+  }
+
+  /** Trae otra tanda del historial. */
+  loadMoreHistory(): Promise<void> {
+    this.historyLimit += HISTORY_BATCH;
+    return this.load(true);
+  }
+
+  /**
+   * Asegura que un pedido esté en la lista aunque sea viejo (enlace de una
+   * notificación o de la agenda). Devuelve false si no existe.
+   */
+  async ensureOrder(number: string): Promise<boolean> {
+    const wanted = number.replace(/^#/, '').trim().toLowerCase();
+    const matches = (o: Order) => {
+      const n = (o.orderNumber ?? '').toLowerCase();
+      return n === wanted || n === `dpb-${wanted}`;
+    };
+    if (this.orders().some(matches)) {
+      return true;
+    }
+    const order = await this.orderService.getByNumber(number).catch(() => null);
+    if (!order) {
+      return false;
+    }
+    if (!this.orders().some((o) => o.id === order.id)) {
+      this.extras = [...this.extras.filter((o) => o.id !== order.id), order];
+      this.orders.update((list) => [...list, order]);
+    }
+    return true;
   }
 
   async setStatus(order: Order, status: OrderStatus): Promise<void> {
@@ -133,5 +187,9 @@ export class AdminOrdersStore {
           : o,
       ),
     );
+    // Los totales del historial vienen del servidor: se actualizan al terminar un pedido.
+    if (status === 'delivered' || status === 'cancelled') {
+      void this.load(true);
+    }
   }
 }

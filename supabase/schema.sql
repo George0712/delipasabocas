@@ -502,4 +502,6 @@ where not exists (select 1 from public.products where kind = 'combo');
 -- ver supabase/migrations/20261211_endurecer_pedidos_y_push.sql
 -- Precios calculados en el servidor y límites contra el abuso:
 -- ver supabase/migrations/20261212_precios_y_limites.sql
+-- Reintento de avisos push (pg_cron) y cambio de estado en un solo paso:
+-- ver supabase/migrations/20261213_reintentos_push_y_estados.sql
 -- ---------------------------------------------------------------------

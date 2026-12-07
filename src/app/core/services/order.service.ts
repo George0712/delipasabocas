@@ -116,6 +116,18 @@ export class OrderRejectedError extends Error {
   }
 }
 
+const ORDER_SELECT = '*, order_items ( *, products ( * ) ), payments ( * )';
+const ACTIVE_STATUSES: OrderStatus[] = ['pending_payment', 'payment_validated', 'preparing', 'on_the_way'];
+const HISTORY_STATUSES: OrderStatus[] = ['delivered', 'cancelled'];
+
+/** Pedidos del panel: todos los activos y los más recientes del historial. */
+export interface AdminOrdersPage {
+  orders: Order[];
+  /** Totales reales del historial (aunque no se hayan cargado todos). */
+  historyCounts: { delivered: number; cancelled: number };
+  historyLoaded: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class OrderService {
   private readonly supabase = inject(SupabaseService);
@@ -169,19 +181,57 @@ export class OrderService {
     return data as string;
   }
 
-  async list(): Promise<Order[]> {
+  /**
+   * Todos los pedidos activos y los `historyLimit` más recientes del
+   * historial (entregados y cancelados). Antes se traían todos los pedidos
+   * en cada cambio: con más de 1000 el servidor cortaba la lista.
+   */
+  async listForAdmin(historyLimit: number): Promise<AdminOrdersPage> {
+    const client = this.supabase.client;
+    // Comodines (*) para no romper si aún no se corrió la migración que
+    // agrega columnas nuevas.
+    const [active, history, delivered, cancelled] = await Promise.all([
+      client.from('orders').select(ORDER_SELECT).in('status', ACTIVE_STATUSES).order('created_at', { ascending: false }),
+      client
+        .from('orders')
+        .select(ORDER_SELECT)
+        .in('status', HISTORY_STATUSES)
+        .order('updated_at', { ascending: false, nullsFirst: false })
+        .order('created_at', { ascending: false })
+        .limit(historyLimit),
+      client.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'delivered'),
+      client.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'cancelled'),
+    ]);
+    for (const result of [active, history, delivered, cancelled]) {
+      if (result.error) {
+        throw new Error(result.error.message);
+      }
+    }
+    const historyRows = (history.data ?? []) as OrderRow[];
+    return {
+      orders: [...((active.data ?? []) as OrderRow[]), ...historyRows].map((row) => this.mapRow(row)),
+      historyCounts: { delivered: delivered.count ?? 0, cancelled: cancelled.count ?? 0 },
+      historyLoaded: historyRows.length,
+    };
+  }
+
+  /** Un pedido por su número ("DPB-123456" o "123456"), aunque sea viejo. */
+  async getByNumber(number: string): Promise<Order | null> {
+    const clean = number.replace(/^#/, '').trim().toUpperCase();
+    if (!clean) {
+      return null;
+    }
+    const candidates = clean.startsWith('DPB-') ? [clean] : [clean, `DPB-${clean}`];
     const { data, error } = await this.supabase.client
       .from('orders')
-      // Comodines (*) para no romper si aún no se corrió la migración
-      // que agrega columnas nuevas.
-      .select('*, order_items ( *, products ( * ) ), payments ( * )')
-      .order('created_at', { ascending: false });
-
+      .select(ORDER_SELECT)
+      .in('order_number', candidates)
+      .limit(1);
     if (error) {
       throw new Error(error.message);
     }
-
-    return (data as OrderRow[]).map((row) => this.mapRow(row));
+    const row = (data as OrderRow[] | null)?.[0];
+    return row ? this.mapRow(row) : null;
   }
 
   /** Consulta pública del estado de un pedido por su número. */
@@ -262,6 +312,26 @@ export class OrderService {
    * pantalla): una tarjeta vieja no puede devolver un pedido entregado.
    */
   async updateStatus(orderId: string, status: OrderStatus, from?: OrderStatus): Promise<void> {
+    // Estado, historial y pago en una sola transacción del servidor.
+    const { data, error } = await this.supabase.client.rpc('admin_set_order_status', {
+      p_order: orderId,
+      p_status: status,
+      p_from: from ?? null,
+    });
+    if (!error) {
+      if (data !== true) {
+        throw new OrderChangedError();
+      }
+      return;
+    }
+    // PGRST202: aún no se corrió la migración 20261213; se usa el camino anterior.
+    if (error.code !== 'PGRST202') {
+      throw new Error(error.message);
+    }
+    await this.updateStatusLegacy(orderId, status, from);
+  }
+
+  private async updateStatusLegacy(orderId: string, status: OrderStatus, from?: OrderStatus): Promise<void> {
     let query = this.supabase.client.from('orders').update({ status }).eq('id', orderId);
     if (from) {
       query = query.eq('status', from);
