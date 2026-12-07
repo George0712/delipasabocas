@@ -31,12 +31,20 @@ const SUPABASE_URL = process.env['SUPABASE_URL'] ?? environment.supabaseUrl;
 const SUPABASE_KEY = process.env['SUPABASE_ANON_KEY'] ?? environment.supabaseAnonKey;
 /** Un pedido viejo ya no sirve como aviso: el servicio lo descarta tras 12 h. */
 const TTL_SECONDS = 12 * 60 * 60;
+/** Un servicio de push lento no deja el trabajo a medias. */
+const SEND_TIMEOUT_MS = 5000;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const TOKEN = /^[0-9a-f]{48}$/i;
+/** Solo servicios de push conocidos (igual que is_push_endpoint en la base de datos). */
+const PUSH_HOST =
+  /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)\//i;
 
 export default async (req: Request): Promise<Response> => {
   if (req.method === 'GET') {
     const publicKey = process.env['VAPID_PUBLIC_KEY'];
+    // El error no se guarda en caché: al configurar las llaves funciona de una vez.
     return json(publicKey ? { publicKey } : { error: 'push-not-configured' }, publicKey ? 200 : 503, {
-      'Cache-Control': 'public, max-age=300',
+      'Cache-Control': publicKey ? 'public, max-age=300' : 'no-store',
     });
   }
   if (req.method !== 'POST') {
@@ -50,11 +58,16 @@ export default async (req: Request): Promise<Response> => {
     return json({ error: 'bad-request' }, 400);
   }
 
-  if (body['action'] === 'send') {
-    return send(String(body['job'] ?? ''), String(body['token'] ?? ''));
-  }
-  if (body['action'] === 'rotate') {
-    return rotate(body);
+  try {
+    if (body['action'] === 'send') {
+      return await send(String(body['job'] ?? ''), String(body['token'] ?? ''));
+    }
+    if (body['action'] === 'rotate') {
+      return await rotate(body);
+    }
+  } catch (err) {
+    console.error('Error en la función de push', err instanceof Error ? err.message : err);
+    return json({ error: 'internal' }, 500);
   }
   return json({ error: 'unknown-action' }, 400);
 };
@@ -65,7 +78,8 @@ async function send(jobId: string, token: string): Promise<Response> {
     console.error('Faltan las llaves VAPID en las variables de entorno de Netlify.');
     return json({ error: 'push-not-configured' }, 503);
   }
-  if (!jobId || !token) {
+  // Formato inválido: se descarta sin consultar la base de datos.
+  if (!UUID.test(jobId) || !TOKEN.test(token)) {
     return json({ error: 'bad-request' }, 400);
   }
 
@@ -83,11 +97,22 @@ async function send(jobId: string, token: string): Promise<Response> {
 
   await Promise.all(
     job.subscriptions.map(async (sub) => {
+      if (!PUSH_HOST.test(sub.endpoint)) {
+        failed++;
+        console.warn('Suscripción con un servicio de push desconocido; se omite.');
+        return;
+      }
       try {
         await sendNotification(
           { endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } },
           message,
-          { vapidDetails: vapid, TTL: TTL_SECONDS, urgency: 'high', ...(topic ? { topic } : {}) },
+          {
+            vapidDetails: vapid,
+            TTL: TTL_SECONDS,
+            urgency: 'high',
+            timeout: SEND_TIMEOUT_MS,
+            ...(topic ? { topic } : {}),
+          },
         );
         sent++;
       } catch (err) {
@@ -116,7 +141,7 @@ async function send(jobId: string, token: string): Promise<Response> {
 async function rotate(body: Record<string, unknown>): Promise<Response> {
   const oldEndpoint = String(body['oldEndpoint'] ?? '');
   const sub = body['subscription'] as { endpoint?: string; keys?: { p256dh?: string; auth?: string } } | undefined;
-  if (!oldEndpoint || !sub?.endpoint || !sub.keys?.p256dh || !sub.keys.auth) {
+  if (!oldEndpoint || !sub?.endpoint || !PUSH_HOST.test(sub.endpoint) || !sub.keys?.p256dh || !sub.keys.auth) {
     return json({ error: 'bad-request' }, 400);
   }
   await rpc('push_rotate_subscription', {

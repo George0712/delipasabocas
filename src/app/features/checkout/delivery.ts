@@ -22,9 +22,15 @@ import { Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
 
 import { COUPON_CODE_PATTERN, normalizeCouponCode } from '../../core/models/coupon.model';
+import {
+  addressFromSuggestion,
+  AddressSearchService,
+  AddressSuggestion,
+  missingHouseNumber,
+} from '../../core/services/address-search.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
-import { OrderStateService } from '../../core/services/order-state.service';
+import { DeliveryPlace, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
@@ -36,6 +42,30 @@ import { TimePicker } from '../../shared/components/time-picker/time-picker';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { whatsappDeliveryMessage } from '../../shared/utils/whatsapp-messages';
 import { earliestDeliveryIso, isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
+
+/** Dirección armada desde una calle sugerida sin el número de la casa ("Calle 12 # , ..."). */
+function houseNumberValidator(control: AbstractControl<string>): ValidationErrors | null {
+  return missingHouseNumber(control.value ?? '') ? { missingNumber: true } : null;
+}
+
+function normalizeText(value: string): string {
+  return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+}
+
+/** ¿Aparece la frase completa? "calle 1" no coincide dentro de "calle 15". */
+function containsPhrase(text: string, phrase: string): boolean {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(text);
+}
+
+/** El texto sigue siendo la calle elegida (solo se le agregó número o detalles). */
+function matchesPlace(address: string, place: DeliveryPlace): boolean {
+  const text = normalizeText(address);
+  return (
+    containsPhrase(text, normalizeText(place.title)) &&
+    (!place.city || containsPhrase(text, normalizeText(place.city)))
+  );
+}
 
 /** No se agendan pedidos para el mismo día (ver delivery-dates.ts). */
 function deliveryDateValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -177,16 +207,61 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             <span class="app-field-main">
               <span class="app-field-label">Dirección y barrio</span>
               <input
+                #addressInput
                 id="field-address"
                 type="text"
                 formControlName="address"
                 placeholder="Ej: Cra 10 #12-34, El Carmen, Malambo"
                 autocomplete="street-address"
                 enterkeyhint="next"
+                role="combobox"
+                aria-autocomplete="list"
+                aria-controls="address-suggestions"
+                [attr.aria-expanded]="suggestionsOpen()"
+                [attr.aria-activedescendant]="activeSuggestion() >= 0 ? 'address-option-' + activeSuggestion() : null"
+                (focus)="addressFocused.set(true)"
+                (blur)="addressFocused.set(false)"
+                (keydown)="onAddressKeydown($event)"
                 class="app-field-input"
               />
             </span>
           </label>
+
+          @if (suggestionsOpen()) {
+            <ul
+              id="address-suggestions"
+              class="app-suggest"
+              role="listbox"
+              aria-label="Direcciones sugeridas"
+              (pointerdown)="$event.preventDefault()"
+            >
+              @for (suggestion of suggestions(); track suggestion.id; let i = $index) {
+                <li
+                  role="option"
+                  class="app-suggest-item"
+                  [id]="'address-option-' + i"
+                  [class.app-suggest-active]="i === activeSuggestion()"
+                  [attr.aria-selected]="i === activeSuggestion()"
+                  (click)="selectSuggestion(suggestion)"
+                >
+                  <svg viewBox="0 0 24 24" class="app-suggest-icon" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    @if (suggestion.kind === 'street') {
+                      <path d="M8 3 5 21M16 3l3 18M12 4v2.5M12 10.5v3M12 17.5V20" />
+                    } @else {
+                      <path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" />
+                    }
+                  </svg>
+                  <span class="min-w-0 flex-1">
+                    <span class="app-suggest-title">{{ suggestion.title }}</span>
+                    @if (suggestion.subtitle) {
+                      <span class="app-suggest-sub">{{ suggestion.subtitle }}</span>
+                    }
+                  </span>
+                </li>
+              }
+              <li class="app-suggest-credit" aria-hidden="true">Sugerencias con datos de © OpenStreetMap</li>
+            </ul>
+          }
 
           @if (hasAddress()) {
             <div class="app-field-note" aria-live="polite">
@@ -220,7 +295,9 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             </span>
           </label>
         </div>
-        @if (showError('address')) {
+        @if (form.controls.address.hasError('missingNumber')) {
+          <p [class]="submitted() ? 'app-field-error' : 'app-field-hint'">Escribe el número de la casa después del #.</p>
+        } @else if (showError('address')) {
           <p class="app-field-error">Escribe la dirección completa con el barrio.</p>
         }
 
@@ -314,7 +391,13 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
               </p>
               <p class="app-text-muted truncate text-[11.5px]">{{ shippingNote() }}</p>
             </div>
-            <button type="button" (click)="submit()" class="app-btn-primary shrink-0 !rounded-full !py-3.5 !pl-5 !pr-3.5">
+            <button
+              type="button"
+              (click)="submit()"
+              [disabled]="submitting()"
+              [attr.aria-busy]="submitting()"
+              class="app-btn-primary shrink-0 !rounded-full !py-3.5 !pl-5 !pr-3.5"
+            >
               Ir a pagar
               <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
             </button>
@@ -332,17 +415,37 @@ export class Delivery implements OnInit {
   private readonly shippingService = inject(ShippingService);
   private readonly catalog = inject(CatalogService);
   private readonly coupons = inject(CouponService);
+  private readonly addressSearch = inject(AddressSearchService);
   private readonly injector = inject(Injector);
   protected readonly orderState = inject(OrderStateService);
 
   readonly selectedDate = signal('');
   readonly shippingLoading = signal(false);
+  /** Dirección con la que se calculó el domicilio que se muestra. */
+  private quotedAddress: string | null = null;
+  /** Solo la cotización más reciente puede cambiar el domicilio. */
+  private quoteSeq = 0;
+  private pendingQuote: Promise<void> | null = null;
   readonly summaryOpen = signal(false);
   readonly submitted = signal(false);
+  readonly submitting = signal(false);
   private readonly addressValue = signal('');
 
   /** Primer día que se puede agendar (mañana). */
   readonly minDeliveryDate = earliestDeliveryIso();
+
+  /** Sugerencias de dirección mientras se escribe. */
+  readonly suggestions = signal<AddressSuggestion[]>([]);
+  readonly activeSuggestion = signal(-1);
+  readonly addressFocused = signal(false);
+  private readonly suggestionsDismissed = signal(false);
+  /** Calle o lugar elegido: el domicilio se cotiza con sus coordenadas. */
+  private readonly selectedPlace = signal<DeliveryPlace | null>(null);
+  private searchAbort: AbortController | null = null;
+
+  readonly suggestionsOpen = computed(
+    () => this.addressFocused() && !this.suggestionsDismissed() && this.suggestions().length > 0,
+  );
 
   readonly couponOpen = signal(false);
   readonly couponCode = signal('');
@@ -352,7 +455,7 @@ export class Delivery implements OnInit {
   readonly form = this.fb.nonNullable.group({
     customerName: ['', [Validators.required, Validators.minLength(3)]],
     customerPhone: ['', [Validators.required, Validators.minLength(7)]],
-    address: ['', [Validators.required, Validators.minLength(5)]],
+    address: ['', [Validators.required, Validators.minLength(5), houseNumberValidator]],
     deliveryDate: ['', [Validators.required, deliveryDateValidator]],
     deliveryTime: ['', Validators.required],
     notes: [''],
@@ -423,7 +526,20 @@ export class Delivery implements OnInit {
 
     this.form.controls.address.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe((address) => this.addressValue.set(address));
+      .subscribe((address) => {
+        this.addressValue.set(address);
+        this.suggestionsDismissed.set(false);
+        const place = this.selectedPlace();
+        if (place && !matchesPlace(address, place)) {
+          this.selectedPlace.set(null);
+        }
+      });
+
+    this.form.controls.address.valueChanges
+      .pipe(debounceTime(250), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
+      .subscribe((address) => void this.searchAddress(address));
+
+    this.destroyRef.onDestroy(() => this.searchAbort?.abort());
 
     this.form.controls.address.valueChanges
       .pipe(
@@ -451,9 +567,33 @@ export class Delivery implements OnInit {
       }
       this.addressValue.set(existing.address);
       this.selectedDate.set(existing.deliveryDate);
+      this.selectedPlace.set(existing.place ?? null);
       void this.updateShipping(existing.address);
     } else {
       this.orderState.setShipping(0, 'Ingresa la dirección');
+    }
+    void this.revalidateCoupon();
+  }
+
+  /**
+   * Al volver a esta pantalla el carrito pudo cambiar (por ejemplo, quedar
+   * por debajo del pedido mínimo del cupón): se revisa de nuevo en silencio.
+   */
+  private async revalidateCoupon(): Promise<void> {
+    const applied = this.orderState.coupon();
+    if (!applied) {
+      return;
+    }
+    try {
+      const result = await this.coupons.check(applied.code, this.orderState.subtotal());
+      if (!result.valid && this.orderState.coupon()?.code === applied.code) {
+        this.orderState.setCoupon(null);
+        this.couponCode.set(applied.code);
+        this.couponOpen.set(true);
+        this.couponError.set(couponProblemMessage(result.reason, result.minSubtotal));
+      }
+    } catch {
+      // Sin conexión: el servidor lo valida igual al crear el pedido.
     }
   }
 
@@ -462,22 +602,114 @@ export class Delivery implements OnInit {
     return control.invalid && (this.submitted() || (control.touched && control.dirty));
   }
 
-  private async updateShipping(address: string): Promise<void> {
+  private updateShipping(address: string): Promise<void> {
+    const seq = ++this.quoteSeq;
     const trimmed = address.trim();
     if (trimmed.length < 5) {
       this.orderState.setShipping(0, 'Ingresa la dirección');
-      return;
+      this.quotedAddress = trimmed;
+      this.shippingLoading.set(false);
+      return Promise.resolve();
+    }
+
+    const place = this.selectedPlace();
+    if (place && matchesPlace(trimmed, place)) {
+      const quote = this.shippingService.estimateAt(place, place.city || undefined);
+      this.orderState.setShipping(quote.cost, quote.label);
+      this.quotedAddress = trimmed;
+      this.shippingLoading.set(false);
+      return Promise.resolve();
     }
 
     this.shippingLoading.set(true);
-    try {
-      const quote = await this.shippingService.estimate(trimmed);
-      this.orderState.setShipping(quote.cost, quote.label);
-    } catch {
-      this.orderState.setShipping(0, 'No se pudo estimar el domicilio');
-    } finally {
-      this.shippingLoading.set(false);
+    const run = (async () => {
+      try {
+        const quote = await this.shippingService.estimate(trimmed);
+        // Una respuesta lenta de una dirección anterior no pisa la actual.
+        if (seq === this.quoteSeq) {
+          this.orderState.setShipping(quote.cost, quote.label);
+          this.quotedAddress = trimmed;
+        }
+      } catch {
+        if (seq === this.quoteSeq) {
+          this.orderState.setShipping(0, 'No se pudo estimar el domicilio');
+          this.quotedAddress = trimmed;
+        }
+      } finally {
+        if (seq === this.quoteSeq) {
+          this.shippingLoading.set(false);
+        }
+      }
+    })();
+    this.pendingQuote = run;
+    return run;
+  }
+
+  private async searchAddress(text: string): Promise<void> {
+    this.searchAbort?.abort();
+    // Con una calle ya elegida, escribir el número no vuelve a sugerir.
+    if (!this.addressFocused() || this.selectedPlace()) {
+      this.suggestions.set([]);
+      return;
     }
+    const controller = new AbortController();
+    this.searchAbort = controller;
+    try {
+      const results = await this.addressSearch.search(text, controller.signal);
+      if (!controller.signal.aborted) {
+        this.suggestions.set(results);
+        this.activeSuggestion.set(-1);
+      }
+    } catch (err) {
+      if (!controller.signal.aborted) {
+        // Sin sugerencias se puede escribir la dirección igual.
+        console.warn('No se pudieron cargar sugerencias de dirección', err);
+        this.suggestions.set([]);
+      }
+    }
+  }
+
+  onAddressKeydown(event: KeyboardEvent): void {
+    if (!this.suggestionsOpen()) {
+      return;
+    }
+    const count = this.suggestions().length;
+    const active = this.activeSuggestion();
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      this.activeSuggestion.set((active + 1) % count);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      this.activeSuggestion.set(active <= 0 ? count - 1 : active - 1);
+    } else if (event.key === 'Enter' && active >= 0) {
+      event.preventDefault();
+      this.selectSuggestion(this.suggestions()[active]);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      this.suggestionsDismissed.set(true);
+    }
+  }
+
+  selectSuggestion(suggestion: AddressSuggestion): void {
+    const control = this.form.controls.address;
+    const { value, caret } = addressFromSuggestion(suggestion, control.value);
+    this.searchAbort?.abort();
+    this.selectedPlace.set({ title: suggestion.title, city: suggestion.city, lat: suggestion.lat, lng: suggestion.lng });
+    this.suggestions.set([]);
+    this.activeSuggestion.set(-1);
+    control.setValue(value);
+    control.markAsDirty();
+    // El domicilio se cotiza ya con las coordenadas elegidas.
+    void this.updateShipping(value);
+    navigator.vibrate?.(6);
+    afterNextRender(
+      () => {
+        const input = this.host.nativeElement.querySelector<HTMLInputElement>('#field-address');
+        input?.focus();
+        input?.setSelectionRange(caret, caret);
+      },
+      { injector: this.injector },
+    );
   }
 
   openCoupon(): void {
@@ -528,15 +760,31 @@ export class Delivery implements OnInit {
     this.couponOpen.set(false);
   }
 
-  submit(): void {
+  async submit(): Promise<void> {
     this.submitted.set(true);
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       this.focusFirstInvalid();
       return;
     }
-    this.orderState.setDelivery(this.form.getRawValue());
-    this.router.navigate(['/pago']);
+    if (this.submitting()) {
+      return;
+    }
+    this.submitting.set(true);
+    try {
+      // Si la dirección cambió hace un instante, el domicilio aún no se ha
+      // recalculado: se espera para no pasar a pagar con un valor viejo.
+      const address = this.form.controls.address.value.trim();
+      if (this.quotedAddress !== address) {
+        await this.updateShipping(address);
+      } else if (this.shippingLoading() && this.pendingQuote) {
+        await this.pendingQuote;
+      }
+      this.orderState.setDelivery({ ...this.form.getRawValue(), place: this.selectedPlace() });
+      await this.router.navigate(['/pago']);
+    } finally {
+      this.submitting.set(false);
+    }
   }
 
   private focusFirstInvalid(): void {

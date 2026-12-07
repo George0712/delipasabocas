@@ -7,6 +7,7 @@ import {
   input,
   output,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 
@@ -146,6 +147,16 @@ export class StatusSlider {
       this.status();
       this.offset.set(0);
       this.dragging.set(false);
+    });
+    // Terminó de guardar (bien o con error): el botón vuelve al inicio.
+    effect(() => {
+      if (!this.disabled()) {
+        untracked(() => {
+          if (!this.dragging()) {
+            this.offset.set(0);
+          }
+        });
+      }
     });
   }
 

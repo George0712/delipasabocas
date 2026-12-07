@@ -2,7 +2,10 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 
 import { Order, OrderStatus } from '../models/order.model';
 import { AdminOrderNotifyService } from './admin-order-notify.service';
-import { OrderService } from './order.service';
+import { OrderChangedError, OrderService } from './order.service';
+
+/** Al volver al panel tras este tiempo se recarga (el tiempo real se corta en segundo plano). */
+const STALE_AFTER_MS = 30_000;
 
 /**
  * Pedidos del panel en un solo lugar: Inicio, Pedidos y el contador del
@@ -21,6 +24,14 @@ export class AdminOrdersStore {
 
   private stopLive: (() => void) | null = null;
   private inFlight: Promise<void> | null = null;
+  /** Llegó un cambio mientras se cargaba: hay que cargar otra vez al terminar. */
+  private reloadQueued = false;
+  private lastLoad = 0;
+  private readonly onVisible = (): void => {
+    if (document.visibilityState === 'visible' && this.loaded() && Date.now() - this.lastLoad > STALE_AFTER_MS) {
+      void this.load(true);
+    }
+  };
 
   readonly counts = computed(() => {
     const counts: Record<OrderStatus, number> = {
@@ -46,7 +57,12 @@ export class AdminOrdersStore {
   /** Empieza a escuchar cambios en vivo y carga la lista si hace falta. */
   start(): void {
     if (!this.stopLive) {
-      this.stopLive = this.notify.onChange(() => void this.load(true));
+      const stopChanges = this.notify.onChange(() => void this.load(true));
+      document.addEventListener('visibilitychange', this.onVisible);
+      this.stopLive = () => {
+        stopChanges();
+        document.removeEventListener('visibilitychange', this.onVisible);
+      };
     }
     if (!this.loaded()) {
       void this.load();
@@ -63,8 +79,13 @@ export class AdminOrdersStore {
   /** Recarga la lista. En silencio mantiene la actual si algo falla. */
   load(silent = false): Promise<void> {
     if (this.inFlight) {
+      // La carga en curso pudo leer los datos antes de este cambio.
+      if (silent) {
+        this.reloadQueued = true;
+      }
       return this.inFlight;
     }
+    this.lastLoad = Date.now();
     if (!silent) {
       this.loading.set(true);
     }
@@ -84,6 +105,10 @@ export class AdminOrdersStore {
       .finally(() => {
         this.loading.set(false);
         this.inFlight = null;
+        if (this.reloadQueued) {
+          this.reloadQueued = false;
+          void this.load(true);
+        }
       });
     return this.inFlight;
   }
@@ -92,7 +117,15 @@ export class AdminOrdersStore {
     if (!order.id) {
       return;
     }
-    await this.orderService.updateStatus(order.id, status);
+    try {
+      await this.orderService.updateStatus(order.id, status, order.status);
+    } catch (err) {
+      if (err instanceof OrderChangedError) {
+        // Se trae el estado real para que la tarjeta deje de estar desactualizada.
+        void this.load(true);
+      }
+      throw err;
+    }
     this.orders.update((list) =>
       list.map((o) =>
         o.id === order.id

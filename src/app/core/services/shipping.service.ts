@@ -65,6 +65,12 @@ export class ShippingService {
     };
   }
 
+  /** Cotiza con las coordenadas de una sugerencia elegida (sin geocodificar el texto). */
+  estimateAt(point: { lat: number; lng: number }, placeLabel?: string): ShippingQuote {
+    const distanceKm = this.haversineKm(this.config.origin, point);
+    return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, placeLabel);
+  }
+
   private quoteFromDistance(
     distanceKm: number,
     zone: ShippingZone,

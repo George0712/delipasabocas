@@ -523,6 +523,11 @@ export class ProductsAdmin implements OnInit {
     this.saving.set(true);
     this.error.set(null);
 
+    // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
+    // otro producto durante la subida, se guarda el producto correcto.
+    const id = this.editingId();
+    const originalPhoto = this.originalPhoto;
+    const v = this.form.getRawValue();
     let imageUrl = this.keptPhoto();
     let uploaded: string | null = null;
     const file = this.photoFile();
@@ -541,7 +546,6 @@ export class ProductsAdmin implements OnInit {
       }
     }
 
-    const v = this.form.getRawValue();
     const stock =
       v.stock === null || (v.stock as unknown as string) === '' ? null : Number(v.stock);
     const referencePrice =
@@ -566,7 +570,6 @@ export class ProductsAdmin implements OnInit {
     };
 
     try {
-      const id = this.editingId();
       if (id) {
         const updated = await this.productService.update(id, payload);
         this.products.update((list) => list.map((p) => (p.id === id ? updated : p)));
@@ -574,10 +577,12 @@ export class ProductsAdmin implements OnInit {
         const created = await this.productService.create(payload);
         this.products.update((list) => [...list, created]);
       }
-      if (this.originalPhoto && this.originalPhoto !== imageUrl) {
-        void this.images.remove(this.originalPhoto);
+      if (originalPhoto && originalPhoto !== imageUrl) {
+        void this.images.remove(originalPhoto);
       }
-      this.closeSheet();
+      if (this.editingId() === id) {
+        this.closeSheet();
+      }
     } catch (err) {
       if (uploaded) {
         void this.images.remove(uploaded);

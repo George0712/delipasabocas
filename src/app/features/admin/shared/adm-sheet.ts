@@ -25,7 +25,11 @@ const FLING_VELOCITY = 0.55;
 
 /** Hojas abiertas, la última es la de arriba. */
 const openSheets: number[] = [];
-let sheetSeq = 0;
+/**
+ * Arranca distinto en cada carga: el historial conserva entradas de hojas
+ * de antes de recargar y un id repetido las confundía con la hoja actual.
+ */
+let sheetSeq = Date.now();
 
 interface Sample {
   y: number;

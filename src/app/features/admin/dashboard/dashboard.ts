@@ -101,7 +101,7 @@ const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes
             @for (view of today(); track view.order.id) {
               <a
                 routerLink="/admin/pedidos"
-                [queryParams]="{ ver: 'activos', q: view.number }"
+                [queryParams]="{ pedido: view.number }"
                 class="adm-agenda-row"
                 [class.adm-agenda-late]="view.urgency === 'late'"
               >
@@ -143,7 +143,7 @@ const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes
         } @else {
           <div class="adm-card adm-agenda">
             @for (view of upcoming(); track view.order.id) {
-              <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos', q: view.number }" class="adm-agenda-row">
+              <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-agenda-row">
                 <span class="adm-agenda-time">
                   {{ shortDay(view.dateIso) }}
                   <small>{{ view.timeLabel || 'Sin hora' }}</small>

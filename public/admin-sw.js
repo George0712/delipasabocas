@@ -16,8 +16,13 @@ const ICON = '/icons/icon-192x192.png';
 const BADGE = '/icons/badge-96x96.png';
 const DEFAULT_PATH = '/admin/pedidos';
 
-/** Safari exige mostrar una notificación por cada push (si no, revoca el permiso). */
-const MUST_SHOW = /Safari/.test(self.navigator.userAgent) && !/Chrome|Chromium|CriOS|Edg|Android/.test(self.navigator.userAgent);
+/**
+ * Safari/WebKit (Mac y todo iPhone/iPad) exige mostrar una notificación por
+ * cada push; si no, revoca el permiso. La app instalada en el iPhone no dice
+ * "Safari" en su user agent, por eso se detecta WebKit y no "Safari".
+ */
+const UA = self.navigator.userAgent;
+const MUST_SHOW = /AppleWebKit/.test(UA) && !/Chrome\/|Chromium|Edg\/|Android/.test(UA);
 
 self.addEventListener('push', (event) => {
   let data = null;
@@ -86,7 +91,9 @@ self.addEventListener('notificationclick', (event) => {
 async function openPath(path) {
   const url = new URL(path, self.location.origin).href;
   const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
-  const target = windows.find((c) => isAdminUrl(c.url)) || windows[0];
+  // Solo se reutiliza una ventana del panel: navegar una de la tienda que
+  // este service worker no controla falla y ya no se podría abrir otra.
+  const target = windows.find((c) => isAdminUrl(c.url));
 
   if (!target) {
     await self.clients.openWindow(url);

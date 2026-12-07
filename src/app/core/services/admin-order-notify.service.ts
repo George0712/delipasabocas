@@ -188,7 +188,10 @@ export class AdminOrderNotifyService {
  * del sistema de ese pedido si llegó (Safari siempre la muestra).
  */
 function closeSystemNotification(orderId: string): void {
-  if (!('serviceWorker' in navigator) || document.visibilityState !== 'visible') {
+  // Visible pero sin foco (otra app al frente en el computador): se deja la
+  // notificación del sistema, igual que hace el service worker.
+  const watching = (): boolean => document.visibilityState === 'visible' && document.hasFocus();
+  if (!('serviceWorker' in navigator) || !watching()) {
     return;
   }
   const close = async (): Promise<void> => {
@@ -199,7 +202,7 @@ function closeSystemNotification(orderId: string): void {
   void close().catch(() => undefined);
   // El push puede llegar unos segundos después del tiempo real.
   setTimeout(() => {
-    if (document.visibilityState === 'visible') {
+    if (watching()) {
       void close().catch(() => undefined);
     }
   }, 6000);

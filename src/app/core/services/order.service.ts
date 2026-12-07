@@ -65,6 +65,13 @@ interface OrderRow {
  * El servidor rechazó el pedido. `reason` trae el código de la regla
  * (delivery_date_too_soon, coupon_invalid) y `detail` el motivo.
  */
+/** El pedido ya no estaba en el estado que se veía (otro dispositivo lo cambió). */
+export class OrderChangedError extends Error {
+  constructor() {
+    super('El pedido cambió de estado en otro dispositivo.');
+  }
+}
+
 export class OrderRejectedError extends Error {
   readonly reason: 'delivery_date_too_soon' | 'coupon_invalid' | null;
 
@@ -220,14 +227,22 @@ export class OrderService {
     return data as DashboardMetrics;
   }
 
-  async updateStatus(orderId: string, status: OrderStatus): Promise<void> {
-    const { error } = await this.supabase.client
-      .from('orders')
-      .update({ status })
-      .eq('id', orderId);
+  /**
+   * Cambia el estado solo si el pedido sigue en `from` (el que se veía en
+   * pantalla): una tarjeta vieja no puede devolver un pedido entregado.
+   */
+  async updateStatus(orderId: string, status: OrderStatus, from?: OrderStatus): Promise<void> {
+    let query = this.supabase.client.from('orders').update({ status }).eq('id', orderId);
+    if (from) {
+      query = query.eq('status', from);
+    }
+    const { data, error } = await query.select('id');
 
     if (error) {
       throw new Error(error.message);
+    }
+    if (!data || data.length === 0) {
+      throw new OrderChangedError();
     }
 
     await this.supabase.client

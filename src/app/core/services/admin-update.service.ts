@@ -5,15 +5,22 @@ import { filter } from 'rxjs';
 
 /** Cada cuánto, como mínimo, se pregunta si hay una versión nueva al volver al panel. */
 const CHECK_INTERVAL_MS = 15 * 60 * 1000;
+/** Espera tras volver al panel: deja llegar el aviso de "abrir pedido" de una notificación. */
+const APPLY_DELAY_MS = 800;
+/** Tras abrir un pedido desde una notificación no se recarga por un rato. */
+const OPEN_GRACE_MS = 60 * 1000;
 
 /**
  * Mantiene el panel instalado al día. El service worker guarda la versión
  * con la que se abrió y en el iPhone la app casi nunca se cierra del todo,
  * así que una versión nueva podía tardar días en aparecer.
  *
- * Al volver a la app se busca una versión nueva; si ya está descargada se
- * recarga en ese momento, salvo que haya una hoja abierta (un formulario
- * a medias), en cuyo caso espera a la próxima vez.
+ * Al volver a la app se busca una versión nueva. Cuando ya está descargada
+ * se aplica (recargando) la siguiente vez que se vuelve a la app, nunca
+ * mientras se está usando: así no interrumpe un cambio de estado ni borra
+ * lo que se estaba escribiendo. Tampoco recarga si hay una hoja abierta, un
+ * formulario con cambios sin guardar o si se acaba de abrir un pedido desde
+ * una notificación.
  */
 @Injectable({ providedIn: 'root' })
 export class AdminUpdateService {
@@ -23,6 +30,8 @@ export class AdminUpdateService {
   private started = false;
   private ready = false;
   private lastCheck = 0;
+  private openedFromNotificationAt = 0;
+  private applyTimer: ReturnType<typeof setTimeout> | null = null;
 
   start(): void {
     if (this.started || !this.updates.isEnabled) {
@@ -36,28 +45,45 @@ export class AdminUpdateService {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe(() => {
+        // Se aplica al volver a la app, no en medio de lo que se esté haciendo.
         this.ready = true;
-        // Si el panel está en segundo plano, se aplica al volver.
-        if (document.visibilityState === 'visible') {
-          void this.applyIfIdle();
-        }
       });
 
     // El caché del service worker quedó dañado: solo recargar lo arregla.
     this.updates.unrecoverable.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => location.reload());
 
-    const onVisible = () => {
+    const onWorkerMessage = (event: MessageEvent): void => {
+      if ((event.data as { type?: string } | null)?.type === 'delisana-open') {
+        this.openedFromNotificationAt = Date.now();
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', onWorkerMessage);
+
+    const onVisible = (): void => {
       if (document.visibilityState !== 'visible') {
+        if (this.applyTimer) {
+          clearTimeout(this.applyTimer);
+          this.applyTimer = null;
+        }
         return;
       }
       if (this.ready) {
-        void this.applyIfIdle();
+        this.applyTimer = setTimeout(() => {
+          this.applyTimer = null;
+          void this.applyIfIdle();
+        }, APPLY_DELAY_MS);
       } else {
         this.check();
       }
     };
     document.addEventListener('visibilitychange', onVisible);
-    this.destroyRef.onDestroy(() => document.removeEventListener('visibilitychange', onVisible));
+    this.destroyRef.onDestroy(() => {
+      document.removeEventListener('visibilitychange', onVisible);
+      navigator.serviceWorker?.removeEventListener('message', onWorkerMessage);
+      if (this.applyTimer) {
+        clearTimeout(this.applyTimer);
+      }
+    });
 
     this.check();
   }
@@ -72,7 +98,13 @@ export class AdminUpdateService {
   }
 
   private async applyIfIdle(): Promise<void> {
-    if (document.documentElement.classList.contains('adm-sheet-open')) {
+    if (
+      document.visibilityState !== 'visible' ||
+      document.documentElement.classList.contains('adm-sheet-open') ||
+      // Angular marca con ng-dirty los formularios con cambios sin guardar.
+      document.querySelector('form.ng-dirty') ||
+      Date.now() - this.openedFromNotificationAt < OPEN_GRACE_MS
+    ) {
       return;
     }
     try {

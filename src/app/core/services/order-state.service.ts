@@ -5,6 +5,14 @@ import {
   PaymentMethod,
 } from '../models/order.model';
 
+/** Calle o lugar elegido de las sugerencias (para cotizar el domicilio exacto). */
+export interface DeliveryPlace {
+  title: string;
+  city: string;
+  lat: number;
+  lng: number;
+}
+
 export interface DeliveryInfo {
   customerName: string;
   customerPhone: string;
@@ -12,6 +20,7 @@ export interface DeliveryInfo {
   notes: string;
   deliveryDate: string;
   deliveryTime: string;
+  place?: DeliveryPlace | null;
 }
 
 /** Cupón de domicilio gratis ya validado con el servidor. */

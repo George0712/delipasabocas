@@ -499,4 +499,5 @@ where not exists (select 1 from public.products where kind = 'combo');
 -- ---------------------------------------------------------------------
 -- Cupones de domicilio gratis y entregas solo a partir de mañana:
 -- ver supabase/migrations/20261210_cupones_domicilio.sql
+-- ver supabase/migrations/20261211_endurecer_pedidos_y_push.sql
 -- ---------------------------------------------------------------------

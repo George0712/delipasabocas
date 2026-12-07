@@ -13,6 +13,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import { Order, OrderStatus, ORDER_STATUS_LABELS } from '../../../core/models/order.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
+import { OrderChangedError } from '../../../core/services/order.service';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { AdmIcon } from '../shared/adm-icon';
@@ -319,7 +320,14 @@ interface Toast {
             </p>
             <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" class="adm-btn-ghost" (click)="sheet.dismiss()">Volver</button>
-              <button type="button" class="adm-btn-danger-solid" (click)="confirmCancel(view); sheet.dismiss()">Sí, cancelar pedido</button>
+              <button
+                type="button"
+                class="adm-btn-danger-solid"
+                [disabled]="busyId() === view.order.id"
+                (click)="confirmCancel(view); sheet.dismiss()"
+              >
+                Sí, cancelar pedido
+              </button>
             </div>
           </div>
       </adm-sheet>
@@ -522,7 +530,8 @@ export class Orders {
   }
 
   private async changeStatus(view: OrderView, status: OrderStatus): Promise<void> {
-    if (!view.order.id) {
+    // Un segundo toque mientras se guarda no repite el cambio.
+    if (!view.order.id || this.busyId() === view.order.id) {
       return;
     }
     this.busyId.set(view.order.id);
@@ -541,9 +550,12 @@ export class Orders {
       }
     } catch (err) {
       console.error('No se pudo actualizar el estado', err);
+      const changed = err instanceof OrderChangedError;
       this.showToast({
-        title: 'No se pudo actualizar el pedido',
-        text: 'Revisa la conexión e inténtalo de nuevo.',
+        title: changed ? `El pedido #${view.number} ya había cambiado` : 'No se pudo actualizar el pedido',
+        text: changed
+          ? 'Se actualizó desde otro dispositivo. Ya cargamos su estado actual.'
+          : 'Revisa la conexión e inténtalo de nuevo.',
         whatsappHref: null,
         error: true,
       });

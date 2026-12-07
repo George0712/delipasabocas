@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
+import { businessTodayIso } from '../../utils/delivery-dates';
 import { formatFriendlyDate } from '../../utils/format';
 
 interface DayCell {
@@ -263,9 +264,9 @@ export class DatePicker implements ControlValueAccessor {
     this.viewMonth.set(first.getMonth());
   }
 
+  /** Hoy en Colombia: el mismo "hoy" con el que el servidor valida la fecha. */
   private startOfToday(): Date {
-    const now = new Date();
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    return this.fromIso(businessTodayIso()) ?? new Date();
   }
 
   private fromIso(value: string): Date | null {
