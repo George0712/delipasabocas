@@ -20,7 +20,7 @@ export function loadAdminStyles(): Promise<void> {
     }
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = 'admin.css';
+    link.href = adminStylesUrl();
     link.setAttribute('data-admin-styles', '');
     link.onload = () => resolve();
     link.onerror = () => {
@@ -32,6 +32,16 @@ export function loadAdminStyles(): Promise<void> {
     document.head.appendChild(link);
   });
   return loading;
+}
+
+/**
+ * Ruta con hash de la hoja (la pone scripts/hash-admin-css.mjs en index.html),
+ * así cada versión del panel carga exactamente sus estilos y ninguna caché
+ * puede mezclar una hoja vieja con el código nuevo.
+ */
+function adminStylesUrl(): string {
+  const meta = document.querySelector<HTMLMetaElement>('meta[name="admin-styles"]');
+  return meta?.content || '/admin.css';
 }
 
 /** Espera la hoja del panel antes de mostrarlo, para evitar un parpadeo sin estilos. */

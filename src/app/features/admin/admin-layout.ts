@@ -8,6 +8,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 
 import { AdminOrdersStore } from '../../core/services/admin-orders.store';
 import { AdminOrderNotifyService } from '../../core/services/admin-order-notify.service';
+import { AdminUpdateService } from '../../core/services/admin-update.service';
 import { AdminPushService } from '../../core/services/admin-push.service';
 import { AdminThemeService } from '../../core/services/admin-theme.service';
 import { AuthService } from '../../core/services/auth.service';
@@ -126,6 +127,7 @@ export class AdminLayout {
   private readonly router = inject(Router);
   private readonly orderNotify = inject(AdminOrderNotifyService);
   private readonly push = inject(AdminPushService);
+  private readonly updates = inject(AdminUpdateService);
 
   readonly theme = inject(AdminThemeService);
   readonly store = inject(AdminOrdersStore);
@@ -141,6 +143,7 @@ export class AdminLayout {
   constructor() {
     this.orderNotify.ensureListening();
     this.push.start();
+    this.updates.start();
     this.store.start();
     inject(DestroyRef).onDestroy(() => {
       this.store.stop();
