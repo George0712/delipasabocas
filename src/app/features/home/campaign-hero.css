@@ -1,0 +1,242 @@
+/* Portada de la campaña vigente */
+.app-chero {
+  display: flex;
+  min-height: min(36rem, 82svh);
+  flex-direction: column;
+  border-radius: 2rem;
+  padding: 1.35rem 1.35rem 1.4rem;
+  box-shadow:
+    0 30px 60px -26px color-mix(in srgb, var(--skin-deep) 90%, transparent),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.app-chero-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.app-chero-kicker {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding-bottom: 0.4rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--skin-foil);
+}
+
+.app-chero-kicker::before {
+  content: '';
+  height: 1px;
+  width: 1.4rem;
+  background: currentColor;
+  opacity: 0.8;
+}
+
+.app-chero-art {
+  height: 8.75rem;
+  width: 8.75rem;
+  margin: -0.35rem -0.4rem 0 0;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--skin-foil) 30%, transparent));
+  animation: app-float 6s ease-in-out infinite;
+}
+
+.app-chero-title {
+  margin-top: 0.35rem;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 2.55rem;
+  font-weight: 600;
+  line-height: 0.98;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+/* Última palabra en cursiva con brillo de lámina dorada */
+.app-chero-title em {
+  font-style: italic;
+  font-weight: 400;
+  background: linear-gradient(100deg, var(--skin-foil) 0%, #fff6dc 45%, var(--skin-foil) 70%);
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: app-foil-shine 6s ease-in-out infinite;
+}
+
+.app-chero-msg {
+  margin-top: 0.75rem;
+  max-width: 21rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: rgba(255, 248, 236, 0.84);
+}
+
+.app-chero-body {
+  margin-top: auto;
+  padding-top: 1.4rem;
+}
+
+/* Cuenta regresiva */
+.app-clock {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.app-clock-label {
+  margin-right: 0.25rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 236, 0.66);
+}
+
+.app-clock-unit {
+  display: grid;
+  min-width: 3.4rem;
+  place-items: center;
+  border-radius: 0.95rem;
+  border: 1px solid color-mix(in srgb, var(--skin-foil) 26%, transparent);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.45rem 0.35rem 0.35rem;
+}
+
+.app-clock-unit b {
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.5rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+  color: var(--skin-foil);
+}
+
+.app-clock-unit small {
+  margin-top: 0.2rem;
+  font-size: 0.55rem;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 248, 236, 0.6);
+}
+
+/* Combo estrella */
+.app-chero-star {
+  margin-top: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  border-radius: 1.25rem;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.5rem 0.85rem 0.5rem 0.5rem;
+}
+
+.app-chero-photo {
+  height: 3.6rem;
+  width: 3.6rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: 9999px;
+  box-shadow:
+    0 0 0 2px var(--skin-foil),
+    0 0 0 5px color-mix(in srgb, var(--skin-foil) 18%, transparent),
+    0 10px 22px -8px rgba(0, 0, 0, 0.6);
+}
+
+/* La <img> vive en la vista de app-img. */
+.app-chero-photo ::ng-deep > * {
+  display: block;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+.app-chero-star-text {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  line-height: 1.2;
+}
+
+.app-chero-star-text small {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--skin-foil);
+}
+
+.app-chero-star-text b {
+  display: -webkit-box;
+  margin-top: 0.15rem;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-size: 0.9rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.app-chero-star-price {
+  flex-shrink: 0;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-chero-cta {
+  margin-top: 1rem;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 9999px;
+  background: linear-gradient(100deg, var(--skin-foil) 0%, color-mix(in srgb, var(--skin-foil) 70%, #fff) 50%, var(--skin-foil) 100%);
+  padding: 0.4rem 0.4rem 0.4rem 1.3rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--skin-deep);
+  box-shadow: 0 16px 30px -14px rgba(0, 0, 0, 0.7);
+  transition: transform 0.3s var(--app-spring);
+}
+
+.app-chero-cta:active {
+  transform: scale(0.97);
+}
+
+.app-chero-cta .app-cta-arrow {
+  background: var(--skin-deep);
+  color: var(--skin-foil);
+}
+
+@keyframes app-foil-shine {
+  0%,
+  100% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0% 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-chero-art,
+  .app-chero-title em {
+    animation: none;
+  }
+}

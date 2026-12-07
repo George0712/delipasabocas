@@ -14,8 +14,10 @@ import { RouterLink } from '@angular/router';
 import {
   addDaysIso,
   Campaign,
+  CAMPAIGN_COLORS,
+  CAMPAIGN_OCCASIONS,
   CAMPAIGN_STATUS_LABELS,
-  CAMPAIGN_THEMES,
+  campaignSkinVars,
   campaignStatus,
   CampaignStatus,
   campaignTheme,
@@ -24,6 +26,7 @@ import {
   clampTeaserDays,
   DEFAULT_TEASER_DAYS,
   findActiveOverlap,
+  splitHeadline,
   teaserStartsOn,
   todayIso,
 } from '../../../core/models/campaign.model';
@@ -33,27 +36,28 @@ import { formatDateCo } from '../../../shared/utils/format';
 import { ProductService } from '../../../core/services/product.service';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
 import { AdmSheet } from '../shared/adm-sheet';
+import { CampaignArt, CampaignParticles } from '../../../shared/components/campaign-art/campaign-art';
 import { CouponsAdmin } from './coupons-admin';
 
 /** Plantillas rápidas para fechas especiales en Colombia. */
 const PRESETS: { name: string; headline: string; message: string; emoji: string; theme: CampaignTheme }[] = [
-  { name: 'Día de la Madre', headline: 'Consiente a mamá', message: 'Combos especiales para celebrarla en familia. ¡Pide con tiempo!', emoji: '💐', theme: 'rose' },
-  { name: 'Día del Padre', headline: 'Celebra a papá', message: 'Picadas para compartir con él. Cupos limitados.', emoji: '👔', theme: 'ocean' },
-  { name: 'Amor y Amistad', headline: 'Comparte con los que quieres', message: 'Combos para tu amigo secreto y reuniones.', emoji: '💝', theme: 'violet' },
-  { name: 'Halloween', headline: 'Pasabocas de miedo', message: 'Para la fiesta de disfraces de los niños y los grandes.', emoji: '🎃', theme: 'gold' },
-  { name: 'Navidad', headline: 'Tu mesa navideña, lista', message: 'Novenas, cenas y reuniones: combos de temporada.', emoji: '🎄', theme: 'emerald' },
-  { name: 'Fin de año', headline: 'Despide el año con sabor', message: 'Reserva tus combos para la noche más larga del año.', emoji: '🎆', theme: 'wine' },
+  { name: 'Navidad', headline: 'Tu mesa navideña, lista', message: 'Novenas, cenas y reuniones: combos de temporada.', emoji: '🎄', theme: 'navidad' },
+  { name: 'Fin de año', headline: 'Despide el año con sabor', message: 'Reserva tus combos para la noche más larga del año.', emoji: '🎆', theme: 'fin-de-ano' },
+  { name: 'Amor y Amistad', headline: 'Comparte con los que quieres', message: 'Combos para tu amigo secreto y reuniones.', emoji: '💝', theme: 'amor' },
+  { name: 'Día de la Madre', headline: 'Consiente a mamá', message: 'Combos especiales para celebrarla en familia. ¡Pide con tiempo!', emoji: '💐', theme: 'madre' },
+  { name: 'Día del Padre', headline: 'Celebra a papá', message: 'Picadas para compartir con él. Cupos limitados.', emoji: '👔', theme: 'padre' },
+  { name: 'Halloween', headline: 'Pasabocas de miedo', message: 'Para la fiesta de disfraces de los niños y los grandes.', emoji: '🎃', theme: 'halloween' },
 ];
 
 @Component({
   selector: 'app-campaigns-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DateCoPipe, AdmSheet, CouponsAdmin],
+  imports: [ReactiveFormsModule, RouterLink, DateCoPipe, AdmSheet, CouponsAdmin, CampaignArt, CampaignParticles],
   template: `
     <div class="adm-pagehead">
       <div>
         <h1 class="adm-heading">Campañas</h1>
-        <p class="adm-subheading">Fechas especiales con banner y combos propios (una a la vez), y cupones de domicilio gratis.</p>
+        <p class="adm-subheading">Fechas especiales con portada, banda y combos propios (una a la vez), y cupones de domicilio gratis.</p>
       </div>
       <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
         <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -83,7 +87,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
         </li>
         <li>
           <span class="adm-step-num" aria-hidden="true">4</span>
-          <span>Mientras esté vigente, verán el banner y la sección especial. Al terminar, esos combos se ocultan solos.</span>
+          <span>Mientras esté vigente, la tienda toma los colores de la ocasión: portada, banda siempre visible y sección especial. Al terminar, esos combos se ocultan solos.</span>
         </li>
       </ol>
     </section>
@@ -104,12 +108,12 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
       <div class="adm-stagger grid grid-cols-1 gap-4 md:grid-cols-2">
         @for (campaign of campaigns(); track campaign.id) {
           <div class="adm-card overflow-hidden">
-            <div class="relative px-5 py-4 text-white" [style.background]="themeOf(campaign).gradient">
-              <span class="absolute right-4 top-3 text-4xl opacity-90">{{ campaign.emoji }}</span>
-              <p class="text-[11px] font-semibold uppercase tracking-widest text-white/75">{{ campaign.name }}</p>
-              <p class="mt-0.5 pr-12 text-lg font-extrabold leading-tight">{{ campaign.headline }}</p>
+            <div class="app-skin app-grain px-5 py-4" [style]="skinOf(campaign.theme)">
+              <app-campaign-art class="absolute right-3 top-2.5 h-16 w-16" [ornament]="themeOf(campaign).ornament" [stroke]="1.2" />
+              <p class="text-[11px] font-semibold uppercase tracking-widest text-[var(--skin-foil)]">{{ campaign.name }}</p>
+              <p class="mt-0.5 pr-16 text-lg font-extrabold leading-tight">{{ campaign.headline }}</p>
               @if (campaign.message) {
-                <p class="mt-1 line-clamp-2 pr-12 text-xs text-white/85">{{ campaign.message }}</p>
+                <p class="mt-1 line-clamp-2 pr-16 text-xs text-white/80">{{ campaign.message }}</p>
               }
             </div>
             <div class="space-y-3 p-4">
@@ -172,12 +176,20 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
               </div>
             }
 
-            <!-- Vista previa del banner -->
-            <div class="relative mb-4 overflow-hidden rounded-2xl px-5 py-4 text-white" [style.background]="previewTheme().gradient">
-              <span class="absolute right-4 top-3 text-4xl">{{ preview().emoji || '🎁' }}</span>
-              <p class="text-[11px] font-semibold uppercase tracking-widest text-white/75">{{ preview().name || 'Nombre de la campaña' }}</p>
-              <p class="mt-0.5 pr-12 text-lg font-extrabold leading-tight">{{ preview().headline || 'Titular del banner' }}</p>
-              <p class="mt-1 pr-12 text-xs text-white/85">{{ preview().message || 'Mensaje que invita a comprar.' }}</p>
+            <!-- Vista previa de la portada en la tienda -->
+            <div class="app-skin app-skin-frame app-grain mb-4 rounded-[2rem] px-5 pb-5 pt-4" [style]="skinOf(previewTheme().id)">
+              <app-campaign-particles [kind]="previewTheme().particles" [count]="10" />
+              <app-campaign-art class="absolute right-3 top-3 h-20 w-20" [ornament]="previewTheme().ornament" [stroke]="1.3" />
+              <p class="text-[10.5px] font-bold uppercase tracking-[0.2em] text-[var(--skin-foil)]">
+                Edición {{ preview().name || 'Nombre de la campaña' }}
+              </p>
+              <p class="mt-2 pr-20 [font-family:var(--app-font-display)] text-[1.6rem] font-semibold leading-none tracking-tight">
+                {{ previewHeadline()[0] }} <em class="font-normal text-[var(--skin-foil)]">{{ previewHeadline()[1] }}</em>
+              </p>
+              <p class="mt-2 pr-6 text-xs text-white/80">{{ preview().message || 'Mensaje que invita a comprar.' }}</p>
+              <p class="mt-3 text-[11px] text-white/60">
+                {{ previewTheme().occasion ? previewTheme().mood + ' · la tienda entera toma estos colores mientras esté vigente.' : 'Solo color: la tienda conserva su estilo de marca.' }}
+              </p>
             </div>
 
             <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
@@ -193,7 +205,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
               </div>
 
               <label class="block">
-                <span class="adm-label">Titular del banner</span>
+                <span class="adm-label">Titular de la portada</span>
                 <input type="text" formControlName="headline" placeholder="Consiente a mamá" class="adm-input" />
               </label>
 
@@ -202,12 +214,32 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
                 <textarea formControlName="message" rows="2" placeholder="Combos especiales para celebrarla. ¡Pide con tiempo!" class="adm-input"></textarea>
               </label>
 
-              <div>
-                <span class="adm-label">Color</span>
-                <div class="flex flex-wrap gap-2">
-                  @for (theme of themes; track theme.id) {
+              <div role="radiogroup" aria-labelledby="campaign-theme-label">
+                <span id="campaign-theme-label" class="adm-label">Tema de la ocasión</span>
+                <div class="grid grid-cols-3 gap-2">
+                  @for (theme of occasions; track theme.id) {
                     <button
                       type="button"
+                      role="radio"
+                      [attr.aria-checked]="form.controls.theme.value === theme.id"
+                      (click)="form.controls.theme.setValue(theme.id)"
+                      class="app-skin flex flex-col items-start rounded-2xl p-2.5 text-left transition active:scale-95"
+                      [style]="skinOf(theme.id)"
+                      [style.box-shadow]="form.controls.theme.value === theme.id ? '0 0 0 2px var(--adm-surface), 0 0 0 4px ' + theme.foil : 'none'"
+                    >
+                      <app-campaign-art class="h-10 w-10" [ornament]="theme.ornament" [stroke]="1.1" />
+                      <span class="mt-1.5 text-[12px] font-bold leading-tight">{{ theme.label }}</span>
+                      <span class="mt-0.5 text-[10px] leading-tight text-white/65">{{ theme.mood }}</span>
+                    </button>
+                  }
+                </div>
+                <span class="adm-label mt-3">Otros colores</span>
+                <div class="flex flex-wrap gap-2">
+                  @for (theme of colors; track theme.id) {
+                    <button
+                      type="button"
+                      role="radio"
+                      [attr.aria-checked]="form.controls.theme.value === theme.id"
                       (click)="form.controls.theme.setValue(theme.id)"
                       [attr.aria-label]="theme.label"
                       [title]="theme.label"
@@ -282,7 +314,8 @@ export class CampaignsAdmin implements OnInit {
   private readonly productService = inject(ProductService);
   private readonly fb = inject(FormBuilder);
 
-  readonly themes = CAMPAIGN_THEMES;
+  readonly occasions = CAMPAIGN_OCCASIONS;
+  readonly colors = CAMPAIGN_COLORS;
   readonly presets = PRESETS;
   readonly statusLabels = CAMPAIGN_STATUS_LABELS;
 
@@ -310,6 +343,7 @@ export class CampaignsAdmin implements OnInit {
 
   readonly preview = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   readonly previewTheme = computed(() => campaignTheme(this.preview().theme ?? 'wine'));
+  readonly previewHeadline = computed(() => splitHeadline(this.preview().headline || 'Titular de la portada'));
 
   /** Otra campaña activa que se cruza con las fechas del formulario. */
   readonly overlap = computed<Campaign | null>(() => {
@@ -355,6 +389,10 @@ export class CampaignsAdmin implements OnInit {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  skinOf(theme: CampaignTheme): Record<string, string> {
+    return campaignSkinVars(campaignTheme(theme));
   }
 
   themeOf(campaign: Campaign) {

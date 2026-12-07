@@ -1,0 +1,34 @@
+/* Ilustración de línea: toma sus colores de la piel del contenedor. */
+:host {
+  display: block;
+  flex-shrink: 0;
+}
+
+svg {
+  display: block;
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+}
+
+path,
+circle {
+  vector-effect: non-scaling-stroke;
+}
+
+.app-art-foil {
+  stroke: var(--skin-foil);
+}
+
+.app-art-soft {
+  stroke: color-mix(in srgb, var(--skin-foil) 55%, transparent);
+}
+
+.app-art-berry {
+  fill: var(--skin-berry);
+  stroke: none;
+}
+
+.app-art-berry-line {
+  stroke: var(--skin-berry);
+}

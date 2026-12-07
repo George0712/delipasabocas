@@ -12,10 +12,12 @@ import { Router, RouterLink } from '@angular/router';
 
 import {
   Campaign,
+  campaignSkinVars,
   campaignTheme,
   CampaignThemeMeta,
   daysLeft,
   daysUntilStart,
+  splitHeadline,
 } from '../../core/models/campaign.model';
 import {
   isCombo,
@@ -31,6 +33,9 @@ import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp
 import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
+import { CampaignArt, CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
+import { CampaignBand } from './campaign-band';
+import { CampaignHero } from './campaign-hero';
 import { formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
 
@@ -39,10 +44,22 @@ const SHEET_CLOSE_THRESHOLD = 110;
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, NgTemplateOutlet, RouterLink, ProductCard, WhatsappButton, AppImg],
+  styleUrl: './home.css',
+  imports: [
+    CopPipe,
+    NgTemplateOutlet,
+    RouterLink,
+    ProductCard,
+    WhatsappButton,
+    AppImg,
+    CampaignArt,
+    CampaignParticles,
+    CampaignBand,
+    CampaignHero,
+  ],
   host: { '(window:scroll)': 'onScroll()', '(document:keydown.escape)': 'closeSheet()' },
   template: `
-    <div class="app-shell app-page">
+    <div class="app-shell app-page" [class.app-has-band]="band() !== null">
       <!-- Barra superior -->
       <header class="app-topbar" [class.app-topbar-scrolled]="scrolled()">
         <div class="app-container app-topbar-inner px-4">
@@ -58,45 +75,23 @@ const SHEET_CLOSE_THRESHOLD = 110;
             <span>Rastrear pedido</span>
           </a>
         </div>
+
+        <!-- Banda de la campaña: siempre a la vista mientras se baja -->
+        @if (band(); as b) {
+          <div class="app-container app-cband-wrap px-4">
+            <app-campaign-band [campaign]="b.campaign" [mode]="b.mode" (go)="scrollTo(b.target)" />
+          </div>
+        }
       </header>
 
       <main class="app-container px-4 pb-40">
         <!-- Banners de campaña o hero fotográfico -->
-        @if (sections().length > 0) {
-          <section class="app-banner-track mt-2" aria-label="Campañas especiales">
-            @for (section of sections(); track section.campaign.id) {
-              <article
-                class="app-banner app-grain"
-                [class.app-banner-multi]="sections().length > 1"
-                [style.background]="themeOf(section.campaign).gradient"
-              >
-                <span class="app-banner-emoji" aria-hidden="true">{{ section.campaign.emoji }}</span>
-                <div class="pr-20">
-                  <p class="text-[10.5px] font-semibold uppercase tracking-[0.2em] text-white/70">
-                    Edición especial · {{ section.campaign.name }}
-                  </p>
-                  <h2 class="app-banner-title mt-1.5">{{ section.campaign.headline }}</h2>
-                  @if (section.campaign.message) {
-                    <p class="mt-2 text-[13px] leading-snug text-white/85">{{ section.campaign.message }}</p>
-                  }
-                </div>
-                <div class="mt-5 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    class="app-banner-cta"
-                    [style.color]="themeOf(section.campaign).accent"
-                    (click)="scrollTo('campana-' + section.campaign.id)"
-                  >
-                    Ver combos
-                    <span class="app-cta-arrow" aria-hidden="true">
-                      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 12h12M13 7l5 5-5 5" /></svg>
-                    </span>
-                  </button>
-                  <span class="app-countdown"><i></i>{{ countdown(section.campaign) }}</span>
-                </div>
-              </article>
-            }
-          </section>
+        @if (sections()[0]; as live) {
+          <app-campaign-hero
+            class="mt-1.5 block"
+            [section]="live"
+            (explore)="scrollTo('campana-' + live.campaign.id)"
+          />
         } @else {
           <section class="app-hero mt-1.5" aria-labelledby="hero-title">
             <app-img
@@ -161,7 +156,9 @@ const SHEET_CLOSE_THRESHOLD = 110;
         @for (section of sections(); track section.campaign.id) {
           <section [id]="'campana-' + section.campaign.id" class="app-line scroll-mt-20">
             <header class="app-line-head">
-              <span class="app-line-index" [style.color]="themeOf(section.campaign).accent">{{ section.campaign.emoji }}</span>
+              <span class="app-line-badge app-skin" [style]="skinOf(section.campaign)" aria-hidden="true">
+                <app-campaign-art [ornament]="themeOf(section.campaign).ornament" [stroke]="1.2" />
+              </span>
               <div class="min-w-0">
                 <p class="app-eyebrow" [style.color]="themeOf(section.campaign).accent">{{ countdown(section.campaign) }}</p>
                 <h2 class="app-line-title">{{ section.campaign.name }}</h2>
@@ -290,11 +287,18 @@ const SHEET_CLOSE_THRESHOLD = 110;
             [id]="'proximamente-' + next.campaign.id"
             [attr.aria-labelledby]="'teaser-title-' + next.campaign.id"
           >
-            <article class="app-teaser-card app-grain" [style.background]="themeOf(next.campaign).gradient">
-              <span class="app-teaser-emoji" aria-hidden="true">{{ next.campaign.emoji }}</span>
-              <p class="app-teaser-tag"><i aria-hidden="true"></i>Próximamente</p>
-              <p class="app-teaser-kicker">{{ next.campaign.name }}</p>
-              <h2 [id]="'teaser-title-' + next.campaign.id" class="app-teaser-title">{{ next.campaign.headline }}</h2>
+            <article class="app-teaser-card app-skin app-skin-frame app-grain" [style]="skinOf(next.campaign)">
+              <app-campaign-particles [kind]="themeOf(next.campaign).particles" [count]="12" />
+              <div class="app-teaser-top">
+                <div>
+                  <p class="app-teaser-tag"><i aria-hidden="true"></i>Próximamente</p>
+                  <p class="app-teaser-kicker">{{ next.campaign.name }}</p>
+                </div>
+                <app-campaign-art class="app-teaser-art" [ornament]="themeOf(next.campaign).ornament" [stroke]="1.4" />
+              </div>
+              <h2 [id]="'teaser-title-' + next.campaign.id" class="app-teaser-title">
+                {{ headlineOf(next.campaign)[0] }} <em>{{ headlineOf(next.campaign)[1] }}</em>
+              </h2>
               @if (next.campaign.message) {
                 <p class="app-teaser-msg">{{ next.campaign.message }}</p>
               }
@@ -304,7 +308,7 @@ const SHEET_CLOSE_THRESHOLD = 110;
                   <small>{{ daysToStart(next.campaign) === 1 ? 'día' : 'días' }}</small>
                 </span>
                 <p>
-                  <span class="block font-semibold text-white">{{ startsLabel(next.campaign) }}</span>
+                  <span class="block font-semibold text-[#fff8ec]">{{ startsLabel(next.campaign) }}</span>
                   <span class="block">Desde ese día puedes pedir sus combos.</span>
                 </p>
               </div>
@@ -490,6 +494,16 @@ export class Home implements OnInit {
   readonly sections = this.catalog.campaignSections;
   readonly upcoming = this.catalog.upcoming;
 
+  /** La banda sigue a la campaña vigente; si no hay, a la que se anuncia. */
+  readonly band = computed<{ campaign: Campaign; mode: 'live' | 'soon'; target: string } | null>(() => {
+    const live = this.sections()[0];
+    if (live) {
+      return { campaign: live.campaign, mode: 'live', target: 'campana-' + live.campaign.id };
+    }
+    const next = this.upcoming();
+    return next ? { campaign: next.campaign, mode: 'soon', target: 'proximamente-' + next.campaign.id } : null;
+  });
+
   readonly partyPhoto = OWN_PHOTOS.picadaFrita;
   readonly breakfastPhoto = OWN_PHOTOS.deditosCrudos.small;
 
@@ -553,6 +567,14 @@ export class Home implements OnInit {
 
   themeOf(campaign: Campaign): CampaignThemeMeta {
     return campaignTheme(campaign.theme);
+  }
+
+  skinOf(campaign: Campaign): Record<string, string> {
+    return campaignSkinVars(this.themeOf(campaign));
+  }
+
+  headlineOf(campaign: Campaign): [string, string] {
+    return splitHeadline(campaign.headline);
   }
 
   countdown(campaign: Campaign): string {

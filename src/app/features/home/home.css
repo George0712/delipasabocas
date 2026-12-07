@@ -1,0 +1,187 @@
+/* =====================================================================
+   Inicio · piezas de campaña que viven en esta página
+   (la piel .app-skin es global, en catalog.css)
+   ===================================================================== */
+
+.app-cband-wrap {
+  padding-bottom: 0.55rem;
+}
+
+/* Con la banda, la barra superior es más alta: los saltos no quedan debajo. */
+.app-has-band .scroll-mt-20 {
+  scroll-margin-top: 8.25rem;
+}
+
+/* Encabezado de la sección de campaña: la ilustración en una placa */
+.app-line-badge {
+  display: grid;
+  height: 3.1rem;
+  width: 3.1rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 1rem;
+  padding: 0.35rem;
+  box-shadow: 0 12px 24px -14px color-mix(in srgb, var(--skin-deep) 90%, transparent);
+}
+
+.app-line-badge .app-art {
+  height: 100%;
+  width: 100%;
+}
+
+/* ---------------------------------------------------------------------
+   Aviso «Próximamente»: la esencia de la campaña sobre la tienda de siempre
+   --------------------------------------------------------------------- */
+.app-teaser {
+  margin-top: 1.25rem;
+}
+
+.app-teaser-after {
+  margin-top: 3rem;
+  border-top: 1px solid var(--app-border);
+  padding-top: 2.5rem;
+}
+
+.app-teaser-card {
+  border-radius: 2rem;
+  padding: 1.35rem 1.35rem 1.25rem;
+  box-shadow: 0 26px 52px -26px color-mix(in srgb, var(--skin-deep) 85%, transparent);
+}
+
+.app-teaser-card .app-particles {
+  --fall: 24rem;
+}
+
+.app-teaser-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.app-teaser-art {
+  height: 6.5rem;
+  width: 6.5rem;
+  margin: -0.4rem -0.5rem -1.25rem 0;
+  animation: app-float 6s ease-in-out infinite;
+}
+
+.app-teaser-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  border-radius: 9999px;
+  background: var(--skin-foil);
+  padding: 0.3rem 0.7rem 0.3rem 0.55rem;
+  font-size: 0.64rem;
+  font-weight: 800;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--skin-deep);
+}
+
+.app-teaser-tag i {
+  height: 0.38rem;
+  width: 0.38rem;
+  border-radius: 9999px;
+  background: var(--skin-deep);
+  animation: app-blink 1.6s ease-in-out infinite;
+}
+
+.app-teaser-kicker {
+  margin-top: 0.9rem;
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--skin-foil);
+}
+
+.app-teaser-title {
+  margin-top: 0.3rem;
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.75rem;
+  font-weight: 600;
+  line-height: 1.02;
+  letter-spacing: -0.035em;
+  text-wrap: balance;
+}
+
+.app-teaser-title em {
+  font-style: italic;
+  font-weight: 400;
+  color: var(--skin-foil);
+}
+
+.app-teaser-msg {
+  margin-top: 0.5rem;
+  font-size: 0.82rem;
+  line-height: 1.45;
+  color: rgba(255, 248, 236, 0.82);
+}
+
+.app-teaser-when {
+  margin-top: 1.1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  border-radius: 1.1rem;
+  border: 1px dashed color-mix(in srgb, var(--skin-foil) 40%, transparent);
+  background: rgba(255, 255, 255, 0.05);
+  padding: 0.6rem 0.8rem 0.6rem 0.6rem;
+  font-size: 0.78rem;
+  line-height: 1.35;
+  color: rgba(255, 248, 236, 0.74);
+}
+
+.app-teaser-count {
+  display: grid;
+  height: 3.3rem;
+  min-width: 3.3rem;
+  flex-shrink: 0;
+  place-items: center;
+  align-content: center;
+  border-radius: 0.85rem;
+  background: var(--skin-foil);
+  color: var(--skin-deep);
+}
+
+.app-teaser-count b {
+  font-family: var(--app-font-display);
+  font-optical-sizing: auto;
+  font-size: 1.55rem;
+  font-weight: 600;
+  line-height: 0.95;
+  letter-spacing: -0.04em;
+}
+
+.app-teaser-count small {
+  font-size: 0.56rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.app-teaser-notify {
+  margin-top: 0.9rem;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  border-radius: 1.25rem;
+  border: 1px dashed var(--app-border);
+  background: var(--app-surface);
+  padding: 0.85rem 0.85rem 0.85rem 1rem;
+}
+
+.app-teaser-notify p {
+  flex: 1;
+  min-width: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-teaser-art {
+    animation: none;
+  }
+}

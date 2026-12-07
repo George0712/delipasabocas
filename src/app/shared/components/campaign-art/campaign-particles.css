@@ -1,0 +1,124 @@
+/* Nieve, corazones, pétalos, estrellas o chispas sobre la piel.
+   --fall: cuánto recorren (el contenedor lo ajusta a su altura). */
+:host {
+  --fall: 34rem;
+  --app-heart: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M12 21s-8-5.2-8-11.2A4.6 4.6 0 0 1 12 7a4.6 4.6 0 0 1 8 2.8C20 15.8 12 21 12 21z'/%3E%3C/svg%3E");
+
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.app-particle {
+  position: absolute;
+  top: -1.5rem;
+  display: block;
+  border-radius: 9999px;
+  background: #fff;
+  opacity: 0;
+  animation: app-fall 12s linear infinite;
+  will-change: transform, opacity;
+}
+
+:host([data-kind='nieve']) .app-particle {
+  background: #fffdf6;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.6);
+}
+
+:host([data-kind='corazones']) .app-particle {
+  top: auto;
+  bottom: -1.5rem;
+  border-radius: 0;
+  background: var(--skin-berry);
+  -webkit-mask: var(--app-heart) center / contain no-repeat;
+  mask: var(--app-heart) center / contain no-repeat;
+  animation-name: app-rise-up;
+}
+
+:host([data-kind='petalos']) .app-particle {
+  border-radius: 80% 0 80% 0;
+  background: color-mix(in srgb, var(--skin-berry) 85%, #fff);
+  animation-name: app-fall-spin;
+}
+
+:host([data-kind='estrellas']) .app-particle,
+:host([data-kind='chispas']) .app-particle {
+  top: var(--top);
+  background: var(--skin-foil);
+  box-shadow: 0 0 8px var(--skin-foil);
+  animation-name: app-twinkle;
+}
+
+:host([data-kind='chispas']) .app-particle {
+  border-radius: 1px;
+  rotate: 45deg;
+}
+
+@keyframes app-fall {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  10%,
+  85% {
+    opacity: 0.85;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 0), var(--fall), 0);
+  }
+}
+
+@keyframes app-fall-spin {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+  10%,
+  85% {
+    opacity: 0.8;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(calc(var(--drift, 0) * 2), var(--fall), 0) rotate(320deg);
+  }
+}
+
+@keyframes app-rise-up {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 0, 0) scale(0.7);
+  }
+  15%,
+  80% {
+    opacity: 0.55;
+  }
+  100% {
+    opacity: 0;
+    transform: translate3d(var(--drift, 0), calc(var(--fall) * -1), 0) scale(1);
+  }
+}
+
+@keyframes app-twinkle {
+  0%,
+  100% {
+    opacity: 0.15;
+    scale: 0.6;
+  }
+  50% {
+    opacity: 0.95;
+    scale: 1.15;
+  }
+}
+
+/* Movimiento reducido: quietas y repartidas, sin caer. */
+@media (prefers-reduced-motion: reduce) {
+  .app-particle {
+    top: var(--top) !important;
+    bottom: auto !important;
+    opacity: 0.5 !important;
+    animation: none !important;
+  }
+}

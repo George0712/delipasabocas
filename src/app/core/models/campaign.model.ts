@@ -7,28 +7,319 @@
  * Solo puede haber una campaña activa a la vez: dos activas no pueden
  * cruzar sus fechas (la base de datos lo impide).
  */
-export type CampaignTheme = 'rose' | 'gold' | 'emerald' | 'violet' | 'ocean' | 'wine';
+/**
+ * Tema de la campaña. Las ocasiones (Navidad, Amor y Amistad...) traen su
+ * propia personalidad: paleta, ilustración y partículas, y mientras la
+ * campaña está vigente toda la tienda se viste con ella. Los colores
+ * sueltos (rosa, dorado...) son los temas anteriores y se siguen
+ * aceptando para campañas ya creadas.
+ */
+export type CampaignOccasion = 'navidad' | 'amor' | 'madre' | 'padre' | 'halloween' | 'fin-de-ano';
+export type CampaignColor = 'rose' | 'gold' | 'emerald' | 'violet' | 'ocean' | 'wine';
+export type CampaignTheme = CampaignOccasion | CampaignColor;
+
+/** Ilustración de línea que acompaña a la campaña (en vez del emoji). */
+export type CampaignOrnament = 'pino' | 'corazones' | 'flor' | 'corbata' | 'luna' | 'destellos';
+
+/** Lo que cae o flota, muy sutil, sobre la portada de la campaña. */
+export type CampaignParticleKind = 'nieve' | 'corazones' | 'petalos' | 'estrellas' | 'chispas';
+
+/** Colores de la tienda mientras la campaña está vigente. */
+export interface CampaignPalette {
+  primary: string;
+  primaryHover: string;
+  primarySoft: string;
+  primaryInk: string;
+  accent: string;
+  accentSoft: string;
+  bg: string;
+  bgSubtle: string;
+  border: string;
+}
 
 export interface CampaignThemeMeta {
   id: CampaignTheme;
   label: string;
-  /** Degradado del banner. */
+  /** Es una ocasión con personalidad propia (no solo un color). */
+  occasion: boolean;
+  /** Resumen del estilo para el panel: "Pino, oro y nieve". */
+  mood: string;
+  /** Degradado del banner y de las tarjetas del panel. */
   gradient: string;
-  /** Color de acento para insignias y bordes. */
+  /** Color de acento para insignias y bordes sobre crema. */
   accent: string;
+  /** Fondo profundo de la portada y de la banda. */
+  deep: string;
+  deep2: string;
+  /** "Oro" de la ocasión: titulares en cursiva, botones y filetes sobre el fondo profundo. */
+  foil: string;
+  /** Segundo acento para detalles de la ilustración. */
+  berry: string;
+  ornament: CampaignOrnament;
+  particles: CampaignParticleKind | null;
+  palette: CampaignPalette;
 }
 
+const BRAND_PALETTE: CampaignPalette = {
+  primary: '#7a1d2b',
+  primaryHover: '#64172a',
+  primarySoft: '#9a2d3b',
+  primaryInk: '#4a0f19',
+  accent: '#e07a2f',
+  accentSoft: '#fbe6d3',
+  bg: '#f6f0e7',
+  bgSubtle: '#eee5d8',
+  border: '#e6dccd',
+};
+
+const deepGradient = (from: string, to: string) => `linear-gradient(150deg, ${from} 0%, ${to} 100%)`;
+
 export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
-  { id: 'rose', label: 'Rosa', gradient: 'linear-gradient(135deg, #e11d74 0%, #9d174d 100%)', accent: '#e11d74' },
-  { id: 'gold', label: 'Dorado', gradient: 'linear-gradient(135deg, #f59e0b 0%, #b45309 100%)', accent: '#d97706' },
-  { id: 'emerald', label: 'Verde', gradient: 'linear-gradient(135deg, #10b981 0%, #065f46 100%)', accent: '#059669' },
-  { id: 'violet', label: 'Violeta', gradient: 'linear-gradient(135deg, #8b5cf6 0%, #5b21b6 100%)', accent: '#7c3aed' },
-  { id: 'ocean', label: 'Azul', gradient: 'linear-gradient(135deg, #0ea5e9 0%, #1e40af 100%)', accent: '#0284c7' },
-  { id: 'wine', label: 'Vino (marca)', gradient: 'linear-gradient(135deg, #9a2d3b 0%, #420e17 100%)', accent: '#7a1d2b' },
+  {
+    id: 'navidad',
+    label: 'Navidad',
+    occasion: true,
+    mood: 'Pino, oro y nieve',
+    gradient: deepGradient('#1d4a37', '#0b241a'),
+    accent: '#1f5c43',
+    deep: '#0f2e22',
+    deep2: '#1f5a42',
+    foil: '#e3bc6a',
+    berry: '#d2414f',
+    ornament: 'pino',
+    particles: 'nieve',
+    palette: {
+      primary: '#a51f33',
+      primaryHover: '#8a1a2b',
+      primarySoft: '#c0384a',
+      primaryInk: '#4d0d18',
+      accent: '#b8862f',
+      accentSoft: '#f4e6c8',
+      bg: '#f4efe5',
+      bgSubtle: '#e9e2d3',
+      border: '#e0d6c3',
+    },
+  },
+  {
+    id: 'amor',
+    label: 'Amor y Amistad',
+    occasion: true,
+    mood: 'Vino, rosa y oro rosa',
+    gradient: deepGradient('#7a1d3c', '#3d0a1d'),
+    accent: '#a3264d',
+    deep: '#4a0f24',
+    deep2: '#83224a',
+    foil: '#f4bfb6',
+    berry: '#ff8fa8',
+    ornament: 'corazones',
+    particles: 'corazones',
+    palette: {
+      primary: '#a3264d',
+      primaryHover: '#86203f',
+      primarySoft: '#c23d66',
+      primaryInk: '#4a0f24',
+      accent: '#d7707f',
+      accentSoft: '#fbe3e4',
+      bg: '#f8f0ee',
+      bgSubtle: '#efe3e1',
+      border: '#e8d6d3',
+    },
+  },
+  {
+    id: 'madre',
+    label: 'Día de la Madre',
+    occasion: true,
+    mood: 'Ciruela, flores y champaña',
+    gradient: deepGradient('#66335f', '#2e1229'),
+    accent: '#7d3a70',
+    deep: '#3d1d3a',
+    deep2: '#6e3866',
+    foil: '#efcb94',
+    berry: '#f0a3b8',
+    ornament: 'flor',
+    particles: 'petalos',
+    palette: {
+      primary: '#7d3a70',
+      primaryHover: '#672f5c',
+      primarySoft: '#9a5189',
+      primaryInk: '#3d1d3a',
+      accent: '#c98a3c',
+      accentSoft: '#f7e6d0',
+      bg: '#f7f0f0',
+      bgSubtle: '#ede2e3',
+      border: '#e4d5d6',
+    },
+  },
+  {
+    id: 'padre',
+    label: 'Día del Padre',
+    occasion: true,
+    mood: 'Tinta, cobre y cuero',
+    gradient: deepGradient('#27466b', '#0d1a2b'),
+    accent: '#24507c',
+    deep: '#16283f',
+    deep2: '#2c4f78',
+    foil: '#dda577',
+    berry: '#8fb7e0',
+    ornament: 'corbata',
+    particles: 'estrellas',
+    palette: {
+      primary: '#1f4e79',
+      primaryHover: '#193f63',
+      primarySoft: '#2f6596',
+      primaryInk: '#10243b',
+      accent: '#b8743f',
+      accentSoft: '#f3e3d4',
+      bg: '#f2f0eb',
+      bgSubtle: '#e6e3dc',
+      border: '#dcd7ce',
+    },
+  },
+  {
+    id: 'halloween',
+    label: 'Halloween',
+    occasion: true,
+    mood: 'Noche, luna y calabaza',
+    gradient: deepGradient('#2f2456', '#0e0a1c'),
+    accent: '#c2560c',
+    deep: '#17122b',
+    deep2: '#352a62',
+    foil: '#f59b45',
+    berry: '#b9a6ff',
+    ornament: 'luna',
+    particles: 'estrellas',
+    palette: {
+      primary: '#c2560c',
+      primaryHover: '#a1470a',
+      primarySoft: '#dc6c1d',
+      primaryInk: '#3a1a05',
+      accent: '#6d4fc7',
+      accentSoft: '#ebe4fb',
+      bg: '#f5efe6',
+      bgSubtle: '#ebe3d6',
+      border: '#e0d5c4',
+    },
+  },
+  {
+    id: 'fin-de-ano',
+    label: 'Fin de año',
+    occasion: true,
+    mood: 'Medianoche y champaña',
+    gradient: deepGradient('#24365a', '#080f1d'),
+    accent: '#2a4170',
+    deep: '#0f1a2e',
+    deep2: '#2a3f68',
+    foil: '#ead08a',
+    berry: '#f3e7c4',
+    ornament: 'destellos',
+    particles: 'chispas',
+    palette: {
+      primary: '#1c2f52',
+      primaryHover: '#152440',
+      primarySoft: '#2c4677',
+      primaryInk: '#0b1424',
+      accent: '#b8913a',
+      accentSoft: '#f4ead0',
+      bg: '#f3f1ec',
+      bgSubtle: '#e8e5dd',
+      border: '#ddd8cd',
+    },
+  },
+  ...(
+    [
+      ['rose', 'Rosa', '#e11d74', '#9d174d', '#be185d'],
+      ['gold', 'Dorado', '#f59e0b', '#b45309', '#b45309'],
+      ['emerald', 'Verde', '#10b981', '#065f46', '#047857'],
+      ['violet', 'Violeta', '#8b5cf6', '#5b21b6', '#6d28d9'],
+      ['ocean', 'Azul', '#0ea5e9', '#1e40af', '#1d4ed8'],
+      ['wine', 'Vino (marca)', '#9a2d3b', '#420e17', '#7a1d2b'],
+    ] as const
+  ).map(
+    ([id, label, from, to, primary]): CampaignThemeMeta => ({
+      id,
+      label,
+      occasion: false,
+      mood: 'Solo color',
+      gradient: `linear-gradient(135deg, ${from} 0%, ${to} 100%)`,
+      accent: primary,
+      deep: to,
+      deep2: from,
+      foil: '#fff1dc',
+      berry: '#ffffff',
+      ornament: 'destellos',
+      particles: null,
+      palette: { ...BRAND_PALETTE, primary, primaryHover: to, primarySoft: from },
+    }),
+  ),
 ];
 
+export const CAMPAIGN_OCCASIONS = CAMPAIGN_THEMES.filter((t) => t.occasion);
+export const CAMPAIGN_COLORS = CAMPAIGN_THEMES.filter((t) => !t.occasion);
+
 export function campaignTheme(id: CampaignTheme): CampaignThemeMeta {
-  return CAMPAIGN_THEMES.find((t) => t.id === id) ?? CAMPAIGN_THEMES[CAMPAIGN_THEMES.length - 1];
+  return CAMPAIGN_THEMES.find((t) => t.id === id) ?? CAMPAIGN_THEMES.find((t) => t.id === 'wine')!;
+}
+
+/** Variables de la portada, la banda y la previa (siempre con la esencia de la campaña). */
+export function campaignSkinVars(theme: CampaignThemeMeta): Record<string, string> {
+  return {
+    '--skin-deep': theme.deep,
+    '--skin-deep-2': theme.deep2,
+    '--skin-foil': theme.foil,
+    '--skin-berry': theme.berry,
+  };
+}
+
+/** Variables con las que toda la tienda adopta la campaña mientras está vigente. */
+export function campaignPageVars(theme: CampaignThemeMeta): Record<string, string> {
+  const p = theme.palette;
+  return {
+    ...campaignSkinVars(theme),
+    '--app-primary': p.primary,
+    '--app-primary-hover': p.primaryHover,
+    '--app-primary-soft': p.primarySoft,
+    '--app-primary-ink': p.primaryInk,
+    '--app-accent': p.accent,
+    '--app-accent-soft': p.accentSoft,
+    '--app-bg': p.bg,
+    '--app-bg-subtle': p.bgSubtle,
+    '--app-border': p.border,
+    '--app-header': `color-mix(in srgb, ${p.bg} 86%, transparent)`,
+    '--app-footer': `color-mix(in srgb, ${p.bg} 94%, transparent)`,
+    '--app-ring': `color-mix(in srgb, ${p.primary} 16%, transparent)`,
+    '--app-cart-bg': `radial-gradient(80% 140% at 0% 0%, color-mix(in srgb, ${theme.deep2} 85%, transparent), transparent 60%), linear-gradient(150deg, ${theme.deep2} 0%, ${theme.deep} 100%)`,
+    '--app-cart-accent': theme.foil,
+  };
+}
+
+/** "Tu mesa navideña, lista" → ["Tu mesa navideña,", "lista"] (la última palabra va en cursiva). */
+export function splitHeadline(text: string): [string, string] {
+  const trimmed = text.trim();
+  const cut = trimmed.lastIndexOf(' ');
+  return cut > 0 ? [trimmed.slice(0, cut), trimmed.slice(cut + 1)] : ['', trimmed];
+}
+
+/** Momento exacto (hora local) en que empieza el día YYYY-MM-DD. */
+export function startOfDayIso(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export interface Countdown {
+  days: number;
+  hours: number;
+  minutes: number;
+}
+
+/** Tiempo que falta hasta `target` (nunca negativo). */
+export function countdownTo(target: Date, now = new Date()): Countdown {
+  const ms = Math.max(0, target.getTime() - now.getTime());
+  const totalMinutes = Math.floor(ms / 60_000);
+  return {
+    days: Math.floor(totalMinutes / 1440),
+    hours: Math.floor((totalMinutes % 1440) / 60),
+    minutes: totalMinutes % 60,
+  };
 }
 
 export interface Campaign {

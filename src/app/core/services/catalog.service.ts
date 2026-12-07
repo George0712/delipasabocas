@@ -3,6 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Campaign, campaignStatus, isAnnounced, todayIso } from '../models/campaign.model';
 import { Product, ProductCategory } from '../models/product.model';
 import { CampaignService } from './campaign.service';
+import { CampaignSkinService } from './campaign-skin.service';
 import { ProductService } from './product.service';
 
 export interface CampaignSection {
@@ -66,6 +67,11 @@ export class CatalogService {
         .find((section) => section.products.length > 0) ?? null
     );
   });
+
+  constructor() {
+    // Con campaña vigente, toda la tienda toma su personalidad.
+    inject(CampaignSkinService).follow(this.liveCampaigns);
+  }
 
   load(): Promise<void> {
     this.loadPromise ??= this.fetch();
