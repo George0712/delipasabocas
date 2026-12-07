@@ -504,4 +504,6 @@ where not exists (select 1 from public.products where kind = 'combo');
 -- ver supabase/migrations/20261212_precios_y_limites.sql
 -- Reintento de avisos push (pg_cron) y cambio de estado en un solo paso:
 -- ver supabase/migrations/20261213_reintentos_push_y_estados.sql
+-- Aviso «Próximamente» de campañas y una sola campaña activa a la vez:
+-- ver supabase/migrations/20261214_campanas_anuncio_una_a_la_vez.sql
 -- ---------------------------------------------------------------------

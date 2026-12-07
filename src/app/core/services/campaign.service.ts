@@ -1,29 +1,51 @@
 import { inject, Injectable } from '@angular/core';
 
 import {
+  addDaysIso,
   Campaign,
   CampaignRow,
+  clampTeaserDays,
   mapCampaignRow,
+  MAX_TEASER_DAYS,
   todayIso,
 } from '../models/campaign.model';
 import { SupabaseService } from './supabase.service';
 
 const TABLE = 'campaigns';
 
+/** Postgres: violación de la regla de exclusión (dos campañas activas que se cruzan). */
+const EXCLUSION_VIOLATION = '23P01';
+
+/** La base de datos rechazó guardar porque se cruza con otra campaña activa. */
+export class CampaignOverlapError extends Error {
+  constructor() {
+    super('campaign_overlap');
+    this.name = 'CampaignOverlapError';
+  }
+}
+
+function campaignError(error: { code?: string; message: string }): Error {
+  return error.code === EXCLUSION_VIOLATION ? new CampaignOverlapError() : new Error(error.message);
+}
+
 @Injectable({ providedIn: 'root' })
 export class CampaignService {
   private readonly supabase = inject(SupabaseService);
 
-  /** Campañas activas cuya fecha incluye hoy (lectura pública). */
-  async getLive(): Promise<Campaign[]> {
+  /**
+   * Lo que la tienda puede mostrar hoy: la campaña vigente y las que
+   * empiezan dentro del máximo de días de aviso (cada una decide después
+   * con sus propios días si ya se anuncia).
+   */
+  async getForStorefront(): Promise<Campaign[]> {
     const today = todayIso();
     const { data, error } = await this.supabase.client
       .from(TABLE)
       .select('*')
       .eq('active', true)
-      .lte('starts_on', today)
       .gte('ends_on', today)
-      .order('ends_on', { ascending: true });
+      .lte('starts_on', addDaysIso(today, MAX_TEASER_DAYS))
+      .order('starts_on', { ascending: true });
 
     if (error) {
       throw new Error(error.message);
@@ -53,6 +75,7 @@ export class CampaignService {
       starts_on: campaign.startsOn,
       ends_on: campaign.endsOn,
       active: campaign.active,
+      teaser_days: clampTeaserDays(campaign.teaserDays),
     };
 
     const query = campaign.id
@@ -61,7 +84,7 @@ export class CampaignService {
 
     const { data, error } = await query.select('*').single();
     if (error) {
-      throw new Error(error.message);
+      throw campaignError(error);
     }
     return mapCampaignRow(data as CampaignRow);
   }
@@ -74,7 +97,7 @@ export class CampaignService {
       .select('*')
       .single();
     if (error) {
-      throw new Error(error.message);
+      throw campaignError(error);
     }
     return mapCampaignRow(data as CampaignRow);
   }

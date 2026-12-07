@@ -103,6 +103,18 @@ export function formatFriendlyDate(value: string | null | undefined, today = new
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
+/** Fecha ISO (YYYY-MM-DD) corta: "9 dic". */
+export function formatShortDate(value: string | null | undefined): string {
+  if (!value) {
+    return '';
+  }
+  const [y, m, d] = value.split('T')[0].split('-').map(Number);
+  if (!y || !m || !d) {
+    return value;
+  }
+  return `${d} ${MONTHS[m - 1].slice(0, 3)}`;
+}
+
 /** Marca de tiempo corta: "Hoy, 2:15 p. m." · "Ayer, 9:00 a. m." · "6 dic, 2:15 p. m.". */
 export function formatStampCo(value: string | null | undefined, today = new Date()): string {
   if (!value) {

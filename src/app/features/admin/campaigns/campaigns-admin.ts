@@ -12,6 +12,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 
 import {
+  addDaysIso,
   Campaign,
   CAMPAIGN_STATUS_LABELS,
   CAMPAIGN_THEMES,
@@ -19,10 +20,16 @@ import {
   CampaignStatus,
   campaignTheme,
   CampaignTheme,
+  campaignsOverlap,
+  clampTeaserDays,
+  DEFAULT_TEASER_DAYS,
+  findActiveOverlap,
+  teaserStartsOn,
   todayIso,
 } from '../../../core/models/campaign.model';
 import { Product } from '../../../core/models/product.model';
-import { CampaignService } from '../../../core/services/campaign.service';
+import { CampaignOverlapError, CampaignService } from '../../../core/services/campaign.service';
+import { formatDateCo } from '../../../shared/utils/format';
 import { ProductService } from '../../../core/services/product.service';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
 import { AdmSheet } from '../shared/adm-sheet';
@@ -46,7 +53,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
     <div class="adm-pagehead">
       <div>
         <h1 class="adm-heading">Campañas</h1>
-        <p class="adm-subheading">Fechas especiales con banner y combos propios, y cupones de domicilio gratis.</p>
+        <p class="adm-subheading">Fechas especiales con banner y combos propios (una a la vez), y cupones de domicilio gratis.</p>
       </div>
       <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
         <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
@@ -61,7 +68,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
       <ol class="adm-steps">
         <li>
           <span class="adm-step-num" aria-hidden="true">1</span>
-          <span>Crea la campaña con sus fechas de inicio y fin.</span>
+          <span>Crea la campaña con sus fechas. Solo puede haber una activa a la vez: sus fechas no pueden cruzarse con las de otra.</span>
         </li>
         <li>
           <span class="adm-step-num" aria-hidden="true">2</span>
@@ -72,11 +79,11 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
         </li>
         <li>
           <span class="adm-step-num" aria-hidden="true">3</span>
-          <span>Mientras esté vigente, tus clientes verán el banner y la sección especial.</span>
+          <span>Unos días antes se anuncia como «Próximamente»: tus clientes ven los combos y sus precios, pero aún no pueden pedirlos.</span>
         </li>
         <li>
           <span class="adm-step-num" aria-hidden="true">4</span>
-          <span>Al terminar, esos combos se ocultan solos.</span>
+          <span>Mientras esté vigente, verán el banner y la sección especial. Al terminar, esos combos se ocultan solos.</span>
         </li>
       </ol>
     </section>
@@ -114,6 +121,9 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
                   {{ statusLabels[statusOf(campaign)] }}
                 </span>
               </div>
+              @if (announceLine(campaign); as line) {
+                <p class="adm-text-secondary text-xs">{{ line }}</p>
+              }
               <p class="adm-text-muted text-xs">
                 {{ productCount(campaign.id) }}
                 {{ productCount(campaign.id) === 1 ? 'combo asignado' : 'combos asignados' }}
@@ -220,6 +230,32 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
                 </label>
               </div>
 
+              @if (overlap(); as other) {
+                <p class="adm-alert adm-alert-warning text-xs" role="alert">
+                  Se cruza con «{{ other.name }}» ({{ other.startsOn | dateCo }} → {{ other.endsOn | dateCo }}).
+                  Solo puede haber una campaña activa a la vez: cambia las fechas o pausa una de las dos.
+                </p>
+              }
+
+              <div>
+                <span class="adm-label" id="teaser-days-label">Anunciar antes como «Próximamente»</span>
+                <div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="teaser-days-label">
+                  @for (option of teaserOptions(); track option.days) {
+                    <button
+                      type="button"
+                      role="radio"
+                      class="adm-chip text-xs"
+                      [class.adm-chip-active]="form.controls.teaserDays.value === option.days"
+                      [attr.aria-checked]="form.controls.teaserDays.value === option.days"
+                      (click)="form.controls.teaserDays.setValue(option.days)"
+                    >
+                      {{ option.label }}
+                    </button>
+                  }
+                </div>
+                <p class="adm-text-muted mt-1.5 text-xs">{{ teaserHint() }}</p>
+              </div>
+
               <label class="adm-checkbox-row">
                 <span class="adm-text-secondary text-sm font-medium">Activa (se muestra en las fechas indicadas)</span>
                 <input type="checkbox" formControlName="active" />
@@ -231,7 +267,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
 
               <div class="flex justify-end gap-2 pt-2">
                 <button type="button" (click)="sheet.dismiss()" class="adm-btn-ghost">Cancelar</button>
-                <button type="submit" [disabled]="form.invalid || saving()" class="adm-btn-primary disabled:opacity-40">
+                <button type="submit" [disabled]="form.invalid || saving() || !!overlap()" class="adm-btn-primary disabled:opacity-40">
                   {{ saving() ? 'Guardando...' : editingId() ? 'Guardar' : 'Crear campaña' }}
                 </button>
               </div>
@@ -269,10 +305,39 @@ export class CampaignsAdmin implements OnInit {
     startsOn: ['', Validators.required],
     endsOn: ['', Validators.required],
     active: [true],
+    teaserDays: [DEFAULT_TEASER_DAYS],
   });
 
   readonly preview = toSignal(this.form.valueChanges, { initialValue: this.form.getRawValue() });
   readonly previewTheme = computed(() => campaignTheme(this.preview().theme ?? 'wine'));
+
+  /** Otra campaña activa que se cruza con las fechas del formulario. */
+  readonly overlap = computed<Campaign | null>(() => {
+    const v = this.preview();
+    if (!v.startsOn || !v.endsOn || v.endsOn < v.startsOn) {
+      return null;
+    }
+    return findActiveOverlap(
+      { id: this.editingId(), startsOn: v.startsOn, endsOn: v.endsOn, active: !!v.active },
+      this.campaigns(),
+    );
+  });
+
+  readonly teaserOptions = computed(() => {
+    const current = clampTeaserDays(this.preview().teaserDays ?? DEFAULT_TEASER_DAYS);
+    const days = [...new Set([0, 3, DEFAULT_TEASER_DAYS, 14, current])].sort((a, b) => a - b);
+    return days.map((d) => ({ days: d, label: d === 0 ? 'Sin aviso' : d === 1 ? '1 día' : `${d} días` }));
+  });
+
+  readonly teaserHint = computed(() => {
+    const v = this.preview();
+    const days = clampTeaserDays(v.teaserDays ?? DEFAULT_TEASER_DAYS);
+    if (days === 0 || !v.startsOn) {
+      return 'Aparece de sorpresa el día que empieza.';
+    }
+    const from = addDaysIso(v.startsOn, -days);
+    return `Tus clientes la verán desde el ${formatDateCo(from)} con sus combos y precios, sin poder pedirlos hasta el ${formatDateCo(v.startsOn)}.`;
+  });
 
   async ngOnInit(): Promise<void> {
     try {
@@ -303,6 +368,7 @@ export class CampaignsAdmin implements OnInit {
   statusBadge(status: CampaignStatus): string {
     const map: Record<CampaignStatus, string> = {
       live: 'adm-badge adm-badge-success',
+      announced: 'adm-badge adm-badge-accent',
       scheduled: 'adm-badge adm-badge-info',
       ended: 'adm-badge adm-badge-muted',
       paused: 'adm-badge adm-badge-warning',
@@ -314,9 +380,32 @@ export class CampaignsAdmin implements OnInit {
     return this.products().filter((p) => p.campaignId === campaignId).length;
   }
 
+  /** Qué ve el cliente antes de que empiece (solo programadas o anunciadas). */
+  announceLine(campaign: Campaign): string | null {
+    const status = this.statusOf(campaign);
+    if (status !== 'scheduled' && status !== 'announced') {
+      return null;
+    }
+    const from = teaserStartsOn(campaign);
+    if (!from) {
+      return 'Sin aviso previo: aparece el día que empieza.';
+    }
+    return status === 'announced'
+      ? 'Tus clientes ya la ven como «Próximamente».'
+      : `Se anuncia como «Próximamente» desde el ${formatDateCo(from)}.`;
+  }
+
   openCreate(): void {
-    const today = todayIso();
-    const inTwoWeeks = todayIso(new Date(Date.now() + 14 * 86_400_000));
+    // Propone dos semanas que no se crucen con las campañas activas.
+    let startsOn = todayIso();
+    let endsOn = addDaysIso(startsOn, 14);
+    const byStart = [...this.campaigns()].sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+    for (const other of byStart) {
+      if (other.active && campaignsOverlap(other, { startsOn, endsOn })) {
+        startsOn = addDaysIso(other.endsOn, 1);
+        endsOn = addDaysIso(startsOn, 14);
+      }
+    }
     this.error.set(null);
     this.editingId.set(null);
     this.form.reset({
@@ -325,9 +414,10 @@ export class CampaignsAdmin implements OnInit {
       message: '',
       emoji: '🎁',
       theme: 'wine',
-      startsOn: today,
-      endsOn: inTwoWeeks,
+      startsOn,
+      endsOn,
       active: true,
+      teaserDays: DEFAULT_TEASER_DAYS,
     });
     this.showForm.set(true);
   }
@@ -344,6 +434,7 @@ export class CampaignsAdmin implements OnInit {
       startsOn: campaign.startsOn,
       endsOn: campaign.endsOn,
       active: campaign.active,
+      teaserDays: campaign.teaserDays,
     });
     this.showForm.set(true);
   }
@@ -375,6 +466,9 @@ export class CampaignsAdmin implements OnInit {
       this.error.set('La fecha final debe ser igual o posterior a la inicial.');
       return;
     }
+    if (this.overlap()) {
+      return;
+    }
 
     this.saving.set(true);
     this.error.set(null);
@@ -387,19 +481,37 @@ export class CampaignsAdmin implements OnInit {
       this.closeSheet();
     } catch (err) {
       console.error(err);
-      this.error.set('No se pudo guardar la campaña. Verifica la conexión y la migración.');
+      this.error.set(
+        err instanceof CampaignOverlapError
+          ? 'Se cruza con otra campaña activa. Solo puede haber una a la vez: cambia las fechas o pausa la otra.'
+          : 'No se pudo guardar la campaña. Verifica la conexión y la migración.',
+      );
     } finally {
       this.saving.set(false);
     }
   }
 
   async toggle(campaign: Campaign): Promise<void> {
+    if (!campaign.active) {
+      const other = findActiveOverlap({ ...campaign, active: true }, this.campaigns());
+      if (other) {
+        this.notice.set(
+          `No se puede activar «${campaign.name}»: se cruza con «${other.name}», que está activa. Pausa esa o cambia las fechas.`,
+        );
+        return;
+      }
+    }
+    this.notice.set(null);
     try {
       const updated = await this.campaignService.setActive(campaign.id, !campaign.active);
       this.campaigns.update((list) => list.map((c) => (c.id === updated.id ? updated : c)));
     } catch (err) {
       console.error(err);
-      this.notice.set('No se pudo cambiar el estado de la campaña.');
+      this.notice.set(
+        err instanceof CampaignOverlapError
+          ? `No se puede activar «${campaign.name}»: se cruza con otra campaña activa.`
+          : 'No se pudo cambiar el estado de la campaña.',
+      );
     }
   }
 

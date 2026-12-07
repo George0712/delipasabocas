@@ -24,6 +24,7 @@ export type ProductCardLayout = 'row' | 'featured';
       class="app-product"
       [class.app-product-featured]="layout() === 'featured'"
       [class.app-product-selected]="quantity() > 0"
+      [class.app-product-soon]="!!availableFrom()"
       [style.--app-accent-card]="accent()"
     >
       <div class="app-photo" [class.app-photo-loaded]="loaded()">
@@ -53,7 +54,12 @@ export type ProductCardLayout = 'row' | 'featured';
             }
           </div>
 
-          @if (quantity() === 0) {
+          @if (availableFrom(); as from) {
+            <span class="app-soon-pill">
+              <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>
+              {{ from }}
+            </span>
+          } @else if (quantity() === 0) {
             <button
               type="button"
               class="app-add-btn"
@@ -95,6 +101,11 @@ export class ProductCard {
   readonly accent = input<string | null>(null);
   /** Degradado de campaña que tiñe la foto (opcional). */
   readonly tileGradient = input<string | null>(null);
+  /**
+   * Producto anunciado que aún no se vende: muestra este rótulo
+   * («Desde el 9 dic») en lugar del botón de agregar.
+   */
+  readonly availableFrom = input<string | null>(null);
 
   readonly add = output<void>();
   readonly remove = output<void>();

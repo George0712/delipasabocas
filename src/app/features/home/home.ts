@@ -15,6 +15,7 @@ import {
   campaignTheme,
   CampaignThemeMeta,
   daysLeft,
+  daysUntilStart,
 } from '../../core/models/campaign.model';
 import {
   isCombo,
@@ -30,7 +31,8 @@ import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp
 import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
-import { whatsappHomeMessage } from '../../shared/utils/whatsapp-messages';
+import { formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
+import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
 
 const SHEET_CLOSE_THRESHOLD = 110;
 
@@ -122,6 +124,11 @@ const SHEET_CLOSE_THRESHOLD = 110;
               </button>
             </div>
           </section>
+
+          <!-- Sin campaña vigente: el aviso de la próxima va bajo la foto -->
+          @if (upcoming(); as next) {
+            <ng-container *ngTemplateOutlet="teaser; context: { $implicit: next }" />
+          }
         }
 
         <!-- Entradas a cada línea -->
@@ -175,6 +182,13 @@ const SHEET_CLOSE_THRESHOLD = 110;
               }
             </div>
           </section>
+        }
+
+        <!-- Con campaña vigente: el aviso de la siguiente va después de ella -->
+        @if (sections().length > 0) {
+          @if (upcoming(); as next) {
+            <ng-container *ngTemplateOutlet="teaser; context: { $implicit: next }" />
+          }
         }
 
         @if (!catalog.loaded()) {
@@ -267,6 +281,61 @@ const SHEET_CLOSE_THRESHOLD = 110;
             }
           </section>
         }
+
+        <!-- Aviso «Próximamente»: combos visibles, todavía sin vender -->
+        <ng-template #teaser let-next>
+          <section
+            class="app-teaser scroll-mt-20"
+            [class.app-teaser-after]="sections().length > 0"
+            [id]="'proximamente-' + next.campaign.id"
+            [attr.aria-labelledby]="'teaser-title-' + next.campaign.id"
+          >
+            <article class="app-teaser-card app-grain" [style.background]="themeOf(next.campaign).gradient">
+              <span class="app-teaser-emoji" aria-hidden="true">{{ next.campaign.emoji }}</span>
+              <p class="app-teaser-tag"><i aria-hidden="true"></i>Próximamente</p>
+              <p class="app-teaser-kicker">{{ next.campaign.name }}</p>
+              <h2 [id]="'teaser-title-' + next.campaign.id" class="app-teaser-title">{{ next.campaign.headline }}</h2>
+              @if (next.campaign.message) {
+                <p class="app-teaser-msg">{{ next.campaign.message }}</p>
+              }
+              <div class="app-teaser-when">
+                <span class="app-teaser-count" aria-hidden="true">
+                  <b>{{ daysToStart(next.campaign) }}</b>
+                  <small>{{ daysToStart(next.campaign) === 1 ? 'día' : 'días' }}</small>
+                </span>
+                <p>
+                  <span class="block font-semibold text-white">{{ startsLabel(next.campaign) }}</span>
+                  <span class="block">Desde ese día puedes pedir sus combos.</span>
+                </p>
+              </div>
+            </article>
+
+            <div class="app-carousel app-stagger mt-4">
+              @for (product of next.products; track product.id) {
+                <app-product-card
+                  layout="featured"
+                  [product]="product"
+                  [accent]="themeOf(next.campaign).accent"
+                  [tileGradient]="themeOf(next.campaign).gradient"
+                  [availableFrom]="'Desde el ' + shortDate(next.campaign.startsOn)"
+                />
+              }
+            </div>
+
+            <div class="app-teaser-notify">
+              <p class="app-text-muted text-[13px] leading-snug">
+                <span class="app-text block font-semibold">¿Te avisamos el primer día?</span>
+                Escríbenos y te contamos apenas se puedan pedir.
+              </p>
+              <app-whatsapp-button
+                class="shrink-0"
+                label="Avísame"
+                variant="soft"
+                [message]="teaserMessage(next.campaign)"
+              />
+            </div>
+          </section>
+        </ng-template>
 
         <ng-template #soon>
           <div class="app-card px-5 py-8 text-center">
@@ -419,6 +488,7 @@ export class Home implements OnInit {
   readonly party = this.categoryMeta('party');
   readonly breakfast = this.categoryMeta('breakfast');
   readonly sections = this.catalog.campaignSections;
+  readonly upcoming = this.catalog.upcoming;
 
   readonly partyPhoto = OWN_PHOTOS.picadaFrita;
   readonly breakfastPhoto = OWN_PHOTOS.deditosCrudos.small;
@@ -494,6 +564,25 @@ export class Home implements OnInit {
       return 'Termina mañana';
     }
     return `Quedan ${days} días`;
+  }
+
+  daysToStart(campaign: Campaign): number {
+    return Math.max(1, daysUntilStart(campaign));
+  }
+
+  /** "Empieza el martes 9 de diciembre" · "Empieza mañana, martes 9 dic". */
+  startsLabel(campaign: Campaign): string {
+    const friendly = formatFriendlyDate(campaign.startsOn);
+    const lower = friendly.charAt(0).toLowerCase() + friendly.slice(1);
+    return friendly.startsWith('Mañana') ? `Empieza ${lower}` : `Empieza el ${lower}`;
+  }
+
+  shortDate(iso: string): string {
+    return formatShortDate(iso);
+  }
+
+  teaserMessage(campaign: Campaign): string {
+    return whatsappTeaserMessage(campaign.name, `desde el ${formatShortDate(campaign.startsOn)}`);
   }
 
   scrollTo(id: string): void {

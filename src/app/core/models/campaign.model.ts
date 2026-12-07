@@ -1,7 +1,11 @@
 /**
  * Campañas para fechas especiales (Día de la Madre, Navidad, Amor y
  * Amistad...). Mientras están vigentes muestran un banner y una sección
- * especial con sus combos en el catálogo.
+ * especial con sus combos en el catálogo. Unos días antes de empezar se
+ * anuncian como «Próximamente» (sus combos se ven, pero no se venden).
+ *
+ * Solo puede haber una campaña activa a la vez: dos activas no pueden
+ * cruzar sus fechas (la base de datos lo impide).
  */
 export type CampaignTheme = 'rose' | 'gold' | 'emerald' | 'violet' | 'ocean' | 'wine';
 
@@ -40,8 +44,13 @@ export interface Campaign {
   startsOn: string;
   endsOn: string;
   active: boolean;
+  /** Días antes de empezar en que se anuncia como «Próximamente» (0 = sin aviso). */
+  teaserDays: number;
   createdAt?: string;
 }
+
+export const DEFAULT_TEASER_DAYS = 7;
+export const MAX_TEASER_DAYS = 30;
 
 export interface CampaignRow {
   id: string;
@@ -53,6 +62,7 @@ export interface CampaignRow {
   starts_on: string;
   ends_on: string;
   active: boolean;
+  teaser_days?: number | null;
   created_at?: string;
 }
 
@@ -70,6 +80,7 @@ export function mapCampaignRow(row: CampaignRow): Campaign {
     startsOn: row.starts_on,
     endsOn: row.ends_on,
     active: row.active,
+    teaserDays: clampTeaserDays(row.teaser_days ?? DEFAULT_TEASER_DAYS),
     createdAt: row.created_at,
   };
 }
@@ -82,11 +93,76 @@ export function todayIso(date = new Date()): string {
   return `${y}-${m}-${d}`;
 }
 
-export type CampaignStatus = 'live' | 'scheduled' | 'ended' | 'paused';
+export function clampTeaserDays(days: number): number {
+  const value = Math.round(Number(days));
+  if (!Number.isFinite(value)) {
+    return DEFAULT_TEASER_DAYS;
+  }
+  return Math.min(MAX_TEASER_DAYS, Math.max(0, value));
+}
+
+/** Suma días a una fecha YYYY-MM-DD (sin saltos por zona horaria). */
+export function addDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return todayIso(new Date(y, m - 1, d + days));
+}
+
+/** Días entre dos fechas YYYY-MM-DD (b − a). */
+export function daysBetween(a: string, b: string): number {
+  const from = new Date(`${a}T00:00:00`);
+  const to = new Date(`${b}T00:00:00`);
+  return Math.round((to.getTime() - from.getTime()) / 86_400_000);
+}
+
+/** Primer día en que la tienda muestra el aviso, o null si no se anuncia. */
+export function teaserStartsOn(campaign: Campaign): string | null {
+  return campaign.teaserDays > 0 ? addDaysIso(campaign.startsOn, -campaign.teaserDays) : null;
+}
+
+/** ¿La tienda la está anunciando hoy como «Próximamente»? */
+export function isAnnounced(campaign: Campaign, today = todayIso()): boolean {
+  const from = teaserStartsOn(campaign);
+  return campaign.active && from !== null && today >= from && today < campaign.startsOn;
+}
+
+/** Días que faltan para que empiece (0 = empieza hoy). */
+export function daysUntilStart(campaign: Campaign, today = todayIso()): number {
+  return Math.max(0, daysBetween(today, campaign.startsOn));
+}
+
+/** Las fechas de las dos campañas comparten al menos un día. */
+export function campaignsOverlap(
+  a: Pick<Campaign, 'startsOn' | 'endsOn'>,
+  b: Pick<Campaign, 'startsOn' | 'endsOn'>,
+): boolean {
+  return a.startsOn <= b.endsOn && b.startsOn <= a.endsOn;
+}
+
+/**
+ * Otra campaña activa cuyas fechas se cruzan con estas (solo puede haber
+ * una activa a la vez). Null si no hay cruce o si esta queda pausada.
+ */
+export function findActiveOverlap(
+  candidate: Pick<Campaign, 'startsOn' | 'endsOn' | 'active'> & { id?: string | null },
+  campaigns: Campaign[],
+): Campaign | null {
+  if (!candidate.active) {
+    return null;
+  }
+  return (
+    campaigns.find((c) => c.active && c.id !== candidate.id && campaignsOverlap(c, candidate)) ??
+    null
+  );
+}
+
+export type CampaignStatus = 'live' | 'announced' | 'scheduled' | 'ended' | 'paused';
 
 export function campaignStatus(campaign: Campaign, today = todayIso()): CampaignStatus {
   if (!campaign.active) {
     return 'paused';
+  }
+  if (isAnnounced(campaign, today)) {
+    return 'announced';
   }
   if (today < campaign.startsOn) {
     return 'scheduled';
@@ -99,6 +175,7 @@ export function campaignStatus(campaign: Campaign, today = todayIso()): Campaign
 
 export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
   live: 'Vigente',
+  announced: 'Anunciada',
   scheduled: 'Programada',
   ended: 'Finalizada',
   paused: 'Pausada',
@@ -106,7 +183,5 @@ export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
 
 /** Días que faltan para que termine (0 = último día). */
 export function daysLeft(campaign: Campaign, today = todayIso()): number {
-  const end = new Date(`${campaign.endsOn}T00:00:00`);
-  const now = new Date(`${today}T00:00:00`);
-  return Math.max(0, Math.round((end.getTime() - now.getTime()) / 86_400_000));
+  return Math.max(0, daysBetween(today, campaign.endsOn));
 }

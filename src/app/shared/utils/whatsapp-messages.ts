@@ -55,3 +55,8 @@ export function whatsappTrackingMessage(orderNumber?: string): string {
   }
   return '¡Hola! Quiero consultar sobre un pedido. ¿Me pueden ayudar?';
 }
+
+/** Pide que le avisen cuando empiece una campaña anunciada. */
+export function whatsappTeaserMessage(campaignName: string, startsLabel: string): string {
+  return `¡Hola! Vi que vienen los combos de ${campaignName} (${startsLabel}). ¿Me avisan cuando ya los pueda pedir?`;
+}
