@@ -29,6 +29,11 @@ export class BusinessSettingsService {
       .catch(() => undefined);
   }
 
+  /** Vuelve a leer los ajustes (por ejemplo, el valor de freír cambió). */
+  async refresh(): Promise<void> {
+    this.applyToCache(await this.get());
+  }
+
   private fallback(): BusinessSettings {
     return {
       nequi: environment.business.nequi,

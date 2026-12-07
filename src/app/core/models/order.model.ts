@@ -122,6 +122,8 @@ export interface Order {
   couponCode?: string | null;
   /** Domicilio que se regaló con el cupón (shippingCost ya queda en 0). */
   shippingDiscount?: number;
+  /** Punto con el que se cotizó el domicilio (el servidor lo recalcula). */
+  deliveryPoint?: { lat: number; lng: number } | null;
   createdAt?: string;
   updatedAt?: string;
 }

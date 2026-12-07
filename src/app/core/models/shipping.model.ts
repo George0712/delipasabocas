@@ -30,6 +30,8 @@ export type ShippingZone =
 
 export interface ShippingQuote {
   cost: number;
+  /** Punto con el que se calculó (el servidor recalcula el domicilio con él). */
+  point: { lat: number; lng: number } | null;
   distanceKm: number | null;
   zone: ShippingZone;
   label: string;

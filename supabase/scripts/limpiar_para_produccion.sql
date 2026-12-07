@@ -42,6 +42,10 @@ begin
   if to_regclass('public.coupons') is not null then
     update public.coupons set used_count = 0 where used_count <> 0;
   end if;
+  -- Intentos de las pruebas (límites por IP y cupones ya validados).
+  if to_regclass('public.rate_limit_hits') is not null then
+    delete from public.rate_limit_hits;
+  end if;
 end;
 $$;
 

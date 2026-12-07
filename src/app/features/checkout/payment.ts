@@ -12,8 +12,10 @@ import { BusinessSettings } from '../../core/models/business-settings.model';
 import { Order, PaymentMethod } from '../../core/models/order.model';
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CouponProblem } from '../../core/models/coupon.model';
-import { couponProblemMessage } from '../../core/services/coupon.service';
-import { OrderRejectedError, OrderService } from '../../core/services/order.service';
+import { CartService } from '../../core/services/cart.service';
+import { CatalogService } from '../../core/services/catalog.service';
+import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
+import { OrderRejectedError, OrderService, ServerPrices } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
@@ -99,6 +101,9 @@ import {
 export class Payment implements OnInit {
   private readonly orderService = inject(OrderService);
   private readonly settingsService = inject(BusinessSettingsService);
+  private readonly coupons = inject(CouponService);
+  private readonly catalog = inject(CatalogService);
+  private readonly cart = inject(CartService);
   private readonly router = inject(Router);
   protected readonly orderState = inject(OrderStateService);
 
@@ -163,6 +168,26 @@ export class Payment implements OnInit {
     this.submitting.set(true);
     this.error.set(null);
 
+    // El cupón se confirma con el celular justo antes de pedir: así el
+    // servidor sabe que este número puede usarlo.
+    const coupon = this.orderState.shippingDiscount() > 0 ? this.orderState.coupon() : null;
+    if (coupon) {
+      try {
+        const check = await this.coupons.check(coupon.code, this.orderState.subtotal(), delivery.customerPhone);
+        if (!check.valid) {
+          this.orderState.setCoupon(null);
+          this.error.set(
+            `${couponProblemMessage(check.reason, check.minSubtotal)} Quitamos el cupón: revisa el total y vuelve a intentarlo.`,
+          );
+          this.submitting.set(false);
+          return;
+        }
+      } catch (err) {
+        // Sin conexión: el pedido de abajo fallará con su propio mensaje.
+        console.warn('No se pudo confirmar el cupón', err);
+      }
+    }
+
     const order: Order = {
       customerName: delivery.customerName,
       customerPhone: delivery.customerPhone,
@@ -180,6 +205,7 @@ export class Payment implements OnInit {
       fried: this.orderState.items().some((item) => isFryServiceItem(item)),
       // Sin domicilio que regalar el cupón no se envía (no gasta un uso).
       couponCode: this.orderState.shippingDiscount() > 0 ? (this.orderState.coupon()?.code ?? null) : null,
+      deliveryPoint: this.orderState.shippingPoint(),
     };
 
     try {
@@ -205,6 +231,25 @@ export class Payment implements OnInit {
         this.error.set(
           `${couponProblemMessage(err.detail as CouponProblem, null)} Quitamos el cupón: revisa el total y vuelve a intentarlo.`,
         );
+      } else if (err instanceof OrderRejectedError && err.reason === 'price_changed') {
+        await this.applyServerPrices(err.serverPrices());
+      } else if (err instanceof OrderRejectedError && err.reason === 'product_unavailable') {
+        await this.refreshCart();
+        if (!this.orderState.hasItems()) {
+          this.router.navigate(['/']);
+          return;
+        }
+        this.error.set(
+          `“${err.detail ?? 'Un producto'}” ya no está disponible y lo quitamos de tu pedido. Revisa el total y confírmalo de nuevo.`,
+        );
+      } else if (err instanceof OrderRejectedError && err.reason === 'too_many_pending') {
+        this.error.set(
+          'Ya tienes pedidos pendientes de pago con este celular. Envía el comprobante de esos o escríbenos por WhatsApp.',
+        );
+      } else if (err instanceof OrderRejectedError && err.reason === 'rate_limited') {
+        this.error.set('Recibimos varios pedidos seguidos desde tu conexión. Espera un rato o escríbenos por WhatsApp.');
+      } else if (err instanceof OrderRejectedError && err.reason === 'invalid_order') {
+        this.error.set('Revisa los datos de tu pedido e inténtalo de nuevo.');
       } else {
         this.error.set(
           'No pudimos registrar tu pedido. Verifica tu conexión e inténtalo de nuevo.',
@@ -213,5 +258,28 @@ export class Payment implements OnInit {
     } finally {
       this.submitting.set(false);
     }
+  }
+
+  /** Vuelve a armar el pedido con los precios y ajustes actuales del negocio. */
+  private async refreshCart(): Promise<void> {
+    await Promise.all([this.catalog.reload(), this.settingsService.refresh().catch(() => undefined)]);
+    this.cart.commit();
+  }
+
+  /**
+   * El servidor cobra con sus precios: se muestran los mismos antes de que
+   * el cliente confirme otra vez (nunca se cobra algo distinto a lo que vio).
+   */
+  private async applyServerPrices(prices: ServerPrices | null): Promise<void> {
+    await this.refreshCart();
+    if (prices && Number.isFinite(prices.shipping)) {
+      this.orderState.setShippingCost(prices.shipping);
+    }
+    const stillDiffers = !!prices && prices.subtotal !== this.orderState.subtotal();
+    this.error.set(
+      stillDiffers
+        ? 'Los precios cambiaron y no pudimos actualizarlos aquí. Escríbenos por WhatsApp para confirmar tu pedido.'
+        : 'Actualizamos el valor de tu pedido. Revisa el total y confírmalo de nuevo.',
+    );
   }
 }

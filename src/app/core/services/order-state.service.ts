@@ -47,6 +47,7 @@ export class OrderStateService {
   private readonly _paymentMethod = signal<PaymentMethod>('nequi');
   private readonly _shippingCost = signal<number>(0);
   private readonly _shippingLabel = signal<string>('Según dirección');
+  private readonly _shippingPoint = signal<{ lat: number; lng: number } | null>(null);
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
   private readonly _coupon = signal<AppliedCoupon | null>(null);
 
@@ -60,6 +61,7 @@ export class OrderStateService {
   readonly paymentMethod = this._paymentMethod.asReadonly();
   readonly shippingCost = this._shippingCost.asReadonly();
   readonly shippingLabel = this._shippingLabel.asReadonly();
+  readonly shippingPoint = this._shippingPoint.asReadonly();
   readonly confirmedOrder = this._confirmedOrder.asReadonly();
   readonly coupon = this._coupon.asReadonly();
   readonly cart = this._cart.asReadonly();
@@ -109,9 +111,15 @@ export class OrderStateService {
     this._items.set(items.filter((item) => item.quantity > 0));
   }
 
-  setShipping(cost: number, label: string): void {
+  setShipping(cost: number, label: string, point: { lat: number; lng: number } | null = null): void {
     this._shippingCost.set(Math.max(0, cost));
     this._shippingLabel.set(label);
+    this._shippingPoint.set(point);
+  }
+
+  /** El servidor recalculó el domicilio: se muestra su valor con la misma zona. */
+  setShippingCost(cost: number): void {
+    this._shippingCost.set(Math.max(0, cost));
   }
 
   setCoupon(coupon: AppliedCoupon | null): void {

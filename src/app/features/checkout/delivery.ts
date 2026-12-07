@@ -585,7 +585,11 @@ export class Delivery implements OnInit {
       return;
     }
     try {
-      const result = await this.coupons.check(applied.code, this.orderState.subtotal());
+      const result = await this.coupons.check(
+        applied.code,
+        this.orderState.subtotal(),
+        this.form.controls.customerPhone.value,
+      );
       if (!result.valid && this.orderState.coupon()?.code === applied.code) {
         this.orderState.setCoupon(null);
         this.couponCode.set(applied.code);
@@ -615,7 +619,7 @@ export class Delivery implements OnInit {
     const place = this.selectedPlace();
     if (place && matchesPlace(trimmed, place)) {
       const quote = this.shippingService.estimateAt(place, place.city || undefined);
-      this.orderState.setShipping(quote.cost, quote.label);
+      this.orderState.setShipping(quote.cost, quote.label, quote.point);
       this.quotedAddress = trimmed;
       this.shippingLoading.set(false);
       return Promise.resolve();
@@ -627,7 +631,7 @@ export class Delivery implements OnInit {
         const quote = await this.shippingService.estimate(trimmed);
         // Una respuesta lenta de una dirección anterior no pisa la actual.
         if (seq === this.quoteSeq) {
-          this.orderState.setShipping(quote.cost, quote.label);
+          this.orderState.setShipping(quote.cost, quote.label, quote.point);
           this.quotedAddress = trimmed;
         }
       } catch {
@@ -738,7 +742,7 @@ export class Delivery implements OnInit {
     this.couponChecking.set(true);
     this.couponError.set(null);
     try {
-      const result = await this.coupons.check(code, this.orderState.subtotal());
+      const result = await this.coupons.check(code, this.orderState.subtotal(), this.form.controls.customerPhone.value);
       if (result.valid) {
         this.orderState.setCoupon({ code: result.code ?? code });
         this.couponOpen.set(false);

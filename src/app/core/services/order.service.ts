@@ -72,19 +72,47 @@ export class OrderChangedError extends Error {
   }
 }
 
+const ORDER_REJECTIONS = [
+  'delivery_date_too_soon',
+  'coupon_invalid',
+  'price_changed',
+  'product_unavailable',
+  'rate_limited',
+  'too_many_pending',
+  'invalid_order',
+] as const;
+
+export type OrderRejection = (typeof ORDER_REJECTIONS)[number];
+
+/** Valores que calculó el servidor cuando no coinciden con los de la app. */
+export interface ServerPrices {
+  subtotal: number;
+  shipping: number;
+  fry: number;
+}
+
 export class OrderRejectedError extends Error {
-  readonly reason: 'delivery_date_too_soon' | 'coupon_invalid' | null;
+  readonly reason: OrderRejection | null;
 
   constructor(
     message: string,
     readonly detail: string | null,
   ) {
     super(message);
-    this.reason = /delivery_date_too_soon/.test(message)
-      ? 'delivery_date_too_soon'
-      : /coupon_invalid/.test(message)
-        ? 'coupon_invalid'
-        : null;
+    this.reason = ORDER_REJECTIONS.find((reason) => message.includes(reason)) ?? null;
+  }
+
+  /** Con price_changed el detalle trae los valores correctos. */
+  serverPrices(): ServerPrices | null {
+    if (this.reason !== 'price_changed' || !this.detail) {
+      return null;
+    }
+    try {
+      const data = JSON.parse(this.detail) as Partial<Record<keyof ServerPrices, number | string>>;
+      return { subtotal: Number(data.subtotal), shipping: Number(data.shipping), fry: Number(data.fry ?? 0) };
+    } catch {
+      return null;
+    }
   }
 }
 
@@ -116,6 +144,8 @@ export class OrderService {
         shipping_label: order.shippingLabel ?? null,
         fried: order.fried ?? false,
         coupon_code: order.couponCode ?? null,
+        delivery_lat: order.deliveryPoint?.lat ?? null,
+        delivery_lng: order.deliveryPoint?.lng ?? null,
       },
       p_items: order.items.map((item) => ({
         product_id: item.productId,

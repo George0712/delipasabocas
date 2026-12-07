@@ -48,16 +48,17 @@ export class ShippingService {
     const coords = await this.geocode(normalized);
     if (coords) {
       const distanceKm = this.haversineKm(this.config.origin, coords);
-      return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true);
+      return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, undefined, coords);
     }
 
     const hint = this.matchCityHint(normalized);
     if (hint) {
-      return this.quoteFromDistance(hint.distanceKm, hint.zone, true, hint.label);
+      return this.quoteFromDistance(hint.distanceKm, hint.zone, true, hint.label, null);
     }
 
     return {
       cost: this.roundCost(this.config.malamboReferenceCost + 6000),
+      point: null,
       distanceKm: null,
       zone: 'unknown',
       label: 'Zona por confirmar',
@@ -68,14 +69,18 @@ export class ShippingService {
   /** Cotiza con las coordenadas de una sugerencia elegida (sin geocodificar el texto). */
   estimateAt(point: { lat: number; lng: number }, placeLabel?: string): ShippingQuote {
     const distanceKm = this.haversineKm(this.config.origin, point);
-    return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, placeLabel);
+    return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, placeLabel, {
+      lat: point.lat,
+      lng: point.lng,
+    });
   }
 
   private quoteFromDistance(
     distanceKm: number,
     zone: ShippingZone,
     isEstimate: boolean,
-    placeLabel?: string,
+    placeLabel: string | undefined,
+    point: { lat: number; lng: number } | null,
   ): ShippingQuote {
     const roundedDistance = Math.round(distanceKm * 10) / 10;
     const cost = this.costForDistance(distanceKm);
@@ -83,6 +88,7 @@ export class ShippingService {
 
     return {
       cost,
+      point,
       distanceKm: roundedDistance,
       zone,
       label,
@@ -238,6 +244,7 @@ export class ShippingService {
   private emptyQuote(): ShippingQuote {
     return {
       cost: 0,
+      point: null,
       distanceKm: null,
       zone: 'unknown',
       label: 'Ingresa la dirección',

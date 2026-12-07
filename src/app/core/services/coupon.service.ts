@@ -28,10 +28,16 @@ export class CouponService {
   private readonly supabase = inject(SupabaseService);
 
   /** Valida un código para un pedido de este valor (sin domicilio). */
-  async check(code: string, subtotal: number): Promise<CouponCheck> {
+  /**
+   * Con el celular el servidor revisa que no haya usado ya el cupón y lo deja
+   * validado para crear el pedido con ese número.
+   */
+  async check(code: string, subtotal: number, phone?: string | null): Promise<CouponCheck> {
+    const digits = (phone ?? '').replace(/\D/g, '');
     const { data, error } = await this.supabase.client.rpc('check_coupon', {
       p_code: normalizeCouponCode(code),
       p_subtotal: subtotal,
+      p_phone: digits.length >= 7 ? digits : null,
     });
     if (error) {
       throw new Error(error.message);
@@ -113,6 +119,10 @@ export function couponProblemMessage(reason: CouponProblem | null, minSubtotal: 
       return minSubtotal
         ? `Este cupón aplica en pedidos desde ${formatCop(minSubtotal)}.`
         : 'Tu pedido no alcanza el mínimo de este cupón.';
+    case 'already_used':
+      return 'Ya usaste este cupón con este celular.';
+    case 'rate_limited':
+      return 'Hiciste muchos intentos seguidos. Espera unos minutos y vuelve a intentarlo.';
     default:
       return 'Ese código no existe o ya no está activo.';
   }

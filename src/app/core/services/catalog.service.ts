@@ -51,6 +51,12 @@ export class CatalogService {
     return this.loadPromise;
   }
 
+  /** Trae de nuevo productos y campañas (precios o disponibilidad cambiaron). */
+  reload(): Promise<void> {
+    this.loadPromise = this.fetch();
+    return this.loadPromise;
+  }
+
   /** Productos regulares (sin campaña) de una categoría. */
   ofCategory(category: ProductCategory): Product[] {
     return this.products().filter((p) => p.category === category && !p.campaignId);

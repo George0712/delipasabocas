@@ -72,9 +72,17 @@ export function normalizeCouponCode(value: string): string {
 }
 
 export const COUPON_CODE_PATTERN = /^[A-Z0-9_-]{3,30}$/;
+/** Los códigos nuevos tienen al menos 6 caracteres (más difíciles de adivinar). */
+export const COUPON_CODE_MIN_NEW = 6;
 
 /** Motivo por el que el servidor rechaza un cupón. */
-export type CouponProblem = 'not_found' | 'expired' | 'exhausted' | 'min_subtotal';
+export type CouponProblem =
+  | 'not_found'
+  | 'expired'
+  | 'exhausted'
+  | 'min_subtotal'
+  | 'already_used'
+  | 'rate_limited';
 
 export interface CouponCheck {
   valid: boolean;

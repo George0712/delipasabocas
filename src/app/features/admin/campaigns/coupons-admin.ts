@@ -10,6 +10,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
 import {
   Coupon,
+  COUPON_CODE_MIN_NEW,
   COUPON_CODE_PATTERN,
   COUPON_STATUS_LABELS,
   couponStatus,
@@ -289,6 +290,12 @@ export class CouponsAdmin implements OnInit {
     const v = this.form.getRawValue();
     const editing = this.editingId();
     const current = editing ? this.coupons().find((c) => c.id === editing) : undefined;
+    // Un código nuevo (o cambiado) debe ser difícil de adivinar; los que ya
+    // existían con menos caracteres se pueden seguir editando.
+    if ((!current || current.code !== v.code) && v.code.length < COUPON_CODE_MIN_NEW) {
+      this.error.set(`El código debe tener al menos ${COUPON_CODE_MIN_NEW} caracteres. Usa "Generar" para uno seguro.`);
+      return;
+    }
     if (current && v.maxUses !== null && v.maxUses < current.usedCount) {
       this.error.set(`Ya se usó ${current.usedCount} veces: los usos máximos no pueden ser menos.`);
       return;
@@ -321,7 +328,9 @@ export class CouponsAdmin implements OnInit {
       this.error.set(
         code === '23505'
           ? 'Ya existe un cupón con ese código. Usa otro.'
-          : 'No se pudo guardar el cupón. Verifica la conexión y la migración.',
+          : code === '23514' && /coupon_code_too_short/.test((err as Error).message)
+            ? `El código debe tener al menos ${COUPON_CODE_MIN_NEW} caracteres.`
+            : 'No se pudo guardar el cupón. Verifica la conexión y la migración.',
       );
     } finally {
       this.saving.set(false);
