@@ -143,16 +143,22 @@ const HERO_VISIBLE_RATIO = 0.2;
         }
 
         <!-- Lo que el cliente necesita saber antes de elegir -->
-        <ul class="app-promises" aria-label="Cómo funcionan los pedidos">
-          <li>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7.8A1.8 1.8 0 0 1 4.8 6h8.4A1.8 1.8 0 0 1 15 7.8v8.7M15 10h3.2l2.8 3.4v3.1h-6" /><circle cx="7.5" cy="17.5" r="1.9" /><circle cx="17.5" cy="17.5" r="1.9" /></svg>
-            <span><b>Domicilio {{ localShippingShort() }} en Malambo</b>Fuera, según la distancia</span>
-          </li>
-          <li>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>
-            <span><b>Pide hoy, recibe mañana</b>Preparamos con un día de anticipación</span>
-          </li>
-        </ul>
+        <div class="app-marquee" role="region" aria-label="Cómo funcionan los pedidos">
+          <ul class="sr-only">
+            @for (promise of promises(); track promise) {
+              <li>{{ promise }}</li>
+            }
+          </ul>
+          <div class="app-marquee-track" aria-hidden="true">
+            @for (copy of [0, 1]; track copy) {
+              <span class="app-marquee-group">
+                @for (promise of promises(); track promise) {
+                  <span>{{ promise }}</span><i>✦</i>
+                }
+              </span>
+            }
+          </div>
+        </div>
 
         <!-- Entradas a cada línea -->
         <nav class="app-doors" aria-label="Líneas de producto">
@@ -573,6 +579,14 @@ export class Home implements OnInit {
     const cost = Math.max(0, this.shipping().localCost);
     return cost > 0 ? formatCop(cost) : 'gratis';
   });
+
+  /** Lo que el cliente necesita saber antes de elegir, en la banda deslizante. */
+  readonly promises = computed(() => [
+    `Domicilio ${this.localShippingShort()} en Malambo`,
+    'Pide hoy, recibe mañana',
+    'Congelados o fritos, listos para servir',
+    'Paga por Nequi o Bancolombia',
+  ]);
 
   /** Lo que se vació, para poder deshacerlo unos segundos. */
   readonly clearedSelection = signal<{ cart: Record<string, number>; fried: boolean } | null>(null);

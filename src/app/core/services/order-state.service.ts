@@ -35,6 +35,8 @@ export interface ConfirmedOrder {
   deliveryTime: string;
   /** Para repetir los datos de pago en la confirmación. */
   paymentMethod?: PaymentMethod;
+  /** Para saludar por el nombre en la confirmación. */
+  customerName?: string;
 }
 
 /**

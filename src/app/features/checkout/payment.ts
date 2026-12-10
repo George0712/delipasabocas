@@ -273,6 +273,7 @@ export class Payment implements OnInit {
         deliveryDate: order.deliveryDate,
         deliveryTime: order.deliveryTime,
         paymentMethod: order.paymentMethod,
+        customerName: order.customerName,
       });
       // Limpiar el pedido en curso para que el siguiente empiece en blanco.
       this.orderState.clearCart();

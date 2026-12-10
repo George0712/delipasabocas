@@ -40,6 +40,8 @@ body {
   background-color: var(--app-bg);
   color: var(--app-text);
   -webkit-font-smoothing: antialiased;
+  /* Las bandas de borde a borde (100vw) no deben dejar scroll horizontal. */
+  overflow-x: clip;
 }
 
 .font-brand {

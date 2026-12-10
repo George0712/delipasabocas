@@ -1,0 +1,208 @@
+.app-done {
+  min-height: 100vh;
+  --foil: var(--skin-foil, #e8c07a);
+}
+
+.app-done-hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border-radius: 0 0 2rem 2rem;
+  background:
+    radial-gradient(90% 70% at 15% 0%, color-mix(in srgb, var(--app-primary-soft) 70%, transparent), transparent 65%),
+    linear-gradient(160deg, var(--app-primary) 0%, var(--app-primary-ink) 100%);
+  padding: calc(env(safe-area-inset-top) + 2.75rem) 1.5rem 4.5rem;
+  text-align: center;
+  color: #fbeee2;
+}
+
+.app-done-mark {
+  margin: 0 auto 1.1rem;
+  height: 4.5rem;
+  width: 4.5rem;
+  border-radius: 9999px;
+  box-shadow: 0 0 0 8px color-mix(in srgb, var(--foil) 14%, transparent);
+}
+
+.app-done-mark svg {
+  height: 100%;
+  width: 100%;
+  fill: color-mix(in srgb, var(--foil) 16%, transparent);
+  stroke: var(--foil);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-done-mark path {
+  fill: none;
+  stroke-dasharray: 40;
+  stroke-dashoffset: 40;
+  animation: app-done-draw 0.6s 0.25s ease-out forwards;
+}
+
+@keyframes app-done-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.app-done-eyebrow {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: var(--foil);
+}
+
+.app-done-title {
+  margin-top: 0.4rem;
+  font-family: var(--app-font-display);
+  font-size: 2.15rem;
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+}
+
+.app-done-title em {
+  color: var(--foil);
+}
+
+.app-done-lead {
+  margin: 0.7rem auto 0;
+  max-width: 19rem;
+  font-size: 0.9rem;
+  line-height: 1.45;
+  color: rgba(251, 238, 226, 0.75);
+}
+
+/* Tiquete que se monta sobre la cabecera */
+.app-done-ticket {
+  position: relative;
+  margin-top: -3rem;
+  border-radius: 1.5rem;
+  background: var(--app-surface);
+  padding: 0.5rem 1.25rem 1.1rem;
+  box-shadow: 0 24px 48px -24px rgba(40, 15, 10, 0.45);
+}
+
+.app-done-cut {
+  position: relative;
+  margin: 0.4rem -1.25rem 0.9rem;
+  border-top: 2px dashed var(--app-border);
+}
+
+.app-done-cut::before,
+.app-done-cut::after {
+  content: '';
+  position: absolute;
+  top: -0.7rem;
+  height: 1.3rem;
+  width: 1.3rem;
+  border-radius: 9999px;
+  background: var(--app-bg);
+}
+
+.app-done-cut::before {
+  left: -0.65rem;
+}
+
+.app-done-cut::after {
+  right: -0.65rem;
+}
+
+.app-done-facts {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 1rem;
+}
+
+.app-done-facts dt {
+  font-size: 0.72rem;
+  color: var(--app-text-muted);
+}
+
+.app-done-facts dd {
+  margin-top: 0.15rem;
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.app-done-facts .app-done-sub {
+  font-size: 0.8rem;
+  font-weight: 500;
+  color: var(--app-text-secondary);
+}
+
+.app-done-chip {
+  display: inline-block;
+  border-radius: 9999px;
+  background: #fff4dc;
+  padding: 0.15rem 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: #8a5a00;
+}
+
+.app-done-h2 {
+  margin: 2rem 0 1rem;
+  font-family: var(--app-font-display);
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+/* Pasos numerados unidos por una línea */
+.app-done-steps {
+  counter-reset: paso;
+}
+
+.app-done-steps li {
+  position: relative;
+  padding: 0 0 1.6rem 2.75rem;
+  counter-increment: paso;
+}
+
+.app-done-steps li::before {
+  content: counter(paso);
+  position: absolute;
+  left: 0;
+  top: -0.1rem;
+  display: grid;
+  height: 1.9rem;
+  width: 1.9rem;
+  place-items: center;
+  border-radius: 9999px;
+  background: var(--app-primary);
+  font-size: 0.8rem;
+  font-weight: 700;
+  color: #fff;
+}
+
+.app-done-steps li:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  left: 0.92rem;
+  top: 2.1rem;
+  bottom: 0.3rem;
+  border-left: 2px dotted var(--app-border);
+}
+
+.app-done-step {
+  font-weight: 700;
+  color: var(--app-text);
+}
+
+.app-done-note {
+  margin-top: 0.15rem;
+  font-size: 0.82rem;
+  color: var(--app-text-muted);
+}
+
+.app-done-pay {
+  margin-top: 0.7rem;
+  border-radius: 1rem;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  padding: 0.15rem 1rem;
+}
