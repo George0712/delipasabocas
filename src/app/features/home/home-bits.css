@@ -1,0 +1,102 @@
+/* Contador del carrito, «Deshacer» y banda deslizante del inicio. */
+.app-cart-count {
+  font-family: var(--app-font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* «Vaciaste tu pedido · Deshacer» en el lugar de la barra del carrito */
+.app-undo {
+  position: fixed;
+  inset-inline: 0.75rem;
+  bottom: calc(0.9rem + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  max-width: 34rem;
+  margin-inline: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-radius: 1rem;
+  background: #2a2420;
+  padding: 0.55rem 0.55rem 0.55rem 1rem;
+  font-size: 0.85rem;
+  color: #fbeee2;
+  box-shadow: 0 18px 36px -16px rgba(0, 0, 0, 0.6);
+  animation: app-undo-in 0.35s var(--app-spring);
+}
+
+.app-undo button {
+  min-height: 2.5rem;
+  border-radius: 0.7rem;
+  padding: 0 0.9rem;
+  font-weight: 700;
+  color: #ffd29a;
+}
+
+@keyframes app-undo-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+/* Banda deslizante con lo esencial: ocupa todo el ancho de la pantalla */
+.app-marquee {
+  position: relative;
+  margin: 1.5rem calc(50% - 50vw) 0;
+  overflow: hidden;
+  border-block: 1px solid color-mix(in srgb, var(--skin-foil, #e8b878) 30%, transparent);
+  /* Con campaña vigente toma su fondo profundo (verde en Navidad, medianoche
+     en Fin de año); sin campaña, el vino de la marca. */
+  background: var(--skin-deep, var(--app-primary-ink));
+  padding-block: 0.7rem;
+  color: #fbeee2;
+  mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
+}
+
+.app-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: app-marquee 32s linear infinite;
+}
+
+.app-marquee-group {
+  display: flex;
+  align-items: center;
+  gap: 1.1rem;
+  padding-right: 1.1rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.app-marquee-group i {
+  font-style: normal;
+  color: var(--skin-foil, #e8b878);
+}
+
+@keyframes app-marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-marquee-track {
+    width: auto;
+    animation: none;
+  }
+  .app-marquee-group {
+    flex-wrap: wrap;
+    justify-content: center;
+    white-space: normal;
+  }
+  .app-marquee-group + .app-marquee-group {
+    display: none;
+  }
+}
+

@@ -50,7 +50,7 @@ const HERO_VISIBLE_RATIO = 0.2;
 @Component({
   selector: 'app-home',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  styleUrl: './home.css',
+  styleUrls: ['./home.css', './order-sheet.css', './home-bits.css'],
   imports: [
     CopPipe,
     NgTemplateOutlet,
@@ -453,9 +453,15 @@ const HERO_VISIBLE_RATIO = 0.2;
           (pointercancel)="onDragEnd()"
         >
           <div class="app-sheet-handle"></div>
-          <div class="flex items-center justify-between px-5 pb-2 pt-3">
-            <h2 id="sheet-title" class="app-section-title">Tu pedido</h2>
-            <button type="button" class="app-text-muted text-[13px] font-medium" (click)="clear()">Vaciar</button>
+          <div class="app-sheet-head">
+            <div>
+              <h2 id="sheet-title" class="app-section-title">Tu pedido</h2>
+              <p class="app-sheet-sub">{{ sheetSummary() }}</p>
+            </div>
+            <button type="button" class="app-sheet-clear" (click)="clear()">
+              <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5h5v2M6.5 7l.9 12a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12" /></svg>
+              Vaciar
+            </button>
           </div>
         </div>
 
@@ -464,40 +470,50 @@ const HERO_VISIBLE_RATIO = 0.2;
             @for (line of cart.lines(); track line.product.id) {
               <li class="app-line-item">
                 <app-img imgClass="app-line-thumb" [src]="thumb(line.product)" [alt]="line.product.name" />
-                <div class="min-w-0 flex-1">
-                  <p class="app-text truncate text-[14px] font-semibold">{{ line.product.name }}</p>
-                  <p class="app-text-muted truncate text-[12px]">
-                    {{ line.product.category === 'breakfast' ? 'Desayuno' : 'Fiesta' }} · {{ line.product.price | cop }} c/u
+                <div class="app-line-info">
+                  <p class="app-line-name">{{ line.product.name }}</p>
+                  <!-- El precio por unidad solo aporta cuando hay más de una: con una, repite el total -->
+                  <p class="app-line-meta">
+                    {{ line.product.category === 'breakfast' ? 'Desayuno' : 'Fiesta' }}@if (line.quantity > 1) { · {{ line.product.price | cop }} c/u }
                   </p>
+                  <div class="app-qty" role="group" [attr.aria-label]="'Cantidad de ' + line.product.name">
+                    <button type="button" (click)="cart.decrement(line.product)" [attr.aria-label]="line.quantity === 1 ? 'Quitar ' + line.product.name : 'Quitar un ' + line.product.name">
+                      @if (line.quantity === 1) {
+                        <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 7h15M9.5 7V5h5v2M6.5 7l.9 12a1.5 1.5 0 0 0 1.5 1.4h6.2a1.5 1.5 0 0 0 1.5-1.4l.9-12" /></svg>
+                      } @else {
+                        <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12" /></svg>
+                      }
+                    </button>
+                    <span class="app-qty-value">{{ line.quantity }}</span>
+                    <button type="button" class="app-qty-add" (click)="add(line.product)" [disabled]="line.quantity >= cart.maxPerProduct" [attr.aria-label]="'Agregar otro ' + line.product.name">
+                      <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
+                    </button>
+                  </div>
                 </div>
-                <div class="app-stepper app-stepper-sm">
-                  <button type="button" (click)="cart.decrement(line.product)" [attr.aria-label]="'Quitar un ' + line.product.name">
-                    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 12h12" /></svg>
-                  </button>
-                  <span class="app-stepper-value">{{ line.quantity }}</span>
-                  <button type="button" (click)="add(line.product)" [disabled]="line.quantity >= cart.maxPerProduct" [attr.aria-label]="'Agregar otro ' + line.product.name">
-                    <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 6v12M6 12h12" /></svg>
-                  </button>
-                </div>
+                <p class="app-line-total">{{ line.subtotal | cop }}</p>
               </li>
             }
           </ul>
 
           <!-- Preparación: se decide aquí, dentro del pedido -->
           @if (cart.partyUnits() > 0) {
-            <div class="app-prep app-prep-choice">
-              <p class="app-text text-[14px] font-semibold" id="prep-title">¿Cómo quieres tus {{ cart.partyUnits() }} pasabocas de fiesta?</p>
+            <section class="app-prep" aria-labelledby="prep-title">
+              <p class="app-prep-title" id="prep-title">¿Cómo quieres tus {{ cart.partyUnits() }} pasabocas de fiesta?</p>
               <div class="app-prep-options" role="radiogroup" aria-labelledby="prep-title">
                 <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="!cart.fried()" (click)="cart.setFried(false)">
+                  <span class="app-prep-dot" aria-hidden="true"></span>
                   <b>Congelados</b>
                   <small>Para freír en casa</small>
+                  <em>Incluido</em>
                 </button>
                 <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="cart.fried()" (click)="cart.setFried(true)">
+                  <span class="app-prep-dot" aria-hidden="true"></span>
                   <b>Fritos</b>
-                  <small>Listos para servir · +{{ cart.potentialFryCost() | cop }}</small>
+                  <small>Listos para servir</small>
+                  <em>+{{ cart.potentialFryCost() | cop }}</em>
                 </button>
               </div>
-            </div>
+            </section>
           }
 
           <dl class="app-totals">
@@ -505,11 +521,14 @@ const HERO_VISIBLE_RATIO = 0.2;
             @if (cart.fryCost() > 0) {
               <div><dt>Fritos</dt><dd>{{ cart.fryCost() | cop }}</dd></div>
             }
-            <div class="app-text-muted"><dt>Domicilio</dt><dd>{{ localShippingShort() === 'gratis' ? 'Gratis' : localShippingShort() }} en Malambo</dd></div>
+            <div>
+              <dt>Domicilio en Malambo</dt>
+              <dd [class.app-totals-free]="localShippingShort() === 'gratis'">{{ localShippingShort() === 'gratis' ? 'Gratis' : localShippingShort() }}</dd>
+            </div>
           </dl>
           <p class="app-sheet-note">
-            Fuera de Malambo lo calculamos con tu dirección (máximo {{ shipping().maxCost | cop }}).
-            Entregamos desde mañana.
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></svg>
+            <span>Entregamos desde mañana. Fuera de Malambo el domicilio se calcula con tu dirección (máx. {{ shipping().maxCost | cop }}).</span>
           </p>
         </div>
 
@@ -583,6 +602,14 @@ export class Home implements OnInit {
   /** Lo que se vació, para poder deshacerlo unos segundos. */
   readonly clearedSelection = signal<{ cart: Record<string, number>; fried: boolean } | null>(null);
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
+
+  /** "3 productos · 62 pasabocas" bajo el título de la hoja. */
+  readonly sheetSummary = computed(() => {
+    const count = this.cart.itemCount();
+    const units = this.cart.partyUnits() + this.cart.breakfastUnits();
+    const items = `${count} ${count === 1 ? 'producto' : 'productos'}`;
+    return units > 0 ? `${items} · ${units} pasabocas` : items;
+  });
 
   readonly cartSummary = computed(() => {
     const count = this.cart.itemCount();

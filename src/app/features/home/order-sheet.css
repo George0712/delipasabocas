@@ -1,0 +1,238 @@
+/* Hoja del pedido: solo la usa el inicio, así no pesa en la carga inicial. */
+.app-sheet-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1.25rem 0.6rem;
+}
+
+.app-sheet-sub {
+  margin-top: 0.1rem;
+  font-size: 0.78rem;
+  color: var(--app-text-muted);
+}
+
+.app-sheet-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-height: 2.25rem;
+  border-radius: 9999px;
+  border: 1px solid var(--app-border);
+  padding: 0 0.8rem;
+  font-size: 0.78rem;
+  font-weight: 500;
+  color: var(--app-text-muted);
+}
+
+/* Fila del pedido: foto, nombre con su cantidad debajo y el valor a la derecha */
+.app-line-item {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: start;
+  gap: 0.85rem;
+  border-bottom: 1px solid var(--app-border-subtle);
+  padding-block: 0.85rem;
+}
+
+.app-line-item:last-child {
+  border-bottom: 0;
+}
+
+.app-line-info {
+  min-width: 0;
+}
+
+.app-line-name {
+  overflow: hidden;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--app-text);
+}
+
+.app-line-meta {
+  margin-top: 0.1rem;
+  font-size: 0.74rem;
+  color: var(--app-text-muted);
+}
+
+.app-line-total {
+  padding-top: 0.05rem;
+  font-family: var(--app-font-display);
+  font-size: 1rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+/* Cantidad liviana: contorno suave, el + con el color de la tienda */
+.app-qty {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid var(--app-border);
+  background: var(--app-surface);
+  padding: 0.15rem;
+}
+
+.app-qty button {
+  display: grid;
+  height: 1.9rem;
+  width: 1.9rem;
+  place-items: center;
+  border-radius: 9999px;
+  color: var(--app-text-secondary);
+  transition: transform 0.25s var(--app-spring);
+}
+
+.app-qty button:active:not(:disabled) {
+  transform: scale(0.85);
+}
+
+.app-qty button:disabled {
+  opacity: 0.35;
+}
+
+.app-qty .app-qty-add {
+  background: color-mix(in srgb, var(--app-primary) 10%, transparent);
+  color: var(--app-primary);
+}
+
+.app-qty-value {
+  min-width: 1.9rem;
+  text-align: center;
+  font-size: 0.85rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+/* Congelados o fritos: dos tarjetas con su precio a la vista */
+.app-prep {
+  margin-top: 0.4rem;
+  border-top: 1px solid var(--app-border-subtle);
+  padding-top: 1rem;
+}
+
+.app-prep-title {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: var(--app-text);
+}
+
+.app-prep-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.6rem;
+  margin-top: 0.7rem;
+}
+
+.app-prep-option {
+  position: relative;
+  display: grid;
+  gap: 0.1rem;
+  border-radius: 1rem;
+  border: 1.5px solid var(--app-border);
+  background: var(--app-surface);
+  padding: 0.75rem 0.85rem 0.7rem;
+  text-align: left;
+  transition:
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.15s ease;
+}
+
+.app-prep-option:active {
+  transform: scale(0.98);
+}
+
+.app-prep-dot {
+  position: absolute;
+  right: 0.75rem;
+  top: 0.8rem;
+  height: 1.05rem;
+  width: 1.05rem;
+  border-radius: 9999px;
+  border: 1.5px solid var(--app-border);
+  transition: border 0.2s ease;
+}
+
+.app-prep-option b {
+  font-size: 0.92rem;
+  color: var(--app-text);
+}
+
+.app-prep-option small {
+  font-size: 0.72rem;
+  color: var(--app-text-muted);
+}
+
+.app-prep-option em {
+  margin-top: 0.35rem;
+  font-size: 0.78rem;
+  font-style: normal;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text-secondary);
+}
+
+.app-prep-option[aria-checked='true'] {
+  border-color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 6%, var(--app-surface));
+}
+
+.app-prep-option[aria-checked='true'] .app-prep-dot {
+  border: 0.3rem solid var(--app-primary);
+}
+
+.app-prep-option[aria-checked='true'] em {
+  color: var(--app-primary);
+}
+
+.app-totals {
+  margin-top: 1.1rem;
+  border-top: 1px solid var(--app-border-subtle);
+  padding-top: 0.75rem;
+  font-size: 0.84rem;
+  color: var(--app-text-secondary);
+}
+
+.app-totals > div {
+  display: flex;
+  justify-content: space-between;
+  padding-block: 0.22rem;
+}
+
+.app-totals dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--app-text);
+}
+
+.app-totals .app-totals-free {
+  color: #1f6b3a;
+}
+
+.app-sheet-note {
+  display: flex;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+  border-radius: 0.8rem;
+  background: var(--app-bg-subtle);
+  padding: 0.6rem 0.75rem;
+  font-size: 0.72rem;
+  line-height: 1.4;
+  color: var(--app-text-muted);
+}
+
+.app-sheet-note svg {
+  height: 1rem;
+  width: 1rem;
+  flex-shrink: 0;
+}
+
