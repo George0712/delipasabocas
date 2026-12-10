@@ -60,10 +60,9 @@ export interface BusinessSettingsRow {
   shipping_origin_label: string;
   shipping_free_radius_km: number;
   shipping_local_cost?: number | null;
-  shipping_reference_cost: number;
-  shipping_per_km: number;
-  shipping_max_cost: number;
-  shipping_round_to: number;
+  shipping_malambo_cost?: number | null;
+  shipping_soledad_cost?: number | null;
+  shipping_far_cost?: number | null;
   fry_price_per_100?: number | null;
   fry_min_units?: number | null;
   updated_at?: string;
@@ -95,10 +94,9 @@ export function mapBusinessSettingsRow(row: BusinessSettingsRow): BusinessSettin
       },
       freeRadiusKm: numberOr(row.shipping_free_radius_km, envShipping.freeRadiusKm),
       localCost: numberOr(row.shipping_local_cost, envShipping.localCost),
-      malamboReferenceCost: numberOr(row.shipping_reference_cost, envShipping.malamboReferenceCost),
-      perKmBeyondFree: numberOr(row.shipping_per_km, envShipping.perKmBeyondFree),
-      maxCost: numberOr(row.shipping_max_cost, envShipping.maxCost),
-      roundTo: numberOr(row.shipping_round_to, envShipping.roundTo),
+      malamboCost: numberOr(row.shipping_malambo_cost, envShipping.malamboCost),
+      soledadCost: numberOr(row.shipping_soledad_cost, envShipping.soledadCost),
+      farCost: numberOr(row.shipping_far_cost, envShipping.farCost),
     },
     frying: {
       pricePer100: numberOr(row.fry_price_per_100, envFrying.pricePer100),

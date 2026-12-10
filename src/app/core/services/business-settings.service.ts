@@ -84,10 +84,9 @@ export class BusinessSettingsService {
       shipping_origin_label: shipping.origin.label.trim(),
       shipping_free_radius_km: shipping.freeRadiusKm,
       shipping_local_cost: shipping.localCost,
-      shipping_reference_cost: shipping.malamboReferenceCost,
-      shipping_per_km: shipping.perKmBeyondFree,
-      shipping_max_cost: shipping.maxCost,
-      shipping_round_to: shipping.roundTo,
+      shipping_malambo_cost: shipping.malamboCost,
+      shipping_soledad_cost: shipping.soledadCost,
+      shipping_far_cost: shipping.farCost,
       fry_price_per_100: frying.pricePer100,
       updated_at: new Date().toISOString(),
     };

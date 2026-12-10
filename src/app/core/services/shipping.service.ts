@@ -24,11 +24,8 @@ export interface StreetCrossing {
 }
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
-/**
- * Recorrido en moto ≈ 1,4 × la línea recta: las calles no van derecho y
- * hay que salir a la vía. Igual que c_road_factor en shipping_cost_at (SQL).
- */
-export const ROAD_FACTOR = 1.4;
+/** Sin municipio en el mapa (veredas como Caracolí), hasta aquí se toma como Malambo. */
+const NEAR_MALAMBO_KM = 8;
 /** Dos tramos que se acercan menos que esto se cruzan (los nodos del mapa coinciden). */
 const CROSSING_TOLERANCE_KM = 0.03;
 const GEOCODE_TIMEOUT_MS = 8000;
@@ -109,23 +106,18 @@ export class ShippingService {
       return this.emptyQuote();
     }
 
-    const coords = await this.locate(address, normalized);
-    if (coords) {
-      const distanceKm = this.haversineKm(this.config.origin, coords);
-      // Si el cliente escribió el municipio, el aviso lo nombra ("Estimado Soledad").
-      const city = this.matchCityHint(normalized);
-      const place = city && city.zone !== 'malambo' ? city.label : undefined;
-      return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, place, coords);
+    // El municipio escrito manda; si no, el de donde se encontró la dirección.
+    const written = this.matchCityHint(normalized);
+    const located = await this.locate(address, normalized);
+    if (located) {
+      return this.quoteAt(located.point, written?.label ?? located.town ?? '');
     }
-
-    const hint = this.matchCityHint(normalized);
-    if (hint) {
-      // Las distancias de las pistas ya son de recorrido: se pasan a línea recta para no aplicar el factor dos veces.
-      return this.quoteFromDistance(hint.distanceKm / ROAD_FACTOR, hint.zone, true, hint.label, null);
+    if (written) {
+      // Sin ubicarla no se sabe si cae en la zona gratis: tarifa del municipio.
+      return this.townQuote(written.label, null, null);
     }
-
     return {
-      cost: this.roundCost(this.config.malamboReferenceCost + 6000),
+      cost: this.config.malamboCost,
       point: null,
       distanceKm: null,
       zone: 'unknown',
@@ -135,107 +127,49 @@ export class ShippingService {
   }
 
   /** Cotiza con las coordenadas de una sugerencia elegida (sin geocodificar el texto). */
-  estimateAt(point: { lat: number; lng: number }, placeLabel?: string): ShippingQuote {
-    const distanceKm = this.haversineKm(this.config.origin, point);
-    return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, placeLabel, {
-      lat: point.lat,
-      lng: point.lng,
-    });
+  estimateAt(point: { lat: number; lng: number }, city?: string): ShippingQuote {
+    return this.quoteAt(point, city ?? '');
   }
 
-  private quoteFromDistance(
-    distanceKm: number,
-    zone: ShippingZone,
-    isEstimate: boolean,
-    placeLabel: string | undefined,
-    point: { lat: number; lng: number } | null,
-  ): ShippingQuote {
-    const cost = this.costForDistance(distanceKm);
-    // Al cliente se le muestra el recorrido aproximado, que es lo que se cobra.
-    const roadKm = distanceKm <= this.config.freeRadiusKm ? distanceKm : distanceKm * ROAD_FACTOR;
-    const roundedDistance = Math.round(roadKm * 10) / 10;
-    const label = this.buildLabel(zone, roundedDistance, placeLabel, cost);
-
-    return {
-      cost,
-      point,
-      distanceKm: roundedDistance,
-      zone,
-      label,
-      isEstimate,
-    };
+  /**
+   * Gratis dentro de la zona del centro (radio en línea recta desde el local);
+   * fuera de ella, la tarifa fija del municipio. El servidor aplica la misma
+   * regla en shipping_cost_check.
+   */
+  private quoteAt(point: LatLng, town: string): ShippingQuote {
+    const km = this.haversineKm(this.config.origin, point);
+    const distanceKm = Math.round(km * 10) / 10;
+    const spot = { lat: point.lat, lng: point.lng };
+    if (km <= this.config.freeRadiusKm) {
+      const cost = Math.max(0, this.config.localCost);
+      return {
+        cost,
+        point: spot,
+        distanceKm,
+        zone: 'malambo',
+        label: cost === 0 ? 'Gratis en Malambo' : 'Domicilio en Malambo',
+        isEstimate: true,
+      };
+    }
+    return this.townQuote(town || (km <= NEAR_MALAMBO_KM ? 'Malambo' : ''), spot, distanceKm);
   }
 
-  private costForDistance(distanceKm: number): number {
-    const {
-      freeRadiusKm,
-      localCost,
-      malamboReferenceCost,
-      perKmBeyondFree,
-      maxCost,
-    } = this.config;
-
-    // La zona gratis se mide en línea recta desde el local.
-    if (distanceKm <= freeRadiusKm) {
-      return Math.max(0, localCost);
+  /** Tarifa fija del municipio. */
+  private townQuote(town: string, point: LatLng | null, distanceKm: number | null): ShippingQuote {
+    const { malamboCost, soledadCost, farCost } = this.config;
+    const key = normalizeText(town);
+    const base = { point, distanceKm, isEstimate: true };
+    if (key.includes('malambo')) {
+      return { ...base, cost: malamboCost, zone: 'malambo', label: 'Domicilio en Malambo' };
     }
-
-    // Fuera de ella se cobra cada km de recorrido más allá de la zona.
-    const extraKm = distanceKm * ROAD_FACTOR - freeRadiusKm;
-    const raw = malamboReferenceCost + Math.max(0, extraKm) * perKmBeyondFree;
-
-    return Math.min(maxCost, this.roundCost(raw));
-  }
-
-  private zoneFromDistance(distanceKm: number): ShippingZone {
-    if (distanceKm <= this.config.freeRadiusKm) {
-      return 'malambo';
+    if (key.includes('soledad')) {
+      return { ...base, cost: soledadCost, zone: 'soledad', label: 'Domicilio a Soledad' };
     }
-    if (distanceKm <= 20) {
-      return 'nearby';
+    if (key.includes('barranquilla')) {
+      return { ...base, cost: farCost, zone: 'barranquilla', label: 'Domicilio a Barranquilla' };
     }
-    if (distanceKm <= 24) {
-      return 'soledad';
-    }
-    if (distanceKm <= 32) {
-      return 'barranquilla';
-    }
-    return 'far';
-  }
-
-  private buildLabel(
-    zone: ShippingZone,
-    distanceKm: number,
-    placeLabel: string | undefined,
-    cost: number,
-  ): string {
-    if (cost === 0) {
-      return 'Gratis en Malambo';
-    }
-    if (zone === 'malambo') {
-      return 'Domicilio en Malambo';
-    }
-
-    const place = placeLabel ?? this.defaultPlaceLabel(zone);
-    const distance =
-      distanceKm > 0 ? ` · ~${distanceKm.toLocaleString('es-CO')} km` : '';
-
-    return `Estimado ${place}${distance}`;
-  }
-
-  private defaultPlaceLabel(zone: ShippingZone): string {
-    switch (zone) {
-      case 'soledad':
-        return 'Soledad';
-      case 'barranquilla':
-        return 'Barranquilla';
-      case 'far':
-        return 'zona lejana';
-      case 'nearby':
-        return 'cerca de Malambo';
-      default:
-        return 'fuera de Malambo';
-    }
+    const name = town && town === town.toUpperCase() ? titleCase(town) : town;
+    return { ...base, cost: farCost, zone: 'far', label: name ? `Domicilio a ${name}` : 'Domicilio fuera de Malambo' };
   }
 
   private matchCityHint(address: string): CityHint | null {
@@ -258,7 +192,7 @@ export class ShippingService {
    * Barranquilla. Con nomenclatura se usa el cruce de las dos vías
    * (Calle 10 #9-39 → Calle 10 con Carrera 9) y el barrio para elegir.
    */
-  private async locate(address: string, normalized: string): Promise<LatLng | null> {
+  private async locate(address: string, normalized: string): Promise<{ point: LatLng; town: string | null } | null> {
     const otherCity = CITY_HINTS.find(
       (hint) => hint.zone !== 'malambo' && hint.keys.some((key) => normalized.includes(key)),
     );
@@ -269,7 +203,7 @@ export class ShippingService {
     if (crossing) {
       const point = await this.crossingPoint(crossing, town, barrio);
       if (point) {
-        return point;
+        return { point, town };
       }
     }
 
@@ -284,22 +218,32 @@ export class ShippingService {
         (await photonPoint(`${barrio.join(' ')} ${townKey}`, origin, { words: barrio })) ||
         (await this.geocode(`${barrio.join(' ')}, ${town}, Atlántico, Colombia`));
       if (spot) {
-        return spot;
+        return { point: spot, town };
       }
     }
 
     const inTown = await this.geocode(`${address}, ${town}, Atlántico, Colombia`);
     if (inTown) {
-      return inTown;
+      return { point: inTown, town };
     }
     // Si Nominatim no responde, al menos la vía en el municipio (Photon).
     if (street) {
       const onStreet = await photonPoint(`${street} ${townKey}`, origin, { words: [], street, town: townKey });
       if (onStreet) {
-        return onStreet;
+        return { point: onStreet, town };
       }
     }
-    return otherCity ? null : this.geocode(`${address}, Atlántico, Colombia`);
+    if (otherCity) {
+      return null;
+    }
+    // Último intento en todo el Atlántico: el municipio sale del resultado.
+    const [hit] = await this.nominatim(`${address}, Atlántico, Colombia`, { limit: '1' });
+    if (!hit) {
+      return null;
+    }
+    const place = normalizeText(hit.display_name);
+    const found = CITY_HINTS.find((hint) => hint.keys.some((key) => place.includes(key)));
+    return { point: { lat: Number(hit.lat), lng: Number(hit.lon) }, town: found?.label ?? null };
   }
 
   /** Punto donde se cruzan las dos vías en el municipio; con varios, el del barrio o el más cercano. */
@@ -386,11 +330,6 @@ export class ShippingService {
     return earthRadiusKm * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
-  private roundCost(value: number): number {
-    const step = this.config.roundTo;
-    return Math.round(value / step) * step;
-  }
-
   private normalize(address: string): string {
     return address
       .toLowerCase()
@@ -410,6 +349,11 @@ export class ShippingService {
       isEstimate: false,
     };
   }
+}
+
+/** "BARANOA" → "Baranoa". */
+function titleCase(text: string): string {
+  return text.toLowerCase().replace(/(^|\s)\p{L}/gu, (letter) => letter.toUpperCase());
 }
 
 function normalizeText(text: string): string {

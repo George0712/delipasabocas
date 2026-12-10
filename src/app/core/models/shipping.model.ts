@@ -6,18 +6,16 @@ export interface ShippingOrigin {
 
 export interface ShippingConfig {
   origin: ShippingOrigin;
-  /** Radio en km de la zona local (Malambo y alrededores inmediatos). */
+  /** Radio en km (línea recta desde el local) de la zona del centro de Malambo. */
   freeRadiusKm: number;
-  /** Valor del domicilio dentro de la zona local (0 = gratis). */
+  /** Valor del domicilio dentro de esa zona (0 = gratis). */
   localCost: number;
-  /** Costo de referencia en Malambo (3k–4k); base para estimar fuera del radio gratis. */
-  malamboReferenceCost: number;
-  /** Recargo por km adicional fuera del radio gratis. */
-  perKmBeyondFree: number;
-  /** Tope máximo de domicilio. */
-  maxCost: number;
-  /** Redondeo del valor final (ej. 500 → $10.500). */
-  roundTo: number;
+  /** Tarifa fija en el resto de Malambo (Mesolandia, Caracolí…). */
+  malamboCost: number;
+  /** Tarifa fija a Soledad. */
+  soledadCost: number;
+  /** Tarifa fija a Barranquilla y los demás municipios. */
+  farCost: number;
 }
 
 export type ShippingZone =

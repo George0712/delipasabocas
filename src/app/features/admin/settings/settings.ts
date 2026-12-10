@@ -169,7 +169,7 @@ const inputClass = 'adm-input';
 
                   <div class="adm-surface-inset space-y-4 p-4">
                     <p class="adm-text-muted text-xs font-semibold uppercase tracking-wide">
-                      Zona local (Malambo)
+                      Zona del centro de Malambo
                     </p>
                     <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                       <label class="block space-y-1.5">
@@ -194,57 +194,47 @@ const inputClass = 'adm-input';
                           formControlName="freeRadiusKm"
                           [class]="inputClass"
                         />
-                        <span class="adm-text-muted text-xs">Gratis dentro de este radio en línea recta desde el local (1,5 km llega hasta El Concorde).</span>
+                        <span class="adm-text-muted text-xs">En línea recta desde el local. 2,5 km cubre el centro hasta El Concorde.</span>
                       </label>
                     </div>
                   </div>
 
                   <p class="adm-text-muted text-xs font-semibold uppercase tracking-wide">
-                    Fuera de la zona local
+                    Fuera de la zona del centro: tarifa fija por municipio
                   </p>
                   <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
                     <label class="block space-y-1.5">
-                      <span class="adm-label">Base fuera de zona (COP)</span>
+                      <span class="adm-label">Resto de Malambo (COP)</span>
                       <input
                         type="number"
                         min="0"
                         step="500"
-                        formControlName="malamboReferenceCost"
+                        formControlName="malamboCost"
                         [class]="inputClass"
                       />
-                      <span class="adm-text-muted text-xs">Se suma al cobro por km extra.</span>
+                      <span class="adm-text-muted text-xs">Mesolandia, Caracolí y demás barrios fuera de la zona del centro.</span>
                     </label>
                     <label class="block space-y-1.5">
-                      <span class="adm-label">Cobro por km de recorrido (COP)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="50"
-                        formControlName="perKmBeyondFree"
-                        [class]="inputClass"
-                      />
-                      <span class="adm-text-muted text-xs">El recorrido en moto se estima como 1,4 veces la línea recta.</span>
-                    </label>
-                    <label class="block space-y-1.5">
-                      <span class="adm-label">Tope máximo (COP)</span>
+                      <span class="adm-label">Soledad (COP)</span>
                       <input
                         type="number"
                         min="0"
                         step="500"
-                        formControlName="maxCost"
+                        formControlName="soledadCost"
                         [class]="inputClass"
                       />
+                      <span class="adm-text-muted text-xs">Cualquier dirección en Soledad.</span>
                     </label>
-                    <label class="block space-y-1.5 sm:col-span-2">
-                      <span class="adm-label">Redondeo (COP)</span>
+                    <label class="block space-y-1.5">
+                      <span class="adm-label">Barranquilla y otros municipios (COP)</span>
                       <input
                         type="number"
-                        min="100"
-                        step="100"
-                        formControlName="roundTo"
+                        min="0"
+                        step="500"
+                        formControlName="farCost"
                         [class]="inputClass"
                       />
-                      <span class="adm-text-muted text-xs">Ej. 500 redondea a $10.500, $11.000...</span>
+                      <span class="adm-text-muted text-xs">Barranquilla, Galapa, Puerto Colombia y más lejos.</span>
                     </label>
                   </div>
                 </div>
@@ -336,10 +326,9 @@ export class Settings implements OnInit {
       }),
       freeRadiusKm: [0, [Validators.required, Validators.min(0)]],
       localCost: [0, [Validators.required, Validators.min(0)]],
-      malamboReferenceCost: [0, [Validators.required, Validators.min(0)]],
-      perKmBeyondFree: [0, [Validators.required, Validators.min(0)]],
-      maxCost: [0, [Validators.required, Validators.min(0)]],
-      roundTo: [500, [Validators.required, Validators.min(100)]],
+      malamboCost: [0, [Validators.required, Validators.min(0)]],
+      soledadCost: [0, [Validators.required, Validators.min(0)]],
+      farCost: [0, [Validators.required, Validators.min(0)]],
     }),
     frying: this.fb.nonNullable.group({
       pricePer100: [0, [Validators.required, Validators.min(0)]],
@@ -403,10 +392,9 @@ export class Settings implements OnInit {
           origin: raw.shipping.origin,
           freeRadiusKm: raw.shipping.freeRadiusKm,
           localCost: raw.shipping.localCost,
-          malamboReferenceCost: raw.shipping.malamboReferenceCost,
-          perKmBeyondFree: raw.shipping.perKmBeyondFree,
-          maxCost: raw.shipping.maxCost,
-          roundTo: raw.shipping.roundTo,
+          malamboCost: raw.shipping.malamboCost,
+          soledadCost: raw.shipping.soledadCost,
+          farCost: raw.shipping.farCost,
         },
         frying: raw.frying,
       });

@@ -20,16 +20,15 @@ export const environment = {
     /** Punto de producción y reglas de domicilio (Malambo = gratis). */
     shipping: {
       origin: {
-        lat: 10.859,
-        lng: -74.774,
+        lat: 10.852982,
+        lng: -74.78122,
         label: 'DelisAna, Malambo',
       },
-      freeRadiusKm: 1.5,
+      freeRadiusKm: 2.5,
       localCost: 0,
-      malamboReferenceCost: 3500,
-      perKmBeyondFree: 450,
-      maxCost: 22000,
-      roundTo: 500,
+      malamboCost: 4000,
+      soledadCost: 8000,
+      farCost: 12000,
     },
   },
 };

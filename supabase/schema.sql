@@ -132,11 +132,14 @@ create table if not exists public.business_settings (
   shipping_origin_lat numeric not null default 10.859,
   shipping_origin_lng numeric not null default -74.774,
   shipping_origin_label text not null default 'DeliPasabocas, Malambo',
-  shipping_free_radius_km numeric not null default 1.5,
+  shipping_free_radius_km numeric not null default 2.5,
   shipping_reference_cost numeric not null default 3500,
   shipping_per_km numeric not null default 450,
   shipping_max_cost numeric not null default 22000,
   shipping_round_to numeric not null default 500,
+  shipping_malambo_cost numeric not null default 4000,
+  shipping_soledad_cost numeric not null default 8000,
+  shipping_far_cost numeric not null default 12000,
   updated_at timestamptz default now()
 );
 
