@@ -12,6 +12,9 @@ import { Router } from '@angular/router';
 import { environment } from '../../../environments/environment';
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { OrderStateService } from '../../core/services/order-state.service';
+import { CampaignSkinService } from '../../core/services/campaign-skin.service';
+import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
+import { CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
 import { CopyField } from '../../shared/components/copy-field/copy-field';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
@@ -23,12 +26,15 @@ import { rememberOrder } from '../../shared/utils/recent-orders';
 @Component({
   selector: 'app-confirmation',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, CopyField, WhatsappButton],
+  imports: [CampaignGarland, CampaignParticles, CopPipe, CopyField, WhatsappButton],
   styleUrl: './confirmation.css',
   template: `
     <main class="app-shell app-page app-done">
       <!-- Cabecera de celebración, con los colores de la tienda -->
       <header class="app-done-hero app-grain">
+        <!-- En temporada: guirnalda y nieve, corazones o chispas de la ocasión -->
+        <app-campaign-garland tone="dark" class="app-done-garland" />
+        <app-campaign-particles [kind]="skin.theme()?.particles ?? null" [count]="14" />
         <div class="app-done-mark animate-success-pop" aria-hidden="true">
           <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="m15 27 7 7 15-16" /></svg>
         </div>
@@ -99,6 +105,7 @@ import { rememberOrder } from '../../shared/utils/recent-orders';
   `,
 })
 export class Confirmation implements OnInit {
+  protected readonly skin = inject(CampaignSkinService);
   private readonly router = inject(Router);
   private readonly orderState = inject(OrderStateService);
   private readonly settings = inject(BusinessSettingsService);

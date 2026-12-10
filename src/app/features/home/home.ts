@@ -37,6 +37,7 @@ import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { CampaignArt, CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
+import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
 import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal';
 import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
@@ -61,6 +62,7 @@ const HERO_VISIBLE_RATIO = 0.2;
     CampaignArt,
     CampaignParticles,
     CampaignSeal,
+    CampaignGarland,
     CampaignBand,
     CampaignHero,
   ],
@@ -445,6 +447,7 @@ const HERO_VISIBLE_RATIO = 0.2;
         aria-labelledby="sheet-title"
         [attr.aria-hidden]="!sheetOpen()"
       >
+        <app-campaign-garland class="app-sheet-garland" />
         <div
           class="app-sheet-grab"
           (pointerdown)="onDragStart($event)"

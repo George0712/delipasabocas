@@ -15,6 +15,7 @@ import { Router, RouterLink } from '@angular/router';
 import { ORDER_STATUS_FLOW, OrderStatus, OrderTracking } from '../../core/models/order.model';
 import { OrderLiveService } from '../../core/services/order-live.service';
 import { OrderService } from '../../core/services/order.service';
+import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { formatFriendlyDate, formatStampCo, formatTime12 } from '../../shared/utils/format';
@@ -77,7 +78,7 @@ interface Step {
 @Component({
   selector: 'app-tracking',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, RouterLink, WhatsappButton],
+  imports: [CampaignGarland, CopPipe, RouterLink, WhatsappButton],
   template: `
     <div class="app-shell app-page">
       <header class="app-flow-header">
@@ -88,6 +89,7 @@ interface Step {
           <p class="app-flow-title min-w-0 flex-1 text-center">Rastrear pedido</p>
           <span class="w-10 shrink-0" aria-hidden="true"></span>
         </div>
+        <app-campaign-garland class="app-flow-garland" />
       </header>
 
       <main class="app-container px-4 pb-16 pt-5">

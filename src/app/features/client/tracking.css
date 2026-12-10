@@ -120,7 +120,7 @@
   overflow: hidden;
   border-radius: 1.75rem;
   background:
-    radial-gradient(120% 80% at 100% 0%, rgba(224, 122, 47, 0.32) 0%, transparent 55%),
+    radial-gradient(120% 80% at 100% 0%, color-mix(in srgb, var(--skin-foil, #e07a2f) 32%, transparent) 0%, transparent 55%),
     var(--app-kpi-accent);
   padding: 1.15rem 1.25rem 1.3rem;
   color: #fff;

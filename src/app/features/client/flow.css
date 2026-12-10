@@ -92,6 +92,27 @@
   -webkit-backdrop-filter: saturate(1.6) blur(18px);
 }
 
+.app-flow-garland,
+.app-sheet-garland,
+.app-done-garland {
+  position: absolute;
+  inset-inline: 0;
+  top: 100%;
+}
+
+/* En la hoja del pedido cuelga bajo la manija */
+.app-sheet-garland {
+  top: 0.9rem;
+}
+
+.app-sheet:has(.app-garland-on) .app-sheet-head {
+  padding-top: 2.6rem;
+}
+
+.app-done-garland {
+  top: env(safe-area-inset-top);
+}
+
 .app-flow-title {
   font-family: var(--app-font-display);
   font-optical-sizing: auto;
@@ -719,4 +740,17 @@ app-time-picker {
   font-size: 0.66rem;
   color: var(--app-text-muted);
   opacity: 0.8;
+}
+
+/* Con guirnalda, el contenido empieza bajo los adornos que cuelgan */
+app-flow-header:has(.app-garland-on) + *,
+.app-flow-header:has(.app-garland-on) + * {
+  margin-top: 1.35rem;
+}
+
+/* Confirmación en temporada: el fondo profundo de la ocasión, como la portada */
+html[data-campaign] .app-done-hero {
+  background:
+    radial-gradient(90% 70% at 15% 0%, color-mix(in srgb, var(--skin-foil) 22%, transparent), transparent 65%),
+    linear-gradient(160deg, var(--skin-deep-2) 0%, var(--skin-deep) 100%);
 }

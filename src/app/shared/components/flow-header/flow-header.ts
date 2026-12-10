@@ -6,11 +6,14 @@ import {
 } from '@angular/core';
 import { Location } from '@angular/common';
 
+import { CampaignGarland } from '../campaign-art/campaign-garland';
+
 const FLOW_STEPS = ['Pedido', 'Entrega', 'Pago'];
 
 @Component({
   selector: 'app-flow-header',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [CampaignGarland],
   template: `
     <header class="app-flow-header">
       <div class="app-container px-4">
@@ -44,6 +47,8 @@ const FLOW_STEPS = ['Pedido', 'Entrega', 'Pago'];
           </ol>
         }
       </div>
+      <!-- Con una ocasión vigente, su guirnalda cuelga del borde de la cabecera -->
+      <app-campaign-garland class="app-flow-garland" />
     </header>
   `,
 })

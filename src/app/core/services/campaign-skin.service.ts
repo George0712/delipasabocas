@@ -4,7 +4,7 @@ import { toSignal } from '@angular/core/rxjs-interop';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter, map } from 'rxjs';
 
-import { Campaign, campaignPageVars, campaignTheme } from '../models/campaign.model';
+import { Campaign, campaignPageVars, campaignTheme, CampaignThemeMeta } from '../models/campaign.model';
 
 const BRAND_THEME_COLOR = '#f6f0e7';
 
@@ -22,6 +22,9 @@ export class CampaignSkinService {
   private readonly router = inject(Router);
   private readonly source = signal<Signal<Campaign[]> | null>(null);
   private applied: string[] = [];
+
+  /** La ocasión que viste la tienda ahora (null: estilo de marca). */
+  readonly theme = signal<CampaignThemeMeta | null>(null);
 
   private readonly url = toSignal(
     this.router.events.pipe(
@@ -61,8 +64,10 @@ export class CampaignSkinService {
       }
       root.dataset['campaign'] = theme.id;
       themeColor = theme.palette.bg;
+      this.theme.set(theme);
     } else {
       delete root.dataset['campaign'];
+      this.theme.set(null);
     }
     this.document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
   }

@@ -304,6 +304,8 @@ export function campaignPageVars(theme: CampaignThemeMeta): Record<string, strin
     '--app-ring': `color-mix(in srgb, ${p.primary} 16%, transparent)`,
     '--app-cart-bg': `radial-gradient(80% 140% at 0% 0%, color-mix(in srgb, ${theme.deep2} 85%, transparent), transparent 60%), linear-gradient(150deg, ${theme.deep2} 0%, ${theme.deep} 100%)`,
     '--app-cart-accent': theme.foil,
+    // Tarjeta del estado en el rastreo: el fondo profundo de la ocasión.
+    '--app-kpi-accent': `linear-gradient(140deg, ${theme.deep2} 0%, ${theme.deep} 75%)`,
   };
 }
 
