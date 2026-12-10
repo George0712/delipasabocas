@@ -135,11 +135,6 @@ const HERO_VISIBLE_RATIO = 0.2;
               </button>
             </div>
           </section>
-
-          <!-- Sin campaña vigente: el aviso de la próxima va bajo la foto -->
-          @if (upcoming(); as next) {
-            <ng-container *ngTemplateOutlet="teaser; context: { $implicit: next }" />
-          }
         }
 
         <!-- Lo que el cliente necesita saber antes de elegir -->
@@ -308,19 +303,16 @@ const HERO_VISIBLE_RATIO = 0.2;
           </section>
         }
 
-        <!-- Con campaña vigente, el aviso de la siguiente va después del catálogo:
-             primero lo que se puede pedir hoy. -->
-        @if (sections().length > 0) {
-          @if (upcoming(); as next) {
-            <ng-container *ngTemplateOutlet="teaser; context: { $implicit: next }" />
-          }
+        <!-- El aviso de la próxima campaña va siempre después del catálogo, haya
+             o no una vigente: primero lo que se puede pedir hoy. -->
+        @if (upcoming(); as next) {
+          <ng-container *ngTemplateOutlet="teaser; context: { $implicit: next }" />
         }
 
         <!-- Aviso «Próximamente»: combos visibles, todavía sin vender -->
         <ng-template #teaser let-next>
           <section
             class="app-teaser scroll-mt-20"
-            [class.app-teaser-after]="sections().length > 0"
             [id]="'proximamente-' + next.campaign.id"
             [attr.aria-labelledby]="'teaser-title-' + next.campaign.id"
           >

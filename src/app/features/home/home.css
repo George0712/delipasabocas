@@ -103,10 +103,6 @@
    Aviso «Próximamente»: la esencia de la campaña sobre la tienda de siempre
    --------------------------------------------------------------------- */
 .app-teaser {
-  margin-top: 1.25rem;
-}
-
-.app-teaser-after {
   margin-top: 3rem;
   border-top: 1px solid var(--app-border);
   padding-top: 2.5rem;
