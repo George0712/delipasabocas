@@ -142,12 +142,32 @@ async function photon(
   url.searchParams.set('location_bias_scale', bias.scale);
   url.searchParams.set('zoom', bias.zoom);
   url.searchParams.set('bbox', BBOX);
-  const response = await fetch(url.toString(), { signal, headers: { Accept: 'application/json' } });
+  // Si Photon no responde pronto se deja de esperar: la dirección se puede escribir igual.
+  const response = await fetch(url.toString(), {
+    signal: withTimeout(5000, signal),
+    headers: { Accept: 'application/json' },
+  });
   if (!response.ok) {
     throw new Error(`photon ${response.status}`);
   }
   const body = (await response.json()) as { features?: PhotonFeature[] };
   return body.features ?? [];
+}
+
+/** Se cancela al vencer el plazo o cuando se cancela `signal` (sirve en iPhones sin AbortSignal.any). */
+export function withTimeout(ms: number, signal?: AbortSignal): AbortSignal {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), ms);
+  const stop = () => {
+    clearTimeout(timer);
+    controller.abort();
+  };
+  if (signal?.aborted) {
+    stop();
+  } else {
+    signal?.addEventListener('abort', stop, { once: true });
+  }
+  return controller.signal;
 }
 
 /** Abreviaturas de nomenclatura colombiana: "cll 18" → "calle 18". */
