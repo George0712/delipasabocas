@@ -5,7 +5,7 @@ import {
   ShippingQuote,
   ShippingZone,
 } from '../models/shipping.model';
-import { withTimeout } from './address-search.service';
+import { photonPoint, placeAfterComma, streetName, withTimeout } from './address-search.service';
 import { BusinessSettingsService } from './business-settings.service';
 
 interface NominatimPlace {
@@ -264,19 +264,42 @@ export class ShippingService {
     );
     const town = otherCity?.label ?? 'Malambo';
 
+    const barrio = placeAfterComma(address).words;
     const crossing = parseStreetCrossing(address);
     if (crossing) {
-      const point = await this.crossingPoint(crossing, town, neighborhoodWords(address));
+      const point = await this.crossingPoint(crossing, town, barrio);
       if (point) {
         return point;
       }
     }
 
+    const origin = this.config.origin;
+    const street = streetName(address);
+    const townKey = normalizeText(town);
+    // Sin cruce en el mapa, la vía dentro del barrio escrito o el barrio mismo
+    // ubican bastante bien ("Calle 10 #24-32, Caracolí").
+    if (barrio.length > 0) {
+      const spot =
+        (street && (await photonPoint(`${street} ${barrio.join(' ')}`, origin, { words: barrio, street }))) ||
+        (await photonPoint(`${barrio.join(' ')} ${townKey}`, origin, { words: barrio })) ||
+        (await this.geocode(`${barrio.join(' ')}, ${town}, Atlántico, Colombia`));
+      if (spot) {
+        return spot;
+      }
+    }
+
     const inTown = await this.geocode(`${address}, ${town}, Atlántico, Colombia`);
-    if (inTown || otherCity) {
+    if (inTown) {
       return inTown;
     }
-    return this.geocode(`${address}, Atlántico, Colombia`);
+    // Si Nominatim no responde, al menos la vía en el municipio (Photon).
+    if (street) {
+      const onStreet = await photonPoint(`${street} ${townKey}`, origin, { words: [], street, town: townKey });
+      if (onStreet) {
+        return onStreet;
+      }
+    }
+    return otherCity ? null : this.geocode(`${address}, Atlántico, Colombia`);
   }
 
   /** Punto donde se cruzan las dos vías en el municipio; con varios, el del barrio o el más cercano. */
@@ -391,14 +414,6 @@ export class ShippingService {
 
 function normalizeText(text: string): string {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
-}
-
-/** Palabras del barrio escrito después de la coma: "Calle 10 #9-39, Centro" → ["centro"]. */
-function neighborhoodWords(address: string): string[] {
-  const [, ...rest] = address.split(',');
-  return normalizeText(rest.join(' '))
-    .split(/[^a-z0-9]+/)
-    .filter((word) => word.length >= 4 && !['malambo', 'barrio', 'atlantico'].includes(word));
 }
 
 /** Punto en que dos tramos se tocan (comparten un nodo del mapa), si se tocan. */

@@ -55,6 +55,11 @@ const STREET_TYPES = new Set([
   'living_street', 'service', 'pedestrian', 'road', 'footway', 'track',
 ]);
 const MAX_RESULTS = 6;
+const STREET_WORD = /^(calle|carrera|diagonal|transversal|avenida)\b/i;
+/** Municipios que el cliente puede escribir después de la coma. */
+const TOWNS = ['malambo', 'soledad', 'barranquilla', 'galapa', 'puerto colombia', 'sabanagrande', 'palmar de varela', 'palmar', 'baranoa', 'tubara'];
+/** Palabras que no ayudan a ubicar: "Barrio El Carmen" → "carmen". */
+const FILLER_WORDS = new Set(['barrio', 'sector', 'urbanizacion', 'urb', 'conjunto', 'vereda', 'atlantico', 'colombia', 'municipio']);
 
 @Injectable({ providedIn: 'root' })
 export class AddressSearchService {
@@ -66,10 +71,16 @@ export class AddressSearchService {
    * nunca lo tiene en Colombia y el número se conserva al elegir.
    */
   async search(text: string, signal?: AbortSignal): Promise<AddressSuggestion[]> {
-    const query = expandAbbreviations(streetPart(text));
-    if (query.length < 3) {
+    const street = expandAbbreviations(streetPart(text));
+    if (street.length < 3) {
       return [];
     }
+    // Lo escrito después de la coma (barrio o municipio) también se busca, y
+    // solo se sugieren vías de ese sitio: si ninguna coincide, no se sugiere nada.
+    const area = placeAfterComma(text);
+    const query = [street, area.towns.join(' '), area.words.join(' ')].join(' ').replace(/\s+/g, ' ').trim();
+    // "Calle 10…": solo vías, no paraderos ni tiendas que se llamen parecido.
+    const typingStreet = STREET_WORD.test(street);
 
     const origin = this.settings.shippingConfig().origin;
     // Dos búsquedas a la vez: una pegada a Malambo (la cercanía manda) y otra
@@ -89,8 +100,8 @@ export class AddressSearchService {
     const seen = new Set<string>();
     return features
       .map((feature, index) => toSuggestion(feature, index, origin))
-      .filter((item): item is AddressSuggestion & { rank: number; distance: number; order: number } => {
-        if (!item) {
+      .filter((item): item is AddressSuggestion & { rank: number; distance: number; order: number; place: string } => {
+        if (!item || !matchesPlace(item, area) || (typingStreet && item.kind !== 'street')) {
           return false;
         }
         const key = `${item.title}|${item.subtitle}`.toLowerCase();
@@ -102,7 +113,7 @@ export class AddressSearchService {
       })
       .sort((a, b) => a.rank - b.rank || a.order - b.order || a.distance - b.distance)
       .slice(0, MAX_RESULTS)
-      .map(({ rank: _rank, distance: _distance, order: _order, ...suggestion }) => suggestion);
+      .map(({ rank: _rank, distance: _distance, order: _order, place: _place, ...suggestion }) => suggestion);
   }
 }
 
@@ -154,6 +165,41 @@ async function photon(
   return body.features ?? [];
 }
 
+/** "Cll 10 #9-39, Centro" → "calle 10". */
+export function streetName(text: string): string {
+  return normalizePlace(expandAbbreviations(streetPart(text)));
+}
+
+/**
+ * Punto de un barrio ("Caracolí") o de una vía dentro de él ("Calle 10" en
+ * Caracolí) según Photon. Respaldo cuando Nominatim no responde o no
+ * encuentra el cruce.
+ */
+export async function photonPoint(
+  query: string,
+  origin: { lat: number; lng: number },
+  match: { words: string[]; street?: string; town?: string },
+): Promise<{ lat: number; lng: number } | null> {
+  let features: PhotonFeature[];
+  try {
+    features = await photon(query, origin, { scale: '0.3', zoom: '12', limit: '10' });
+  } catch {
+    return null;
+  }
+  const hit = features.find(({ properties: p }) => {
+    const name = normalizePlace(p.name ?? '');
+    const where = normalizePlace([p.district, p.locality, match.street ? '' : p.name].filter(Boolean).join(' '));
+    const city = normalizePlace(p.city ?? '');
+    const kindOk = match.street
+      ? p.osm_key === 'highway' && name === match.street
+      : p.osm_key === 'place' || p.osm_key === 'boundary';
+    const townOk = !match.town || city.includes(match.town);
+    return kindOk && townOk && match.words.every((word) => where.includes(word));
+  });
+  const [lng, lat] = hit?.geometry.coordinates ?? [];
+  return typeof lat === 'number' && typeof lng === 'number' ? { lat, lng } : null;
+}
+
 /** Se cancela al vencer el plazo o cuando se cancela `signal` (sirve en iPhones sin AbortSignal.any). */
 export function withTimeout(ms: number, signal?: AbortSignal): AbortSignal {
   const controller = new AbortController();
@@ -196,6 +242,37 @@ function streetPart(text: string): string {
     .trim();
 }
 
+/**
+ * Barrio y municipio escritos después de la primera coma:
+ * "Calle 10 #24-32, Caracolí" → { towns: [], words: ["caracoli"] }.
+ */
+export function placeAfterComma(text: string): { towns: string[]; words: string[] } {
+  const comma = text.indexOf(',');
+  let rest = comma < 0 ? '' : normalizePlace(text.slice(comma + 1));
+  const towns: string[] = [];
+  for (const town of TOWNS) {
+    if (new RegExp(`\\b${town}\\b`).test(rest)) {
+      towns.push(town);
+      rest = rest.replace(new RegExp(`\\b${town}\\b`, 'g'), ' ');
+    }
+  }
+  const words = rest.split(/[^a-z0-9]+/).filter((word) => word.length >= 3 && !FILLER_WORDS.has(word));
+  return { towns, words };
+}
+
+function normalizePlace(text: string): string {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/** ¿La sugerencia queda en el barrio y el municipio escritos? */
+function matchesPlace(item: AddressSuggestion & { place: string }, area: { towns: string[]; words: string[] }): boolean {
+  const place = normalizePlace(item.place);
+  const city = normalizePlace(item.city);
+  // Sin municipio en el mapa (veredas como Caracolí) no se descarta por municipio.
+  const townOk = area.towns.length === 0 || !city || area.towns.some((town) => city.includes(town));
+  return townOk && area.words.every((word) => place.includes(word));
+}
+
 /** "Cra 10 #12-34, El Carmen" → "12-34". */
 function houseNumber(text: string): string {
   const match = text.match(/(?:#|\bn[o°º]\.?)\s*([0-9]+[a-z]?\s*(?:-\s*[0-9]+[a-z]?)?)/i);
@@ -206,7 +283,7 @@ function toSuggestion(
   feature: PhotonFeature,
   index: number,
   origin: { lat: number; lng: number },
-): (AddressSuggestion & { rank: number; distance: number; order: number }) | null {
+): (AddressSuggestion & { rank: number; distance: number; order: number; place: string }) | null {
   const p = feature.properties;
   const [lng, lat] = feature.geometry?.coordinates ?? [];
   if (typeof lat !== 'number' || typeof lng !== 'number') {
@@ -244,5 +321,7 @@ function toSuggestion(
     // Photon ya ordena por parecido con lo escrito; se respeta dentro de cada municipio.
     order: index,
     distance: Math.hypot(lat - origin.lat, lng - origin.lng),
+    // Todo lo que nombra el sitio, para comparar con el barrio escrito.
+    place: [p.district, p.locality, p.city, p.county, isStreet ? '' : title].filter(Boolean).join(' '),
   };
 }
