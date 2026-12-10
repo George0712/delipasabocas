@@ -3,6 +3,8 @@ export const environment = {
   supabaseUrl: 'https://ugeywpbymtwojvrcjcdz.supabase.co',
   supabaseAnonKey: 'sb_publishable_miOKonGtvzkYmaL4jtWqOA_Xjo1kDZW',
   whatsappNumber: '573009999999',
+  /** Perfil de Instagram: botón «Síguenos» en el inicio y en la confirmación. */
+  instagramUrl: 'https://www.instagram.com/delisana.pasabocas',
   business: {
     name: 'DelisAna',
     city: 'Malambo, Atlántico',

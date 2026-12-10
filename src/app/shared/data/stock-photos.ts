@@ -25,7 +25,7 @@ const PHOTOS = {
  */
 export const OWN_PHOTOS = {
   picadaFrita: '/images/fiestas-deditos.webp',
-  /** La caja completa del hero: empanadas, deditos, bolitas y salchipanes. */
+  /** La caja completa del hero: empanadas, deditos, bolitas y ojitos de buey. */
   picadaCaja: {
     small: '/images/hero-picada-600.webp',
     large: '/images/hero-picada.webp',

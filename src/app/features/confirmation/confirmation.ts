@@ -19,6 +19,7 @@ import { formatFriendlyDate, formatTime12 } from '../../shared/utils/format';
 import { whatsappConfirmationReceiptMessage } from '../../shared/utils/whatsapp-messages';
 import { launchConfetti } from '../../shared/utils/confetti';
 import { rememberOrder } from '../../shared/utils/recent-orders';
+import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-confirmation',
@@ -97,11 +98,17 @@ import { rememberOrder } from '../../shared/utils/recent-orders';
           <button type="button" (click)="track()" class="app-btn-primary w-full">Rastrear mi pedido</button>
           <button type="button" (click)="newOrder()" class="app-btn-ghost w-full">Hacer otro pedido</button>
         </div>
+
+        <a [href]="instagramUrl" target="_blank" rel="noopener" class="app-done-follow">
+          <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="0.9" fill="currentColor" stroke="none" /></svg>
+          <span>Síguenos en Instagram para ver combos y novedades</span>
+        </a>
       </div>
     </main>
   `,
 })
 export class Confirmation implements OnInit {
+  protected readonly instagramUrl = environment.instagramUrl;
   protected readonly skin = inject(CampaignSkinService);
   private readonly router = inject(Router);
   private readonly orderState = inject(OrderStateService);

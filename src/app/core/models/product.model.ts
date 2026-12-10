@@ -27,9 +27,9 @@ export const PRODUCT_CATEGORIES: ProductCategoryMeta[] = [
   {
     id: 'breakfast',
     label: 'Desayunos',
-    tagline: 'Grandes y congeladas',
+    tagline: 'Bien rellenas y congeladas',
     description:
-      'Picadas más grandes, congeladas y listas para freír en casa. Perfectas para el desayuno.',
+      'Deditos y empanadas con full relleno, congelados y listos para freír en casa. Perfectos para el desayuno.',
     emoji: '☕',
   },
 ];

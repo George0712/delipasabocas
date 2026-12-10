@@ -889,6 +889,16 @@
   transform: scale(0.98);
 }
 
+/* «Síguenos en Instagram»: misma tarjeta, justo debajo del seguimiento. */
+.app-follow-link {
+  margin-top: 0.75rem;
+}
+
+.app-track-icon.app-follow-icon {
+  background: linear-gradient(45deg, #f9ce34 0%, #ee2a7b 55%, #6228d7 100%);
+  color: #fff;
+}
+
 .app-track-icon {
   display: grid;
   height: 2.75rem;

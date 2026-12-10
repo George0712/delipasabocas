@@ -46,6 +46,7 @@ import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
 import { formatCop, formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
+import { environment } from '../../../environments/environment';
 
 const SHEET_CLOSE_THRESHOLD = 110;
 /** Parte de la portada que debe verse para que la banda siga retirada. */
@@ -120,7 +121,7 @@ const HERO_VISIBLE_RATIO = 0.2;
               src="/images/hero-picada-600.webp"
               srcset="/images/hero-picada-600.webp 600w, /images/hero-picada.webp 1200w"
               sizes="(min-width: 40rem) 40rem, 100vw"
-              alt="Picada de empanadas, deditos de queso, bolitas de carne y salchipanes de DelisAna"
+              alt="Picada de empanadas, deditos de queso, bolitas de carne y ojitos de buey de DelisAna"
               tone="dark"
               [priority]="true"
               (loaded)="heroLoaded.set(true)"
@@ -130,7 +131,7 @@ const HERO_VISIBLE_RATIO = 0.2;
               <p class="app-hero-kicker">Hecho en casa · Malambo</p>
               <h1 id="hero-title" class="app-hero-title">Pasabocas que se <em>roban</em> la fiesta</h1>
               <p class="app-hero-lead">
-                Empanadas y deditos dorados, crocantes por fuera y jugosos por dentro. Tú eliges, nosotros lo llevamos.
+                Empanadas y deditos doraditos y bien rellenos. Tú eliges, nosotros lo llevamos.
               </p>
               <button type="button" class="app-hero-cta mt-6" (click)="scrollTo('fiestas')">
                 Ver el menú
@@ -395,6 +396,17 @@ const HERO_VISIBLE_RATIO = 0.2;
           </span>
           <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7" /></svg>
         </a>
+
+        <a [href]="instagramUrl" target="_blank" rel="noopener" class="app-track-link app-follow-link">
+          <span class="app-track-icon app-follow-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><circle cx="12" cy="12" r="4" /><circle cx="17.3" cy="6.7" r="0.9" fill="currentColor" stroke="none" /></svg>
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="app-text block text-[14px] font-semibold">Síguenos en Instagram</span>
+            <span class="app-text-muted block text-[12.5px]">Combos de temporada, novedades y promos</span>
+          </span>
+          <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
+        </a>
       </main>
 
       <!-- WhatsApp flotante (sube cuando aparece el carrito) -->
@@ -551,6 +563,7 @@ const HERO_VISIBLE_RATIO = 0.2;
   `,
 })
 export class Home implements OnInit {
+  protected readonly instagramUrl = environment.instagramUrl;
   private readonly router = inject(Router);
   private readonly orderState = inject(OrderStateService);
   protected readonly catalog = inject(CatalogService);
