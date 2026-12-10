@@ -32,3 +32,33 @@ circle {
 .app-art-berry-line {
   stroke: var(--skin-berry);
 }
+
+/* Luces que titilan, cada una a su ritmo */
+:host(.app-art-lively) .app-art-berry {
+  animation: app-bulb 2.6s ease-in-out infinite;
+}
+
+:host(.app-art-lively) .app-art-berry:nth-of-type(2n) {
+  animation-delay: -1.3s;
+}
+
+:host(.app-art-lively) .app-art-berry:nth-of-type(3n) {
+  animation-duration: 3.4s;
+  animation-delay: -0.7s;
+}
+
+@keyframes app-bulb {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :host(.app-art-lively) .app-art-berry {
+    animation: none;
+  }
+}

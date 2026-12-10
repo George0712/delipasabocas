@@ -30,7 +30,7 @@ import { formatShortDate } from '../../shared/utils/format';
       (click)="go.emit()"
     >
       <app-campaign-particles [kind]="theme().particles" [count]="7" />
-      <app-campaign-art class="app-cband-art" [ornament]="theme().ornament" [stroke]="1.2" />
+      <app-campaign-art class="app-cband-art" [ornament]="theme().ornament" [stroke]="1.2" [lively]="true" />
       <span class="app-cband-text" aria-hidden="true">
         <span class="app-cband-title">{{ campaign().name }}</span>
         <span class="app-cband-sub">

@@ -3,9 +3,11 @@ import {
   Component,
   computed,
   effect,
+  ElementRef,
   inject,
   OnInit,
   signal,
+  viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { Router, RouterLink } from '@angular/router';
@@ -34,12 +36,15 @@ import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { CampaignArt, CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
+import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal';
 import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
 import { formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
 
 const SHEET_CLOSE_THRESHOLD = 110;
+/** Parte de la portada que debe verse para que la banda siga retirada. */
+const HERO_VISIBLE_RATIO = 0.2;
 
 @Component({
   selector: 'app-home',
@@ -54,6 +59,7 @@ const SHEET_CLOSE_THRESHOLD = 110;
     AppImg,
     CampaignArt,
     CampaignParticles,
+    CampaignSeal,
     CampaignBand,
     CampaignHero,
   ],
@@ -61,7 +67,7 @@ const SHEET_CLOSE_THRESHOLD = 110;
   template: `
     <div class="app-shell app-page" [class.app-has-band]="band() !== null">
       <!-- Barra superior -->
-      <header class="app-topbar" [class.app-topbar-scrolled]="scrolled()">
+      <header class="app-topbar app-topbar-fixed" [class.app-topbar-scrolled]="scrolled()">
         <div class="app-container app-topbar-inner px-4">
           <a routerLink="/" class="app-brand" aria-label="DelisAna, inicio">
             <span class="app-brand-name font-brand">DelisAna</span>
@@ -76,24 +82,33 @@ const SHEET_CLOSE_THRESHOLD = 110;
           </a>
         </div>
 
-        <!-- Banda de la campaña: siempre a la vista mientras se baja -->
+        <!--
+          Banda de la campaña: la barra se despliega para mostrarla cuando la
+          portada sale de la vista, y se recoge al volver a ella (la portada
+          ya muestra el evento).
+        -->
         @if (band(); as b) {
-          <div class="app-container app-cband-wrap px-4">
-            <app-campaign-band [campaign]="b.campaign" [mode]="b.mode" (go)="scrollTo(b.target)" />
+          <div class="app-cband-dock" [class.app-cband-on]="bandShown()" [inert]="!bandShown()">
+            <div class="app-cband-fold">
+              <div class="app-container px-4">
+                <app-campaign-band [campaign]="b.campaign" [mode]="b.mode" (go)="scrollTo(b.target)" />
+              </div>
+            </div>
           </div>
         }
       </header>
 
-      <main class="app-container px-4 pb-40">
+      <main class="app-container app-under-bar px-4 pb-40">
         <!-- Banners de campaña o hero fotográfico -->
         @if (sections()[0]; as live) {
           <app-campaign-hero
+            #heroEl
             class="mt-1.5 block"
             [section]="live"
             (explore)="scrollTo('campana-' + live.campaign.id)"
           />
         } @else {
-          <section class="app-hero mt-1.5" aria-labelledby="hero-title">
+          <section #heroEl class="app-hero mt-1.5" aria-labelledby="hero-title">
             <app-img
               [imgClass]="heroLoaded() ? 'app-hero-img app-hero-img-loaded' : 'app-hero-img'"
               src="/images/hero-picada-600.webp"
@@ -173,6 +188,8 @@ const SHEET_CLOSE_THRESHOLD = 110;
                   [max]="cart.maxPerProduct"
                   [accent]="themeOf(section.campaign).accent"
                   [tileGradient]="themeOf(section.campaign).gradient"
+                  [seal]="section.campaign.name"
+                  [style]="skinOf(section.campaign)"
                   (add)="add(product)"
                   (remove)="cart.decrement(product)"
                 />
@@ -294,7 +311,7 @@ const SHEET_CLOSE_THRESHOLD = 110;
                   <p class="app-teaser-tag"><i aria-hidden="true"></i>Próximamente</p>
                   <p class="app-teaser-kicker">{{ next.campaign.name }}</p>
                 </div>
-                <app-campaign-art class="app-teaser-art" [ornament]="themeOf(next.campaign).ornament" [stroke]="1.4" />
+                <app-campaign-art class="app-teaser-art" [ornament]="themeOf(next.campaign).ornament" [stroke]="1.4" [lively]="true" />
               </div>
               <h2 [id]="'teaser-title-' + next.campaign.id" class="app-teaser-title">
                 {{ headlineOf(next.campaign)[0] }} <em>{{ headlineOf(next.campaign)[1] }}</em>
@@ -303,10 +320,10 @@ const SHEET_CLOSE_THRESHOLD = 110;
                 <p class="app-teaser-msg">{{ next.campaign.message }}</p>
               }
               <div class="app-teaser-when">
-                <span class="app-teaser-count" aria-hidden="true">
+                <app-campaign-seal class="app-teaser-seal" aria-hidden="true" [text]="'Muy pronto ✦ ' + next.campaign.name + ' ✦ Solo por temporada'">
                   <b>{{ daysToStart(next.campaign) }}</b>
                   <small>{{ daysToStart(next.campaign) === 1 ? 'día' : 'días' }}</small>
-                </span>
+                </app-campaign-seal>
                 <p>
                   <span class="block font-semibold text-[#fff8ec]">{{ startsLabel(next.campaign) }}</span>
                   <span class="block">Desde ese día puedes pedir sus combos.</span>
@@ -321,6 +338,8 @@ const SHEET_CLOSE_THRESHOLD = 110;
                   [product]="product"
                   [accent]="themeOf(next.campaign).accent"
                   [tileGradient]="themeOf(next.campaign).gradient"
+                  [seal]="next.campaign.name"
+                  [style]="skinOf(next.campaign)"
                   [availableFrom]="'Desde el ' + shortDate(next.campaign.startsOn)"
                 />
               }
@@ -504,6 +523,11 @@ export class Home implements OnInit {
     return next ? { campaign: next.campaign, mode: 'soon', target: 'proximamente-' + next.campaign.id } : null;
   });
 
+  /** La portada (de campaña o la foto de siempre) que tapa la banda mientras se ve. */
+  private readonly heroEl = viewChild('heroEl', { read: ElementRef });
+  private readonly heroInView = signal(true);
+  readonly bandShown = computed(() => this.band() !== null && !this.heroInView());
+
   readonly partyPhoto = OWN_PHOTOS.picadaFrita;
   readonly breakfastPhoto = OWN_PHOTOS.deditosCrudos.small;
 
@@ -537,6 +561,25 @@ export class Home implements OnInit {
       if (!this.hasItems() && this.sheetOpen()) {
         this.closeSheet();
       }
+    });
+
+    // La banda aparece cuando a la portada le queda menos de una quinta parte
+    // a la vista bajo la barra, y se retira al volver a ella.
+    effect((onCleanup) => {
+      const hero = this.heroEl()?.nativeElement as Element | undefined;
+      if (!hero) {
+        return;
+      }
+      if (typeof IntersectionObserver === 'undefined') {
+        this.heroInView.set(false);
+        return;
+      }
+      const observer = new IntersectionObserver(
+        ([entry]) => this.heroInView.set(entry.intersectionRatio >= HERO_VISIBLE_RATIO),
+        { rootMargin: '-64px 0px 0px 0px', threshold: [0, HERO_VISIBLE_RATIO, 0.5, 1] },
+      );
+      observer.observe(hero);
+      onCleanup(() => observer.disconnect());
     });
   }
 

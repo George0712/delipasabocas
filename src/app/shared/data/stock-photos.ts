@@ -25,6 +25,11 @@ const PHOTOS = {
  */
 export const OWN_PHOTOS = {
   picadaFrita: '/images/fiestas-deditos.webp',
+  /** La caja completa del hero: empanadas, deditos, bolitas y salchipanes. */
+  picadaCaja: {
+    small: '/images/hero-picada-600.webp',
+    large: '/images/hero-picada.webp',
+  },
   deditosCrudos: {
     small: '/images/deditos-crudos-480.webp',
     large: '/images/deditos-crudos.webp',
@@ -69,4 +74,17 @@ export function productPhotoUrl(product: Product, width: number, height?: number
     return width <= 480 ? OWN_PHOTOS.deditosCrudos.small : OWN_PHOTOS.deditosCrudos.large;
   }
   return unsplashUrl(stockPhotoFor(product), width, height);
+}
+
+/**
+ * Foto de un combo de campaña: la del admin si la subió; si no, una caja
+ * propia del negocio (nunca stock: una foto ajena desentona en la edición
+ * especial). Se alternan las dos cajas para no repetir la misma en fila.
+ */
+export function campaignPhotoUrl(product: Product, width: number): string {
+  if (product.imageUrl || product.category === 'breakfast') {
+    return productPhotoUrl(product, width);
+  }
+  const box = width <= 640 ? OWN_PHOTOS.picadaCaja.small : OWN_PHOTOS.picadaCaja.large;
+  return stableIndex(product.id || product.name, 2) === 0 ? box : OWN_PHOTOS.picadaFrita;
 }

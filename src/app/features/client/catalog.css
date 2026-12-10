@@ -116,17 +116,17 @@
   position: absolute;
   inset: 0;
   z-index: -1;
-  /* El texto arranca cerca de la mitad: el velo se oscurece desde antes
-     para que nada quede sobre la foto sin contraste. */
+  /* La foto se ve tal cual arriba; el velo solo cubre lo que va bajo el
+     texto (de la firma hacia abajo) y se funde con el fondo vino. */
   background:
-    radial-gradient(130% 70% at 0% 100%, rgba(74, 15, 25, 0.8) 0%, transparent 72%),
+    radial-gradient(130% 55% at 0% 100%, rgba(74, 15, 25, 0.7) 0%, transparent 72%),
     linear-gradient(
       180deg,
-      rgba(22, 7, 9, 0.22) 0%,
-      rgba(22, 7, 9, 0.08) 20%,
-      rgba(30, 8, 12, 0.55) 38%,
-      rgba(30, 8, 12, 0.82) 55%,
-      rgba(30, 8, 12, 0.95) 78%,
+      transparent 0%,
+      transparent 24%,
+      rgba(30, 8, 12, 0.4) 36%,
+      rgba(30, 8, 12, 0.78) 50%,
+      rgba(30, 8, 12, 0.93) 66%,
       rgba(30, 8, 12, 0.98) 100%
     );
 }
@@ -317,6 +317,49 @@
 /* El grano va debajo del contenido (el contenedor aísla su apilado). */
 .app-skin.app-grain::before {
   z-index: -1;
+}
+
+/* Botón de lámina dorada sobre una piel de campaña */
+.app-foil-cta {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-radius: 9999px;
+  background: linear-gradient(100deg, var(--skin-foil) 0%, color-mix(in srgb, var(--skin-foil) 70%, #fff) 50%, var(--skin-foil) 100%);
+  padding: 0.4rem 0.4rem 0.4rem 1.3rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--skin-deep);
+  box-shadow: 0 16px 30px -14px rgba(0, 0, 0, 0.7);
+  transition: transform 0.3s var(--app-spring);
+}
+
+.app-foil-cta:active {
+  transform: scale(0.97);
+}
+
+.app-foil-cta .app-cta-arrow {
+  background: var(--skin-deep);
+  color: var(--skin-foil);
+}
+
+/* Bombillos de la guirnalda de la portada */
+@keyframes app-bulb-glow {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+@keyframes app-foil-shine {
+  0%,
+  100% {
+    background-position: 100% 0;
+  }
+  50% {
+    background-position: 0% 0;
+  }
 }
 
 /* Filete fino tipo boleta de lujo */
@@ -627,6 +670,96 @@
   opacity: 0.45;
   mix-blend-mode: multiply;
   pointer-events: none;
+}
+
+/* Sello de la edición especial */
+.app-photo-seal {
+  position: absolute;
+  left: 0.6rem;
+  top: 0.6rem;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  border-radius: 9999px;
+  border: 1px solid color-mix(in srgb, var(--skin-foil, #e8c07a) 50%, transparent);
+  background: color-mix(in srgb, var(--skin-deep, #3a0f19) 84%, transparent);
+  padding: 0.3rem 0.65rem 0.3rem 0.55rem;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--skin-foil, #e8c07a);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+}
+
+.app-photo-seal::before {
+  content: '✦';
+  font-size: 0.7rem;
+  letter-spacing: 0;
+}
+
+/* Cinta y moño de regalo sobre la foto de los combos de campaña */
+.app-photo-bow {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 1;
+  height: 7.75rem;
+  width: 7.75rem;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 5px 7px rgba(0, 0, 0, 0.4));
+}
+
+.app-photo-bow path,
+.app-photo-bow rect {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.app-bow-ribbon {
+  fill: var(--skin-ribbon, #a51f33);
+}
+
+.app-bow-trim,
+.app-bow-fold {
+  fill: none;
+  stroke: var(--skin-ribbon-line, #e3bc6a);
+  stroke-width: 1.2;
+  vector-effect: non-scaling-stroke;
+}
+
+.app-bow-loop,
+.app-bow-tail {
+  fill: var(--skin-ribbon, #a51f33);
+  stroke: var(--skin-ribbon-line, #e3bc6a);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+
+.app-bow-tail {
+  fill: color-mix(in srgb, var(--skin-ribbon, #a51f33) 82%, #000);
+}
+
+/* La foto de la caja se ve limpia: sin tinte, con un fundido del color de
+   la ocasión solo abajo, donde va la cantidad. */
+.app-product-sealed .app-photo-shade {
+  display: none;
+}
+
+.app-product-sealed .app-photo::after {
+  background: linear-gradient(
+    180deg,
+    transparent 48%,
+    color-mix(in srgb, var(--skin-deep, #12060a) 78%, transparent) 100%
+  );
+}
+
+.app-product-sealed:not(.app-product-selected) {
+  border-color: color-mix(in srgb, var(--skin-foil, #e8c07a) 45%, transparent);
 }
 
 .app-photo-caption {

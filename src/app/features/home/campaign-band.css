@@ -16,7 +16,6 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.08),
     0 10px 24px -14px color-mix(in srgb, var(--skin-deep) 90%, transparent);
   transition: transform 0.3s var(--app-spring);
-  animation: app-band-in 0.6s var(--app-ease) both;
 }
 
 .app-cband:active {
@@ -107,15 +106,3 @@
   color: var(--skin-foil);
 }
 
-@keyframes app-band-in {
-  from {
-    opacity: 0;
-    transform: translateY(-6px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-cband {
-    animation: none;
-  }
-}

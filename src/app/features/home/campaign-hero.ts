@@ -20,7 +20,8 @@ import {
 import { CampaignSection } from '../../core/services/catalog.service';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CampaignArt, CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
-import { productPhotoUrl } from '../../shared/data/stock-photos';
+import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal';
+import { campaignPhotoUrl } from '../../shared/data/stock-photos';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 
 /** Cada cuánto se refresca la cuenta regresiva (los minutos bastan). */
@@ -28,14 +29,14 @@ const CLOCK_TICK_MS = 20_000;
 
 /**
  * Portada de la campaña vigente: reemplaza la foto de inicio con la piel de
- * la ocasión (fondo profundo, ilustración, partículas), cuenta regresiva
- * hasta el cierre y el combo estrella.
+ * la ocasión: cabecera editorial, titular, el combo estrella en un arco con
+ * el sello de temporada encima, y la cuenta regresiva hasta el cierre.
  */
 @Component({
   selector: 'app-campaign-hero',
   styleUrl: './campaign-hero.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [AppImg, CampaignArt, CampaignParticles, CopPipe],
+  imports: [AppImg, CampaignArt, CampaignParticles, CampaignSeal, CopPipe],
   template: `
     <section
       class="app-chero app-skin app-skin-frame app-grain"
@@ -44,10 +45,9 @@ const CLOCK_TICK_MS = 20_000;
     >
       <app-campaign-particles [kind]="theme().particles" />
 
-      <div class="app-chero-head">
-        <p class="app-chero-kicker">{{ kicker() }}</p>
-        <app-campaign-art class="app-chero-art" [ornament]="theme().ornament" [stroke]="1.6" />
-      </div>
+      <p class="app-chero-mast">
+        <span>Edición {{ occasion() }}</span><i aria-hidden="true"></i><span>{{ year() }}</span>
+      </p>
 
       <h1 id="campaign-hero-title" class="app-chero-title">
         @if (headline()[0]) {
@@ -59,35 +59,59 @@ const CLOCK_TICK_MS = 20_000;
         <p class="app-chero-msg">{{ campaign().message }}</p>
       }
 
-      <div class="app-chero-body">
+      <div class="app-chero-stage" [class.app-chero-stage-solo]="!star()">
+        <!-- Columna izquierda: la ilustración arriba y el sello con el precio abajo -->
+        <div class="app-chero-side">
+          <app-campaign-art class="app-chero-art" [ornament]="theme().ornament" [stroke]="1.6" [lively]="true" />
+          @if (star(); as product) {
+            <app-campaign-seal class="app-chero-seal" [text]="'Solo por temporada ✦ ' + occasion() + ' ' + year()">
+              <small>El combo</small>
+              <b>{{ product.price | cop }}</b>
+            </app-campaign-seal>
+          }
+        </div>
+        @if (star(); as product) {
+          <figure class="app-chero-fig">
+            <div class="app-chero-window">
+              <div class="app-chero-arch">
+                <app-img [src]="photo()" [alt]="product.name" tone="dark" [priority]="true" />
+              </div>
+              @if (lights().length) {
+                <!-- Guirnalda de luces colgada sobre el arco (Navidad) -->
+                <svg class="app-chero-lights" viewBox="0 0 100 125" preserveAspectRatio="none" aria-hidden="true">
+                  <path class="app-chero-wire" [attr.d]="wire()" />
+                  @for (light of lights(); track $index) {
+                    <circle
+                      [class]="light.warm ? 'app-chero-bulb app-chero-bulb-warm' : 'app-chero-bulb'"
+                      [attr.cx]="light.x"
+                      [attr.cy]="light.y"
+                      r="2.3"
+                      [style.animation-delay]="light.delay"
+                    />
+                  }
+                </svg>
+              }
+            </div>
+            <figcaption>
+              <small>La estrella</small>
+              <b>{{ product.name }}</b>
+            </figcaption>
+          </figure>
+        }
+      </div>
+
+      <div class="app-chero-foot">
         <div class="app-clock" role="timer" [attr.aria-label]="clockLabel()">
-          <span class="app-clock-label" aria-hidden="true">Termina<br />en</span>
-          <span class="app-clock-unit" aria-hidden="true">
+          <span class="app-clock-label" aria-hidden="true">Cierra en</span>
+          <span class="app-clock-digits" aria-hidden="true">
             <b>{{ clock().days }}</b><small>{{ clock().days === 1 ? 'día' : 'días' }}</small>
-          </span>
-          <span class="app-clock-unit" aria-hidden="true">
-            <b>{{ pad(clock().hours) }}</b><small>horas</small>
-          </span>
-          <span class="app-clock-unit" aria-hidden="true">
-            <b>{{ pad(clock().minutes) }}</b><small>min</small>
+            <i></i><b>{{ pad(clock().hours) }}</b><small>h</small>
+            <i></i><b>{{ pad(clock().minutes) }}</b><small>min</small>
           </span>
         </div>
 
-        @if (star(); as product) {
-          <div class="app-chero-star">
-            <span class="app-chero-photo">
-              <app-img [src]="photo()" [alt]="product.name" tone="dark" />
-            </span>
-            <span class="app-chero-star-text">
-              <small>La estrella</small>
-              <b>{{ product.name }}</b>
-            </span>
-            <span class="app-chero-star-price">{{ product.price | cop }}</span>
-          </div>
-        }
-
-        <button type="button" class="app-chero-cta" (click)="explore.emit()">
-          {{ section().products.length > 1 ? 'Ver la colección' : 'Ver el combo' }}
+        <button type="button" class="app-chero-cta app-foil-cta" (click)="explore.emit()">
+          Comprar ahora
           <span class="app-cta-arrow" aria-hidden="true">
             <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6" /></svg>
           </span>
@@ -109,14 +133,55 @@ export class CampaignHero {
   readonly star = computed(() => this.section().products[0] ?? null);
   readonly photo = computed(() => {
     const product = this.star();
-    return product ? productPhotoUrl(product, 160, 160) : '';
+    return product ? campaignPhotoUrl(product, 600) : '';
   });
 
-  /** «Edición Navidad 2026» (sin repetir el año si ya está en el nombre). */
-  readonly kicker = computed(() => {
-    const { name, startsOn } = this.campaign();
-    return /\d{4}/.test(name) ? `Edición ${name}` : `Edición ${name} ${startsOn.slice(0, 4)}`;
+  /**
+   * Bombillos de la guirnalda sobre el arco, solo con el pino de Navidad.
+   * Van sobre un arco algo más amplio que la foto (radio 56 en un dibujo
+   * de 100 × 125, centro en 50,50), alternando rojo y dorado.
+   */
+  readonly lights = computed(() => {
+    if (this.theme().ornament !== 'pino') {
+      return [];
+    }
+    const count = 13;
+    return Array.from({ length: count }, (_, i) => {
+      const angle = Math.PI * (1.06 - (1.12 * i) / (count - 1));
+      return {
+        x: +(50 + 56 * Math.cos(angle)).toFixed(1),
+        y: +(50 - 56 * Math.sin(angle)).toFixed(1),
+        warm: i % 2 === 1,
+        delay: `${-((i * 0.37) % 2.4).toFixed(2)}s`,
+      };
+    });
   });
+
+  /** El cable cuelga un poco entre bombillo y bombillo. */
+  readonly wire = computed(() => {
+    const bulbs = this.lights();
+    return bulbs
+      .map((b, i) => {
+        if (i === 0) {
+          return `M${b.x} ${b.y}`;
+        }
+        const prev = bulbs[i - 1];
+        const midX = ((prev.x + b.x) / 2).toFixed(1);
+        const midY = ((prev.y + b.y) / 2 + 3.2).toFixed(1);
+        return `Q${midX} ${midY} ${b.x} ${b.y}`;
+      })
+      .join('');
+  });
+
+  /** Año de la edición: el del nombre si lo trae («Navidad 2026»), si no el de inicio. */
+  readonly year = computed(() => {
+    const { name, startsOn } = this.campaign();
+    return name.match(/\d{4}/)?.[0] ?? startsOn.slice(0, 4);
+  });
+  /** El nombre sin el año, para no repetirlo junto a él. */
+  readonly occasion = computed(
+    () => this.campaign().name.replace(this.year(), '').replace(/\s{2,}/g, ' ').trim() || this.campaign().name,
+  );
 
   /** La campaña cierra al terminar su último día. */
   readonly clock = computed(() =>

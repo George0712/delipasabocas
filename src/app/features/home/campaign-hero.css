@@ -1,62 +1,43 @@
-/* Portada de la campaña vigente */
+/* Portada de la campaña vigente: composición editorial */
 .app-chero {
   display: flex;
-  min-height: min(36rem, 82svh);
+  min-height: min(40rem, 86svh);
   flex-direction: column;
   border-radius: 2rem;
-  padding: 1.35rem 1.35rem 1.4rem;
-  box-shadow:
-    0 30px 60px -26px color-mix(in srgb, var(--skin-deep) 90%, transparent),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  padding: 1.5rem 1.35rem 1.35rem;
+  box-shadow: 0 30px 60px -26px color-mix(in srgb, var(--skin-deep) 90%, transparent);
 }
 
-.app-chero-head {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.app-chero-kicker {
+/* Cabecera tipo revista: edición — filete — año */
+.app-chero-mast {
   display: flex;
   align-items: center;
-  gap: 0.55rem;
-  padding-bottom: 0.4rem;
-  font-size: 0.66rem;
+  gap: 0.7rem;
+  font-size: 0.64rem;
   font-weight: 700;
-  letter-spacing: 0.22em;
+  letter-spacing: 0.24em;
   text-transform: uppercase;
   color: var(--skin-foil);
 }
 
-.app-chero-kicker::before {
-  content: '';
+.app-chero-mast i {
   height: 1px;
-  width: 1.4rem;
-  background: currentColor;
-  opacity: 0.8;
-}
-
-.app-chero-art {
-  height: 8.75rem;
-  width: 8.75rem;
-  margin: -0.35rem -0.4rem 0 0;
-  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--skin-foil) 30%, transparent));
-  animation: app-float 6s ease-in-out infinite;
+  flex: 1;
+  background: linear-gradient(90deg, transparent, currentColor, transparent);
+  opacity: 0.55;
 }
 
 .app-chero-title {
-  margin-top: 0.35rem;
+  margin-top: 1.15rem;
   font-family: var(--app-font-display);
-  font-optical-sizing: auto;
-  font-size: 2.55rem;
+  font-size: 2.7rem;
   font-weight: 600;
-  line-height: 0.98;
-  letter-spacing: -0.04em;
+  line-height: 0.96;
+  letter-spacing: -0.045em;
   text-wrap: balance;
 }
 
-/* Última palabra en cursiva con brillo de lámina dorada */
+/* Última palabra en cursiva con brillo de lámina */
 .app-chero-title em {
   font-style: italic;
   font-weight: 400;
@@ -70,48 +51,175 @@
 
 .app-chero-msg {
   margin-top: 0.75rem;
-  max-width: 21rem;
+  max-width: 19rem;
   font-size: 0.875rem;
   line-height: 1.5;
-  color: rgba(255, 248, 236, 0.84);
+  color: rgba(255, 248, 236, 0.8);
 }
 
-.app-chero-body {
+/* Escena: a la izquierda la ilustración y el sello, a la derecha el arco */
+.app-chero-stage {
+  position: relative;
+  margin-top: 1.5rem;
+}
+
+/* La columna llega hasta el pie del arco (sin el pie de foto) */
+.app-chero-side {
+  position: absolute;
+  inset: 0 auto 2.6rem 0;
+  display: flex;
+  width: 38%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.app-chero-stage-solo .app-chero-side {
+  position: static;
+  width: auto;
+}
+
+.app-chero-art {
+  height: 6.5rem;
+  width: 6.5rem;
+  filter: drop-shadow(0 0 18px color-mix(in srgb, var(--skin-foil) 30%, transparent));
+  animation: app-float 6s ease-in-out infinite;
+}
+
+.app-chero-fig {
+  width: 58%;
+  margin-left: auto;
+}
+
+.app-chero-window {
+  position: relative;
+}
+
+.app-chero-lights {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  width: 100%;
+  overflow: visible;
+  pointer-events: none;
+}
+
+.app-chero-wire {
+  fill: none;
+  stroke: color-mix(in srgb, var(--skin-foil) 45%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
+.app-chero-bulb {
+  fill: var(--skin-berry);
+  filter: drop-shadow(0 0 3px var(--skin-berry));
+  animation: app-bulb-glow 2.4s ease-in-out infinite;
+}
+
+.app-chero-bulb-warm {
+  fill: #ffe7a8;
+  filter: drop-shadow(0 0 3px #ffd36b);
+}
+
+.app-chero-arch {
+  position: relative;
+  isolation: isolate;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 50% 50% 1.25rem 1.25rem / 40% 40% 1.25rem 1.25rem;
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--skin-foil) 55%, transparent),
+    0 0 0 6px color-mix(in srgb, var(--skin-foil) 9%, transparent),
+    0 28px 44px -20px rgba(0, 0, 0, 0.85);
+}
+
+.app-chero-arch ::ng-deep img {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+}
+
+.app-chero-fig figcaption {
+  display: flex;
+  margin-top: 0.7rem;
+  flex-direction: column;
+  gap: 0.2rem;
+  line-height: 1.2;
+}
+
+.app-chero-fig small {
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--skin-foil);
+}
+
+.app-chero-fig b {
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.app-chero-seal {
+  height: 6.9rem;
+  width: 6.9rem;
+  rotate: -8deg;
+}
+
+.app-chero-seal small {
+  font-size: 0.5rem;
+  font-weight: 700;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.app-chero-seal b {
+  margin-top: 0.2rem;
+  font-family: var(--app-font-display);
+  font-size: 0.98rem;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  font-variant-numeric: tabular-nums;
+}
+
+.app-chero-foot {
   margin-top: auto;
-  padding-top: 1.4rem;
+  padding-top: 1.5rem;
 }
 
-/* Cuenta regresiva */
+/* Cuenta regresiva en una línea, como un marcador */
 .app-clock {
   display: flex;
   align-items: center;
-  gap: 0.45rem;
+  justify-content: space-between;
+  gap: 0.75rem;
+  border-top: 1px solid color-mix(in srgb, var(--skin-foil) 22%, transparent);
+  padding-top: 0.9rem;
 }
 
 .app-clock-label {
-  margin-right: 0.25rem;
   font-size: 0.62rem;
   font-weight: 700;
-  line-height: 1.25;
-  letter-spacing: 0.16em;
+  letter-spacing: 0.2em;
   text-transform: uppercase;
-  color: rgba(255, 248, 236, 0.66);
+  color: rgba(255, 248, 236, 0.62);
 }
 
-.app-clock-unit {
-  display: grid;
-  min-width: 3.4rem;
-  place-items: center;
-  border-radius: 0.95rem;
-  border: 1px solid color-mix(in srgb, var(--skin-foil) 26%, transparent);
-  background: rgba(255, 255, 255, 0.06);
-  padding: 0.45rem 0.35rem 0.35rem;
+.app-clock-digits {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
 }
 
-.app-clock-unit b {
+.app-clock-digits b {
   font-family: var(--app-font-display);
-  font-optical-sizing: auto;
-  font-size: 1.5rem;
+  font-size: 1.65rem;
   font-weight: 600;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -119,123 +227,27 @@
   color: var(--skin-foil);
 }
 
-.app-clock-unit small {
-  margin-top: 0.2rem;
-  font-size: 0.55rem;
-  font-weight: 700;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
+.app-clock-digits small {
+  font-size: 0.68rem;
+  font-weight: 600;
   color: rgba(255, 248, 236, 0.6);
 }
 
-/* Combo estrella */
-.app-chero-star {
-  margin-top: 1rem;
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  border-radius: 1.25rem;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  background: rgba(255, 255, 255, 0.06);
-  padding: 0.5rem 0.85rem 0.5rem 0.5rem;
-}
-
-.app-chero-photo {
-  height: 3.6rem;
-  width: 3.6rem;
-  flex-shrink: 0;
-  overflow: hidden;
-  border-radius: 9999px;
-  box-shadow:
-    0 0 0 2px var(--skin-foil),
-    0 0 0 5px color-mix(in srgb, var(--skin-foil) 18%, transparent),
-    0 10px 22px -8px rgba(0, 0, 0, 0.6);
-}
-
-/* La <img> vive en la vista de app-img. */
-.app-chero-photo ::ng-deep > * {
-  display: block;
-  height: 100%;
-  width: 100%;
-  object-fit: cover;
-}
-
-.app-chero-star-text {
-  display: flex;
-  min-width: 0;
-  flex: 1;
-  flex-direction: column;
-  line-height: 1.2;
-}
-
-.app-chero-star-text small {
-  font-size: 0.6rem;
-  font-weight: 700;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  color: var(--skin-foil);
-}
-
-.app-chero-star-text b {
-  display: -webkit-box;
-  margin-top: 0.15rem;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  font-size: 0.9rem;
-  line-height: 1.2;
-  font-weight: 600;
-}
-
-.app-chero-star-price {
-  flex-shrink: 0;
-  font-family: var(--app-font-display);
-  font-optical-sizing: auto;
-  font-size: 1.05rem;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  font-variant-numeric: tabular-nums;
+.app-clock-digits i {
+  height: 1.1rem;
+  width: 1px;
+  margin-inline: 0.45rem;
+  align-self: center;
+  background: color-mix(in srgb, var(--skin-foil) 35%, transparent);
 }
 
 .app-chero-cta {
   margin-top: 1rem;
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-  border-radius: 9999px;
-  background: linear-gradient(100deg, var(--skin-foil) 0%, color-mix(in srgb, var(--skin-foil) 70%, #fff) 50%, var(--skin-foil) 100%);
-  padding: 0.4rem 0.4rem 0.4rem 1.3rem;
-  font-size: 0.92rem;
-  font-weight: 700;
-  color: var(--skin-deep);
-  box-shadow: 0 16px 30px -14px rgba(0, 0, 0, 0.7);
-  transition: transform 0.3s var(--app-spring);
-}
-
-.app-chero-cta:active {
-  transform: scale(0.97);
-}
-
-.app-chero-cta .app-cta-arrow {
-  background: var(--skin-deep);
-  color: var(--skin-foil);
-}
-
-@keyframes app-foil-shine {
-  0%,
-  100% {
-    background-position: 100% 0;
-  }
-  50% {
-    background-position: 0% 0;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .app-chero-art,
+  .app-chero-bulb,
   .app-chero-title em {
     animation: none;
   }

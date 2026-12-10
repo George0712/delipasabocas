@@ -55,6 +55,11 @@ export interface CampaignThemeMeta {
   foil: string;
   /** Segundo acento para detalles de la ilustración. */
   berry: string;
+  /**
+   * Cinta y moño de regalo sobre las fotos de los combos: un color que
+   * resalte sobre la comida (clara u oscura) y el borde que lo recorta.
+   */
+  ribbon: { fill: string; line: string };
   ornament: CampaignOrnament;
   particles: CampaignParticleKind | null;
   palette: CampaignPalette;
@@ -86,6 +91,7 @@ export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
     deep2: '#1f5a42',
     foil: '#e3bc6a',
     berry: '#d2414f',
+    ribbon: { fill: '#d2414f', line: '#e3bc6a' },
     ornament: 'pino',
     particles: 'nieve',
     palette: {
@@ -111,6 +117,7 @@ export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
     deep2: '#83224a',
     foil: '#f4bfb6',
     berry: '#ff8fa8',
+    ribbon: { fill: '#c8264f', line: '#f4bfb6' },
     ornament: 'corazones',
     particles: 'corazones',
     palette: {
@@ -136,6 +143,7 @@ export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
     deep2: '#6e3866',
     foil: '#efcb94',
     berry: '#f0a3b8',
+    ribbon: { fill: '#b04a78', line: '#efcb94' },
     ornament: 'flor',
     particles: 'petalos',
     palette: {
@@ -161,6 +169,7 @@ export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
     deep2: '#2c4f78',
     foil: '#dda577',
     berry: '#8fb7e0',
+    ribbon: { fill: '#24507c', line: '#dda577' },
     ornament: 'corbata',
     particles: 'estrellas',
     palette: {
@@ -186,6 +195,7 @@ export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
     deep2: '#352a62',
     foil: '#f59b45',
     berry: '#b9a6ff',
+    ribbon: { fill: '#e2690f', line: '#17122b' },
     ornament: 'luna',
     particles: 'estrellas',
     palette: {
@@ -211,6 +221,8 @@ export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
     deep2: '#2a3f68',
     foil: '#ead08a',
     berry: '#f3e7c4',
+    // Cinta medianoche con filete de champaña: el crema se perdía sobre la comida dorada.
+    ribbon: { fill: '#243c70', line: '#f0d48a' },
     ornament: 'destellos',
     particles: 'chispas',
     palette: {
@@ -246,6 +258,7 @@ export const CAMPAIGN_THEMES: CampaignThemeMeta[] = [
       deep2: from,
       foil: '#fff1dc',
       berry: '#ffffff',
+      ribbon: { fill: primary, line: '#fff1dc' },
       ornament: 'destellos',
       particles: null,
       palette: { ...BRAND_PALETTE, primary, primaryHover: to, primarySoft: from },
@@ -267,6 +280,8 @@ export function campaignSkinVars(theme: CampaignThemeMeta): Record<string, strin
     '--skin-deep-2': theme.deep2,
     '--skin-foil': theme.foil,
     '--skin-berry': theme.berry,
+    '--skin-ribbon': theme.ribbon.fill,
+    '--skin-ribbon-line': theme.ribbon.line,
   };
 }
 

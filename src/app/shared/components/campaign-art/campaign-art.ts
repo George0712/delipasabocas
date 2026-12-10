@@ -11,7 +11,7 @@ import { CampaignOrnament, CampaignParticleKind } from '../../../core/models/cam
   selector: 'app-campaign-art',
   styleUrl: './campaign-art.css',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  host: { class: 'app-art', 'aria-hidden': 'true' },
+  host: { class: 'app-art', 'aria-hidden': 'true', '[class.app-art-lively]': 'lively()' },
   template: `
     <svg viewBox="0 0 160 160" fill="none" stroke-linecap="round" stroke-linejoin="round" [attr.stroke-width]="stroke()">
       @switch (ornament()) {
@@ -64,6 +64,8 @@ export class CampaignArt {
   readonly ornament = input<CampaignOrnament>('destellos');
   /** Grosor del trazo en px de pantalla. */
   readonly stroke = input(1.5);
+  /** Las luces (bolitas, corazón, centro) titilan: para la portada y la banda. */
+  readonly lively = input(false);
 }
 
 interface Particle {

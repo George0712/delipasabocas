@@ -8,7 +8,7 @@ import {
 } from '@angular/core';
 
 import { Product, productTypeLabel } from '../../../core/models/product.model';
-import { productPhotoUrl } from '../../data/stock-photos';
+import { campaignPhotoUrl, productPhotoUrl } from '../../data/stock-photos';
 import { AppImg } from '../app-img/app-img';
 import { CopPipe } from '../../pipes/cop.pipe';
 
@@ -25,12 +25,31 @@ export type ProductCardLayout = 'row' | 'featured';
       [class.app-product-featured]="layout() === 'featured'"
       [class.app-product-selected]="quantity() > 0"
       [class.app-product-soon]="!!availableFrom()"
+      [class.app-product-sealed]="!!seal()"
       [style.--app-accent-card]="accent()"
     >
       <div class="app-photo" [class.app-photo-loaded]="loaded()">
         <app-img [src]="photo()" [alt]="product().name" (loaded)="loaded.set(true)" />
         @if (layout() === 'featured') {
           <span class="app-photo-shade" [style.background]="tileGradient()" aria-hidden="true"></span>
+          @if (seal()) {
+            <span class="app-photo-seal">{{ seal() }}</span>
+            <!-- Presentación de regalo: cinta en diagonal y moño en la esquina -->
+            <svg class="app-photo-bow" viewBox="0 0 120 120" aria-hidden="true">
+              <!-- Cinta en diagonal con ribete dorado -->
+              <path class="app-bow-ribbon" d="M30 1 119 90 129 80 40-9z" />
+              <path class="app-bow-trim" d="M30 1 119 90M40-9 129 80" />
+              <!-- Puntas con corte en V -->
+              <path class="app-bow-tail" d="M77 44 61 76l6-2 2 7 16-35z" />
+              <path class="app-bow-tail" d="M83 44l15 33 2-7 6 2-17-30z" />
+              <!-- Lazos con su pliegue interior -->
+              <path class="app-bow-loop" d="M80 41C70 22 45 20 44 35c-1 12 22 11 36 6z" />
+              <path class="app-bow-loop" d="M80 41c10-19 35-21 36-6 1 12-22 11-36 6z" />
+              <path class="app-bow-fold" d="M80 41c-9-6-20-9-26-6M80 41c9-6 20-9 26-6" />
+              <!-- Nudo -->
+              <rect class="app-bow-loop" x="74.5" y="34.5" width="11" height="12" rx="4" />
+            </svg>
+          }
           @if (product().units) {
             <span class="app-photo-caption">
               <span class="app-photo-num">{{ product().units }}</span>
@@ -102,6 +121,11 @@ export class ProductCard {
   /** Degradado de campaña que tiñe la foto (opcional). */
   readonly tileGradient = input<string | null>(null);
   /**
+   * Sello de la edición especial sobre la foto («Navidad»). Toma sus colores
+   * de las variables --skin-* que ponga el contenedor.
+   */
+  readonly seal = input<string | null>(null);
+  /**
    * Producto anunciado que aún no se vende: muestra este rótulo
    * («Desde el 9 dic») en lugar del botón de agregar.
    */
@@ -112,11 +136,14 @@ export class ProductCard {
 
   readonly loaded = signal(false);
 
-  readonly photo = computed(() =>
-    this.layout() === 'featured'
+  readonly photo = computed(() => {
+    if (this.seal()) {
+      return campaignPhotoUrl(this.product(), this.layout() === 'featured' ? 640 : 280);
+    }
+    return this.layout() === 'featured'
       ? productPhotoUrl(this.product(), 640, 480)
-      : productPhotoUrl(this.product(), 280, 280),
-  );
+      : productPhotoUrl(this.product(), 280, 280);
+  });
   readonly typeLabel = computed(() => {
     const label = productTypeLabel(this.product());
     return label === 'combo' || label === 'mixta' ? 'unidades' : label;
