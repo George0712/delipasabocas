@@ -1030,10 +1030,12 @@
 /* Banda deslizante con lo esencial: ocupa todo el ancho de la pantalla */
 .app-marquee {
   position: relative;
-  margin: 0.9rem calc(50% - 50vw) 0;
+  margin: 1.5rem calc(50% - 50vw) 0;
   overflow: hidden;
   border-block: 1px solid color-mix(in srgb, var(--skin-foil, #e8b878) 30%, transparent);
-  background: var(--app-primary-ink);
+  /* Con campaña vigente toma su fondo profundo (verde en Navidad, medianoche
+     en Fin de año); sin campaña, el vino de la marca. */
+  background: var(--skin-deep, var(--app-primary-ink));
   padding-block: 0.7rem;
   color: #fbeee2;
   mask-image: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent);
