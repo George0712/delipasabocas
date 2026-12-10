@@ -530,13 +530,13 @@ const HERO_VISIBLE_RATIO = 0.2;
               <div><dt>Fritos</dt><dd>{{ cart.fryCost() | cop }}</dd></div>
             }
             <div>
-              <dt>Domicilio en Malambo</dt>
+              <dt>Domicilio en el centro de Malambo</dt>
               <dd [class.app-totals-free]="localShippingShort() === 'gratis'">{{ localShippingShort() === 'gratis' ? 'Gratis' : localShippingShort() }}</dd>
             </div>
           </dl>
           <p class="app-sheet-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></svg>
-            <span>Entregamos desde mañana. Fuera de Malambo el domicilio se calcula según tu dirección.</span>
+            <span>Entregamos desde mañana. Fuera del centro de Malambo el domicilio se calcula según tu dirección.</span>
           </p>
         </div>
 
@@ -601,7 +601,7 @@ export class Home implements OnInit {
 
   /** Lo que el cliente necesita saber antes de elegir, en la banda deslizante. */
   readonly promises = computed(() => [
-    `Domicilio ${this.localShippingShort()} en Malambo`,
+    `Domicilio ${this.localShippingShort()} en el centro de Malambo`,
     'Pide hoy, recibe mañana',
     'Congelados o fritos, listos para servir',
     'Paga por Nequi o Bancolombia',

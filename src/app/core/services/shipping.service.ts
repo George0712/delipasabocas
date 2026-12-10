@@ -24,6 +24,11 @@ export interface StreetCrossing {
 }
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
+/**
+ * Recorrido en moto ≈ 1,4 × la línea recta: las calles no van derecho y
+ * hay que salir a la vía. Igual que c_road_factor en shipping_cost_at (SQL).
+ */
+export const ROAD_FACTOR = 1.4;
 /** Dos tramos que se acercan menos que esto se cruzan (los nodos del mapa coinciden). */
 const CROSSING_TOLERANCE_KM = 0.03;
 const GEOCODE_TIMEOUT_MS = 8000;
@@ -73,7 +78,7 @@ interface CityHint {
   label: string;
 }
 
-/** Distancias aproximadas desde el punto de producción en Malambo. */
+/** Recorrido aproximado en moto desde el punto de producción en Malambo (si no se ubica la dirección). */
 const CITY_HINTS: CityHint[] = [
   { keys: ['malambo'], distanceKm: 0, zone: 'malambo', label: 'Malambo' },
   { keys: ['galapa'], distanceKm: 12, zone: 'nearby', label: 'Galapa' },
@@ -107,12 +112,16 @@ export class ShippingService {
     const coords = await this.locate(address, normalized);
     if (coords) {
       const distanceKm = this.haversineKm(this.config.origin, coords);
-      return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, undefined, coords);
+      // Si el cliente escribió el municipio, el aviso lo nombra ("Estimado Soledad").
+      const city = this.matchCityHint(normalized);
+      const place = city && city.zone !== 'malambo' ? city.label : undefined;
+      return this.quoteFromDistance(distanceKm, this.zoneFromDistance(distanceKm), true, place, coords);
     }
 
     const hint = this.matchCityHint(normalized);
     if (hint) {
-      return this.quoteFromDistance(hint.distanceKm, hint.zone, true, hint.label, null);
+      // Las distancias de las pistas ya son de recorrido: se pasan a línea recta para no aplicar el factor dos veces.
+      return this.quoteFromDistance(hint.distanceKm / ROAD_FACTOR, hint.zone, true, hint.label, null);
     }
 
     return {
@@ -141,8 +150,10 @@ export class ShippingService {
     placeLabel: string | undefined,
     point: { lat: number; lng: number } | null,
   ): ShippingQuote {
-    const roundedDistance = Math.round(distanceKm * 10) / 10;
     const cost = this.costForDistance(distanceKm);
+    // Al cliente se le muestra el recorrido aproximado, que es lo que se cobra.
+    const roadKm = distanceKm <= this.config.freeRadiusKm ? distanceKm : distanceKm * ROAD_FACTOR;
+    const roundedDistance = Math.round(roadKm * 10) / 10;
     const label = this.buildLabel(zone, roundedDistance, placeLabel, cost);
 
     return {
@@ -164,11 +175,13 @@ export class ShippingService {
       maxCost,
     } = this.config;
 
+    // La zona gratis se mide en línea recta desde el local.
     if (distanceKm <= freeRadiusKm) {
       return Math.max(0, localCost);
     }
 
-    const extraKm = distanceKm - freeRadiusKm;
+    // Fuera de ella se cobra cada km de recorrido más allá de la zona.
+    const extraKm = distanceKm * ROAD_FACTOR - freeRadiusKm;
     const raw = malamboReferenceCost + Math.max(0, extraKm) * perKmBeyondFree;
 
     return Math.min(maxCost, this.roundCost(raw));

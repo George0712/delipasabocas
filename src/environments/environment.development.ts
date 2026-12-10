@@ -22,7 +22,7 @@ export const environment = {
         lng: -74.774,
         label: 'DelisAna, Malambo',
       },
-      freeRadiusKm: 10,
+      freeRadiusKm: 1.5,
       localCost: 0,
       malamboReferenceCost: 3500,
       perKmBeyondFree: 450,

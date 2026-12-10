@@ -194,7 +194,7 @@ const inputClass = 'adm-input';
                           formControlName="freeRadiusKm"
                           [class]="inputClass"
                         />
-                        <span class="adm-text-muted text-xs">Malambo y alrededores cercanos.</span>
+                        <span class="adm-text-muted text-xs">Gratis dentro de este radio en línea recta desde el local (1,5 km llega hasta El Concorde).</span>
                       </label>
                     </div>
                   </div>
@@ -215,7 +215,7 @@ const inputClass = 'adm-input';
                       <span class="adm-text-muted text-xs">Se suma al cobro por km extra.</span>
                     </label>
                     <label class="block space-y-1.5">
-                      <span class="adm-label">Cobro por km extra (COP)</span>
+                      <span class="adm-label">Cobro por km de recorrido (COP)</span>
                       <input
                         type="number"
                         min="0"
@@ -223,6 +223,7 @@ const inputClass = 'adm-input';
                         formControlName="perKmBeyondFree"
                         [class]="inputClass"
                       />
+                      <span class="adm-text-muted text-xs">El recorrido en moto se estima como 1,4 veces la línea recta.</span>
                     </label>
                     <label class="block space-y-1.5">
                       <span class="adm-label">Tope máximo (COP)</span>
