@@ -37,6 +37,8 @@ export interface ConfirmedOrder {
   paymentMethod?: PaymentMethod;
   /** Para saludar por el nombre en la confirmación. */
   customerName?: string;
+  /** La cuenta o número que el cliente vio al pagar: la confirmación repite la misma. */
+  paymentAccount?: string;
 }
 
 /**
@@ -51,6 +53,8 @@ export class OrderStateService {
   private readonly _paymentMethod = signal<PaymentMethod>('nequi');
   private readonly _shippingCost = signal<number>(0);
   private readonly _shippingLabel = signal<string>('Según dirección');
+  /** No se pudo estimar el domicilio: el valor lo confirma el negocio. */
+  private readonly _shippingUnknown = signal(false);
   private readonly _shippingPoint = signal<{ lat: number; lng: number } | null>(null);
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
   private readonly _coupon = signal<AppliedCoupon | null>(null);
@@ -65,6 +69,7 @@ export class OrderStateService {
   readonly paymentMethod = this._paymentMethod.asReadonly();
   readonly shippingCost = this._shippingCost.asReadonly();
   readonly shippingLabel = this._shippingLabel.asReadonly();
+  readonly shippingUnknown = this._shippingUnknown.asReadonly();
   readonly shippingPoint = this._shippingPoint.asReadonly();
   readonly confirmedOrder = this._confirmedOrder.asReadonly();
   readonly coupon = this._coupon.asReadonly();
@@ -116,13 +121,21 @@ export class OrderStateService {
   }
 
   setShipping(cost: number, label: string, point: { lat: number; lng: number } | null = null): void {
+    this._shippingUnknown.set(false);
     this._shippingCost.set(Math.max(0, cost));
     this._shippingLabel.set(label);
     this._shippingPoint.set(point);
   }
 
+  /** No se pudo estimar: se cobra en 0 y el negocio lo confirma por WhatsApp. */
+  setShippingUnknown(): void {
+    this.setShipping(0, 'No se pudo estimar el domicilio');
+    this._shippingUnknown.set(true);
+  }
+
   /** El servidor recalculó el domicilio: se muestra su valor con la misma zona. */
   setShippingCost(cost: number): void {
+    this._shippingUnknown.set(false);
     this._shippingCost.set(Math.max(0, cost));
   }
 
@@ -154,6 +167,7 @@ export class OrderStateService {
     this._delivery.set(null);
     this._paymentMethod.set('nequi');
     this._shippingCost.set(0);
+    this._shippingUnknown.set(false);
     this._shippingLabel.set('Según dirección');
     this._coupon.set(null);
   }

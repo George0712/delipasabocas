@@ -12,7 +12,10 @@ import { ChangeDetectionStrategy, Component, input, OnDestroy, signal } from '@a
     <div class="app-copy-field">
       <div class="min-w-0">
         <p class="app-text-muted text-xs">{{ label() }}</p>
-        <p class="app-text truncate text-lg font-bold tabular-nums">{{ display() || value() }}</p>
+        <p class="app-text truncate text-lg font-bold tabular-nums" [class.select-all]="failed()">{{ display() || value() }}</p>
+        @if (failed()) {
+          <p class="text-xs text-red-700">No pudimos copiarlo: mantén presionado el dato para copiarlo.</p>
+        }
       </div>
       <button
         type="button"
@@ -40,7 +43,7 @@ import { ChangeDetectionStrategy, Component, input, OnDestroy, signal } from '@a
       gap: 0.75rem;
       padding: 0.7rem 0;
     }
-    .app-copy-field + .app-copy-field {
+    :host(:not(:first-of-type)) .app-copy-field {
       border-top: 1px solid var(--app-border);
     }
     .app-copy-btn {
@@ -77,28 +80,46 @@ export class CopyField implements OnDestroy {
   readonly display = input<string>('');
 
   readonly copied = signal(false);
+  readonly failed = signal(false);
   private timer: ReturnType<typeof setTimeout> | null = null;
 
   async copy(): Promise<void> {
+    const ok = await this.writeClipboard(this.value());
+    // Nunca decir «Copiado» si no copió: el cliente pegaría otro valor en su banco.
+    this.failed.set(!ok);
+    this.copied.set(ok);
+    if (!ok) {
+      return;
+    }
+    if (this.timer) {
+      clearTimeout(this.timer);
+    }
+    this.timer = setTimeout(() => this.copied.set(false), 2000);
+  }
+
+  private async writeClipboard(text: string): Promise<boolean> {
     try {
-      await navigator.clipboard.writeText(this.value());
+      await navigator.clipboard.writeText(text);
+      return true;
     } catch {
       // Safari sin permiso: copia con una selección temporal.
       const field = document.createElement('textarea');
-      field.value = this.value();
+      field.value = text;
       field.setAttribute('readonly', '');
       field.style.position = 'fixed';
       field.style.opacity = '0';
       document.body.appendChild(field);
       field.select();
-      document.execCommand('copy');
+      field.setSelectionRange(0, text.length);
+      let ok = false;
+      try {
+        ok = document.execCommand('copy');
+      } catch {
+        ok = false;
+      }
       field.remove();
+      return ok;
     }
-    this.copied.set(true);
-    if (this.timer) {
-      clearTimeout(this.timer);
-    }
-    this.timer = setTimeout(() => this.copied.set(false), 2000);
   }
 
   ngOnDestroy(): void {

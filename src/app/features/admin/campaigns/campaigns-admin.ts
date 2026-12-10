@@ -87,7 +87,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
         </li>
         <li>
           <span class="adm-step-num" aria-hidden="true">4</span>
-          <span>Mientras esté vigente, la tienda toma los colores de la ocasión: portada, banda siempre visible y sección especial. Al terminar, esos combos se ocultan solos.</span>
+          <span>Mientras esté vigente, la tienda toma los colores de la ocasión: portada, banda que la acompaña al bajar y sección especial. Al terminar, esos combos se ocultan solos.</span>
         </li>
       </ol>
     </section>
@@ -188,7 +188,7 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
               </p>
               <p class="mt-2 pr-6 text-xs text-white/80">{{ preview().message || 'Mensaje que invita a comprar.' }}</p>
               <p class="mt-3 text-[11px] text-white/60">
-                {{ previewTheme().occasion ? previewTheme().mood + ' · la tienda entera toma estos colores mientras esté vigente.' : 'Solo color: la tienda conserva su estilo de marca.' }}
+                {{ previewTheme().occasion ? previewTheme().mood + ' · la tienda entera toma estos colores mientras esté vigente.' : 'Solo color: la tienda toma este color, sin los adornos de una ocasión.' }}
               </p>
             </div>
 

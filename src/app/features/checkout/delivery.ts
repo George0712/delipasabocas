@@ -506,6 +506,9 @@ export class Delivery implements OnInit {
     if (this.orderState.shippingDiscount() > 0) {
       return 'Domicilio gratis con tu cupón';
     }
+    if (this.orderState.shippingUnknown()) {
+      return 'Domicilio por confirmar';
+    }
     const cost = this.orderState.shippingCost();
     return cost === 0 ? 'Domicilio gratis incluido' : 'Incluye el domicilio';
   });
@@ -641,7 +644,7 @@ export class Delivery implements OnInit {
         }
       } catch {
         if (seq === this.quoteSeq) {
-          this.orderState.setShipping(0, 'No se pudo estimar el domicilio');
+          this.orderState.setShippingUnknown();
           this.quotedAddress = trimmed;
         }
       } finally {

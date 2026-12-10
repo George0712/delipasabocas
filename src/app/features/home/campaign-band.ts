@@ -11,8 +11,8 @@ import { CampaignArt, CampaignParticles } from '../../shared/components/campaign
 import { formatShortDate } from '../../shared/utils/format';
 
 /**
- * Banda de la campaña, siempre visible bajo la barra superior para no
- * perder de vista el evento. Vigente: cuántos días quedan. En la previa:
+ * Banda de la campaña: aparece bajo la barra superior cuando la portada
+ * sale de la vista, para no perder de vista el evento. Vigente: cuántos días quedan. En la previa:
  * cuándo empieza. Al tocarla lleva a su sección.
  */
 @Component({

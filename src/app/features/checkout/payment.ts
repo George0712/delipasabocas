@@ -73,10 +73,16 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
     <footer class="app-footer-bar">
       <div class="app-container flex flex-col gap-2">
       <dl class="app-pay-breakdown app-text-muted">
-        <div><dt>Productos</dt><dd>{{ orderState.subtotal() | cop }}</dd></div>
+        <div><dt>Tu pedido</dt><dd>{{ orderState.subtotal() | cop }}</dd></div>
         <div>
           <dt>Domicilio</dt>
-          <dd>{{ orderState.shippingCost() > 0 ? (orderState.shippingCost() | cop) : 'Gratis' }}</dd>
+          <dd>
+            @if (orderState.shippingUnknown()) {
+              Por confirmar
+            } @else {
+              {{ orderState.shippingCost() > 0 ? (orderState.shippingCost() | cop) : 'Gratis' }}
+            }
+          </dd>
         </div>
         @if (orderState.coupon(); as coupon) {
           @if (orderState.shippingDiscount() > 0) {
@@ -274,6 +280,8 @@ export class Payment implements OnInit {
         deliveryTime: order.deliveryTime,
         paymentMethod: order.paymentMethod,
         customerName: order.customerName,
+        paymentAccount:
+          order.paymentMethod === 'bancolombia' ? this.business().bancolombiaAccount : this.business().nequi,
       });
       // Limpiar el pedido en curso para que el siguiente empiece en blanco.
       this.orderState.clearCart();

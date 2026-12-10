@@ -189,10 +189,15 @@ export class CampaignHero {
   );
 
   readonly clockLabel = computed(() => {
-    const { days, hours } = this.clock();
-    return days > 0
-      ? `Termina en ${days} ${days === 1 ? 'día' : 'días'} y ${hours} horas`
-      : `Termina en ${hours} horas`;
+    const { days, hours, minutes } = this.clock();
+    const unit = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+    const rest =
+      days > 0
+        ? `${unit(days, 'día', 'días')} y ${unit(hours, 'hora', 'horas')}`
+        : hours > 0
+          ? `${unit(hours, 'hora', 'horas')} y ${unit(minutes, 'minuto', 'minutos')}`
+          : unit(minutes, 'minuto', 'minutos');
+    return `Cierra en ${rest}`;
   });
 
   constructor() {

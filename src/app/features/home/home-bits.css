@@ -79,6 +79,16 @@
   color: var(--skin-foil, #e8b878);
 }
 
+@media (hover: hover) {
+  .app-marquee:hover .app-marquee-track {
+    animation-play-state: paused;
+  }
+}
+
+.app-marquee:active .app-marquee-track {
+  animation-play-state: paused;
+}
+
 @keyframes app-marquee {
   to {
     transform: translateX(-50%);

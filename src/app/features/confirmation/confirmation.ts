@@ -5,12 +5,9 @@ import {
   computed,
   inject,
   OnInit,
-  signal,
 } from '@angular/core';
 import { Router } from '@angular/router';
 
-import { environment } from '../../../environments/environment';
-import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { OrderStateService } from '../../core/services/order-state.service';
 import { CampaignSkinService } from '../../core/services/campaign-skin.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
@@ -58,7 +55,7 @@ import { rememberOrder } from '../../shared/utils/recent-orders';
             <div>
               <dt>Entrega</dt>
               <dd>{{ when() }}</dd>
-              <dd class="app-done-sub">Hacia las {{ time() }}</dd>
+              <dd class="app-done-sub">Hacia {{ at() }}</dd>
             </div>
             <div>
               <dt>Total</dt>
@@ -76,9 +73,9 @@ import { rememberOrder } from '../../shared/utils/recent-orders';
             <p class="app-done-note">Si ya pagaste, sigue al paso 2.</p>
             <div class="app-done-pay">
               @if (order()?.paymentMethod === 'bancolombia') {
-                <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(account().bancolombia)" [display]="account().bancolombia" />
+                <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(account())" [display]="account()" />
               } @else {
-                <app-copy-field label="Número Nequi" [value]="digits(account().nequi)" />
+                <app-copy-field label="Número Nequi" [value]="digits(account())" />
               }
               <app-copy-field label="Valor a pagar" [value]="'' + (order()?.total ?? 0)" [display]="(order()?.total | cop) ?? ''" />
             </div>
@@ -91,7 +88,7 @@ import { rememberOrder } from '../../shared/utils/recent-orders';
           <li>
             <p class="app-done-step">Lo preparamos y te lo llevamos</p>
             <!-- La hora ya termina en «p. m.»: el seguimiento va aparte para no doblar el punto -->
-            <p class="app-done-note">{{ when() }}, hacia las {{ time() }}</p>
+            <p class="app-done-note">{{ when() }}, hacia {{ at() }}</p>
             <p class="app-done-note">Puedes seguirlo en tiempo real.</p>
           </li>
         </ol>
@@ -108,19 +105,23 @@ export class Confirmation implements OnInit {
   protected readonly skin = inject(CampaignSkinService);
   private readonly router = inject(Router);
   private readonly orderState = inject(OrderStateService);
-  private readonly settings = inject(BusinessSettingsService);
 
   readonly order = this.orderState.confirmedOrder;
-  readonly account = signal({
-    nequi: environment.business.nequi,
-    bancolombia: environment.business.bancolombiaAccount,
-  });
+  /** La misma cuenta que el cliente vio al pagar. */
+  readonly account = computed(() => this.order()?.paymentAccount ?? '');
 
   readonly firstName = computed(() => this.order()?.customerName?.trim().split(/\s+/)[0] ?? '');
   readonly method = computed(() => (this.order()?.paymentMethod === 'bancolombia' ? 'Bancolombia' : 'Nequi'));
-  /** "Mañana, viernes 11 dic". */
-  readonly when = computed(() => formatFriendlyDate(this.order()?.deliveryDate));
+  /** «Mañana, viernes 11 dic» sin dejar «dic» sola en otra línea. */
+  readonly when = computed(() => {
+    const text = formatFriendlyDate(this.order()?.deliveryDate);
+    const cut = text.indexOf(', ');
+    const glue = (s: string) => s.replaceAll(' ', '\u00a0');
+    return cut < 0 ? text.replace(/\d.*$/, glue) : text.slice(0, cut + 2) + glue(text.slice(cut + 2));
+  });
   readonly time = computed(() => formatTime12(this.order()?.deliveryTime ?? ''));
+  /** «las 10:00 a. m.», pero «la 1:00 p. m.». */
+  readonly at = computed(() => (this.time().startsWith('1:') ? 'la ' : 'las ') + this.time());
 
   readonly receiptMessage = computed(() => {
     const o = this.order();
@@ -145,10 +146,6 @@ export class Confirmation implements OnInit {
       return;
     }
     rememberOrder(number);
-    void this.settings
-      .get()
-      .then((s) => this.account.set({ nequi: s.nequi, bancolombia: s.bancolombiaAccount }))
-      .catch(() => undefined);
   }
 
   digits(value: string): string {

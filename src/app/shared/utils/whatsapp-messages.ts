@@ -18,15 +18,6 @@ export function whatsappDeliveryMessage(customerName?: string): string {
   return '¡Hola! Estoy realizando un pedido y tengo una consulta sobre la entrega.';
 }
 
-/** Mensaje para enviar comprobante de pago. */
-export function whatsappPaymentReceiptMessage(
-  customerName: string,
-  total: number,
-): string {
-  const name = customerName.trim() || 'un cliente';
-  return `¡Hola! Soy ${name}. Adjunto el comprobante de pago de mi pedido por ${formatCop(total)}.`;
-}
-
 /** Mensaje de consulta general durante el paso de pago (FAB). */
 export function whatsappPaymentSupportMessage(
   customerName?: string,

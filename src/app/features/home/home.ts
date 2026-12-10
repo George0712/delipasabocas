@@ -1,10 +1,13 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  afterNextRender,
   computed,
+  DestroyRef,
   effect,
   ElementRef,
   inject,
+  Injector,
   OnInit,
   signal,
   viewChild,
@@ -402,10 +405,12 @@ const HERO_VISIBLE_RATIO = 0.2;
         [message]="whatsappMessage()"
       />
 
+      <!-- Región siempre presente: así el lector de pantalla anuncia el cambio -->
+      <p class="sr-only" aria-live="polite">{{ clearedSelection() && !hasItems() ? 'Vaciaste tu pedido' : '' }}</p>
       @if (clearedSelection() && !hasItems()) {
-        <div class="app-undo" role="status">
-          <span>Vaciaste tu pedido</span>
-          <button type="button" (click)="undoClear()">Deshacer</button>
+        <div class="app-undo">
+          <span aria-hidden="true">Vaciaste tu pedido</span>
+          <button #undoBtn type="button" aria-label="Deshacer: recuperar tu pedido" (click)="undoClear()">Deshacer</button>
         </div>
       }
 
@@ -502,14 +507,14 @@ const HERO_VISIBLE_RATIO = 0.2;
           @if (cart.partyUnits() > 0) {
             <section class="app-prep" aria-labelledby="prep-title">
               <p class="app-prep-title" id="prep-title">¿Cómo quieres tus {{ cart.partyUnits() }} pasabocas de fiesta?</p>
-              <div class="app-prep-options" role="radiogroup" aria-labelledby="prep-title">
-                <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="!cart.fried()" (click)="cart.setFried(false)">
+              <div class="app-prep-options" role="radiogroup" aria-labelledby="prep-title" (keydown)="onPrepKey($event)">
+                <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="!cart.fried()" [tabIndex]="cart.fried() ? -1 : 0" (click)="cart.setFried(false)">
                   <span class="app-prep-dot" aria-hidden="true"></span>
                   <b>Congelados</b>
                   <small>Para freír en casa</small>
                   <em>Incluido</em>
                 </button>
-                <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="cart.fried()" (click)="cart.setFried(true)">
+                <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="cart.fried()" [tabIndex]="cart.fried() ? 0 : -1" (click)="cart.setFried(true)">
                   <span class="app-prep-dot" aria-hidden="true"></span>
                   <b>Fritos</b>
                   <small>Listos para servir</small>
@@ -605,6 +610,8 @@ export class Home implements OnInit {
   /** Lo que se vació, para poder deshacerlo unos segundos. */
   readonly clearedSelection = signal<{ cart: Record<string, number>; fried: boolean } | null>(null);
   private undoTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly undoBtn = viewChild<ElementRef<HTMLButtonElement>>('undoBtn');
+  private readonly injector = inject(Injector);
 
   /** "3 productos · 62 pasabocas" bajo el título de la hoja. */
   readonly sheetSummary = computed(() => {
@@ -626,6 +633,12 @@ export class Home implements OnInit {
   );
 
   constructor() {
+    inject(DestroyRef).onDestroy(() => {
+      if (this.undoTimer) {
+        clearTimeout(this.undoTimer);
+      }
+    });
+
     // Si el carrito queda vacío con la hoja abierta, se cierra sola.
     effect(() => {
       if (!this.hasItems() && this.sheetOpen()) {
@@ -743,6 +756,8 @@ export class Home implements OnInit {
       clearTimeout(this.undoTimer);
     }
     this.undoTimer = setTimeout(() => this.clearedSelection.set(null), 6000);
+    // La hoja se cerró con el foco dentro: pasa a «Deshacer» para quien usa teclado o lector.
+    afterNextRender(() => this.undoBtn()?.nativeElement.focus(), { injector: this.injector });
   }
 
   undoClear(): void {
@@ -755,6 +770,22 @@ export class Home implements OnInit {
     }
     this.orderState.setFried(cleared.fried);
     this.clearedSelection.set(null);
+    if (this.undoTimer) {
+      clearTimeout(this.undoTimer);
+      this.undoTimer = null;
+    }
+  }
+
+  /** Flechas entre «Congelados» y «Fritos», como en un grupo de opciones nativo. */
+  onPrepKey(event: KeyboardEvent): void {
+    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(event.key)) {
+      return;
+    }
+    event.preventDefault();
+    const fried = !this.cart.fried();
+    this.cart.setFried(fried);
+    const options = (event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role=radio]');
+    options[fried ? 1 : 0]?.focus();
   }
 
   onDragStart(event: PointerEvent): void {
