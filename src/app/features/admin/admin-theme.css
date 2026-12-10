@@ -649,6 +649,31 @@
   }
 }
 
+/*
+ * Fechas en iOS: Safari les da un ancho mínimo propio (más ancho que media
+ * columna) y otra altura cuando están vacías; así se salían de la grilla y
+ * se montaban sobre el campo vecino.
+ */
+.adm-input[type='date'],
+.adm-input[type='time'] {
+  display: block;
+  min-width: 0;
+  height: 2.85rem;
+  -webkit-appearance: none;
+  appearance: none;
+  text-align: left;
+}
+
+.adm-input::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+
+/* Las celdas de grilla no deben crecer con el contenido del campo. */
+.grid > label:has(> .adm-input) {
+  min-width: 0;
+}
+
 .adm-input::placeholder {
   color: var(--adm-text-muted);
   opacity: 0.7;
