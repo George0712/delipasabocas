@@ -45,6 +45,7 @@ const SLOT_STEP_MINUTES = 30;
       (click)="toggle()"
       [disabled]="disabled()"
       [attr.aria-expanded]="open()"
+      [attr.aria-label]="label() + ': ' + (value() ? display() : 'sin elegir')"
     >
       <span class="app-field-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>

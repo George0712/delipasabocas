@@ -984,6 +984,84 @@
   background: rgba(251, 238, 226, 0.08);
 }
 
+.app-cart-count {
+  font-family: var(--app-font-display);
+  font-size: 1.2rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* «Vaciaste tu pedido · Deshacer» en el lugar de la barra del carrito */
+.app-undo {
+  position: fixed;
+  inset-inline: 0.75rem;
+  bottom: calc(0.9rem + env(safe-area-inset-bottom));
+  z-index: 30;
+  display: flex;
+  max-width: 34rem;
+  margin-inline: auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  border-radius: 1rem;
+  background: #2a2420;
+  padding: 0.55rem 0.55rem 0.55rem 1rem;
+  font-size: 0.85rem;
+  color: #fbeee2;
+  box-shadow: 0 18px 36px -16px rgba(0, 0, 0, 0.6);
+  animation: app-undo-in 0.35s var(--app-spring);
+}
+
+.app-undo button {
+  min-height: 2.5rem;
+  border-radius: 0.7rem;
+  padding: 0 0.9rem;
+  font-weight: 700;
+  color: #ffd29a;
+}
+
+@keyframes app-undo-in {
+  from {
+    opacity: 0;
+    transform: translateY(1rem);
+  }
+}
+
+/* Domicilio y anticipación, a la vista antes de elegir */
+.app-promises {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.app-promises li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  border-radius: 1rem;
+  border: 1px solid var(--app-border);
+  background: color-mix(in srgb, var(--app-surface, #fff) 70%, transparent);
+  padding: 0.65rem 0.7rem;
+  font-size: 0.7rem;
+  line-height: 1.3;
+  color: var(--app-text-muted);
+}
+
+.app-promises svg {
+  height: 1.25rem;
+  width: 1.25rem;
+  flex-shrink: 0;
+  color: var(--app-primary);
+}
+
+.app-promises b {
+  display: block;
+  margin-bottom: 0.1rem;
+  font-size: 0.78rem;
+  color: var(--app-text);
+}
+
 .app-cart-total {
   overflow: hidden;
   font-family: var(--app-font-display);
@@ -1121,52 +1199,58 @@
   padding: 0.95rem 1rem;
 }
 
-.app-switch {
-  position: relative;
-  height: 1.9rem;
-  width: 3.2rem;
-  flex-shrink: 0;
-  border-radius: 9999px;
-  background: #d8ccbc;
-  box-shadow: inset 0 1px 2px rgba(60, 30, 10, 0.15);
+/* Congelados o fritos: dos opciones claras en lugar de un interruptor */
+.app-prep-choice {
+  display: block;
+}
+
+.app-prep-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.7rem;
+}
+
+.app-prep-option {
+  display: grid;
+  gap: 0.15rem;
+  border-radius: 0.9rem;
+  border: 1.5px solid var(--app-border);
+  background: var(--app-surface, #fff);
+  padding: 0.6rem 0.75rem;
+  text-align: left;
   transition:
-    background-color 0.25s ease,
-    opacity 0.2s ease;
+    border-color 0.2s ease,
+    background-color 0.2s ease,
+    transform 0.15s ease;
 }
 
-.app-switch span {
-  position: absolute;
-  left: 0.2rem;
-  top: 0.2rem;
-  height: 1.5rem;
-  width: 1.5rem;
-  border-radius: 9999px;
-  background: #fff;
-  box-shadow:
-    0 1px 2px rgba(0, 0, 0, 0.15),
-    0 3px 8px rgba(0, 0, 0, 0.12);
-  transition: transform 0.4s var(--app-spring);
+.app-prep-option:active {
+  transform: scale(0.98);
 }
 
-.app-switch[aria-checked='true'] {
-  background: var(--app-primary);
+.app-prep-option b {
+  font-size: 0.9rem;
+  color: var(--app-text);
 }
 
-.app-switch[aria-checked='true'] span {
-  transform: translateX(1.3rem);
+.app-prep-option small {
+  font-size: 0.72rem;
+  line-height: 1.3;
+  color: var(--app-text-muted);
 }
 
-.app-switch:active:not(:disabled) span {
-  width: 1.75rem;
+.app-prep-option[aria-checked='true'] {
+  border-color: var(--app-primary);
+  background: color-mix(in srgb, var(--app-primary) 7%, var(--app-surface, #fff));
+  box-shadow: 0 0 0 1px var(--app-primary);
 }
 
-.app-switch[aria-checked='true']:active:not(:disabled) span {
-  transform: translateX(1.05rem);
-}
-
-.app-switch:disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
+.app-sheet-note {
+  margin-top: 0.35rem;
+  font-size: 0.74rem;
+  line-height: 1.4;
+  color: var(--app-text-muted);
 }
 
 .app-totals {

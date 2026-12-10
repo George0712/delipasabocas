@@ -4,6 +4,7 @@ import {
   computed,
   forwardRef,
   input,
+  output,
   signal,
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
@@ -44,6 +45,7 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
       (click)="toggle()"
       [disabled]="disabled()"
       [attr.aria-expanded]="open()"
+      [attr.aria-label]="label() + ': ' + (value() ? friendly() : 'sin elegir')"
     >
       <span class="app-field-icon" aria-hidden="true">
         <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
@@ -116,6 +118,8 @@ export class DatePicker implements ControlValueAccessor {
   readonly hint = input<string>('');
   /** Marca el campo en rojo (por ejemplo, al intentar continuar sin fecha). */
   readonly invalid = input(false);
+  /** Avisa cuando el cliente elige un día (para pasar directo a la hora). */
+  readonly picked = output<string>();
 
   readonly value = signal<string>('');
   readonly disabled = signal(false);
@@ -230,6 +234,7 @@ export class DatePicker implements ControlValueAccessor {
     this.onChange(cell.iso);
     navigator.vibrate?.(6);
     this.close();
+    this.picked.emit(cell.iso);
   }
 
   writeValue(value: string | null): void {

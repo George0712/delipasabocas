@@ -311,8 +311,9 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             [minDate]="minDeliveryDate"
             hint="Preparamos tu pedido con un día de anticipación"
             [invalid]="showError('deliveryDate') || form.controls.deliveryDate.hasError('tooSoon')"
+            (picked)="timePicker.value() || timePicker.toggle()"
           />
-          <app-time-picker id="field-deliveryTime" label="Hora aproximada" formControlName="deliveryTime" [minDate]="selectedDate()" [invalid]="showError('deliveryTime')" />
+          <app-time-picker #timePicker id="field-deliveryTime" label="Hora aproximada" formControlName="deliveryTime" [minDate]="selectedDate()" [invalid]="showError('deliveryTime')" />
         </div>
         @if (form.controls.deliveryDate.hasError('tooSoon')) {
           <p class="app-field-error">Los pedidos se agendan a partir de mañana. Elige otro día.</p>
@@ -376,11 +377,15 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             <svg viewBox="0 0 24 24" class="h-4 w-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
           </button>
         }
+
+        <!-- Ayuda discreta: en este paso lo importante es terminar el pedido -->
+        <div class="mt-6 flex justify-center">
+          <app-whatsapp-button variant="link" label="¿Dudas con la entrega? Escríbenos" [message]="whatsappMessage()" />
+        </div>
       </form>
 
       <footer class="app-footer-bar">
-        <div class="app-container relative">
-          <app-whatsapp-button class="absolute bottom-full right-0 mb-6" variant="icon" [message]="whatsappMessage()" />
+        <div class="app-container">
           <div class="flex items-center gap-4">
             <div class="min-w-0 flex-1 leading-tight">
               <p class="app-text-muted text-[12px]">Total a pagar</p>

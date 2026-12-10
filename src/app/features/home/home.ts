@@ -27,6 +27,7 @@ import {
   PRODUCT_CATEGORIES,
   ProductCategoryMeta,
 } from '../../core/models/product.model';
+import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { OrderStateService } from '../../core/services/order-state.service';
@@ -39,7 +40,7 @@ import { CampaignArt, CampaignParticles } from '../../shared/components/campaign
 import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal';
 import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
-import { formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
+import { formatCop, formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
 
 const SHEET_CLOSE_THRESHOLD = 110;
@@ -141,6 +142,18 @@ const HERO_VISIBLE_RATIO = 0.2;
           }
         }
 
+        <!-- Lo que el cliente necesita saber antes de elegir -->
+        <ul class="app-promises" aria-label="Cómo funcionan los pedidos">
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 16.5V7.8A1.8 1.8 0 0 1 4.8 6h8.4A1.8 1.8 0 0 1 15 7.8v8.7M15 10h3.2l2.8 3.4v3.1h-6" /><circle cx="7.5" cy="17.5" r="1.9" /><circle cx="17.5" cy="17.5" r="1.9" /></svg>
+            <span><b>Domicilio {{ localShippingShort() }} en Malambo</b>Fuera, según la distancia</span>
+          </li>
+          <li>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="5.5" width="16" height="14.5" rx="2" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /></svg>
+            <span><b>Pide hoy, recibe mañana</b>Preparamos con un día de anticipación</span>
+          </li>
+        </ul>
+
         <!-- Entradas a cada línea -->
         <nav class="app-doors" aria-label="Líneas de producto">
           <button type="button" class="app-door" (click)="scrollTo('fiestas')">
@@ -196,13 +209,6 @@ const HERO_VISIBLE_RATIO = 0.2;
               }
             </div>
           </section>
-        }
-
-        <!-- Con campaña vigente: el aviso de la siguiente va después de ella -->
-        @if (sections().length > 0) {
-          @if (upcoming(); as next) {
-            <ng-container *ngTemplateOutlet="teaser; context: { $implicit: next }" />
-          }
         }
 
         @if (!catalog.loaded()) {
@@ -296,6 +302,14 @@ const HERO_VISIBLE_RATIO = 0.2;
           </section>
         }
 
+        <!-- Con campaña vigente, el aviso de la siguiente va después del catálogo:
+             primero lo que se puede pedir hoy. -->
+        @if (sections().length > 0) {
+          @if (upcoming(); as next) {
+            <ng-container *ngTemplateOutlet="teaser; context: { $implicit: next }" />
+          }
+        }
+
         <!-- Aviso «Próximamente»: combos visibles, todavía sin vender -->
         <ng-template #teaser let-next>
           <section
@@ -383,17 +397,27 @@ const HERO_VISIBLE_RATIO = 0.2;
       <!-- WhatsApp flotante (sube cuando aparece el carrito) -->
       <app-whatsapp-button
         class="app-fab"
-        [style.bottom]="hasItems() ? 'calc(6rem + env(safe-area-inset-bottom))' : 'calc(1rem + env(safe-area-inset-bottom))'"
+        [style.bottom]="hasItems() || clearedSelection() ?'calc(6rem + env(safe-area-inset-bottom))' : 'calc(1rem + env(safe-area-inset-bottom))'"
         variant="icon"
         [message]="whatsappMessage()"
       />
+
+      @if (clearedSelection() && !hasItems()) {
+        <div class="app-undo" role="status">
+          <span>Vaciaste tu pedido</span>
+          <button type="button" (click)="undoClear()">Deshacer</button>
+        </div>
+      }
 
       <!-- Barra de carrito: abre el resumen del pedido -->
       <footer class="app-cart-bar" [class.app-cart-bar-visible]="hasItems()" [attr.aria-hidden]="!hasItems()">
         <div class="app-container">
           <button type="button" class="app-cart-pill app-grain" (click)="openSheet()" [attr.tabindex]="hasItems() ? 0 : -1">
-            <span class="app-cart-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" class="h-[21px] w-[21px]" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5.5 8.5h13l-1 10.6a1.6 1.6 0 0 1-1.6 1.4H8.1a1.6 1.6 0 0 1-1.6-1.4l-1-10.6Z" /><path d="M9 10.5V7a3 3 0 0 1 6 0v3.5" /></svg>
+            <!-- El número de productos se entiende de un vistazo; la bolsa pequeña parecía una papelera -->
+            <span class="app-cart-icon app-cart-count" aria-hidden="true">
+              @for (n of [cart.itemCount()]; track n) {
+                <span class="app-tick">{{ n }}</span>
+              }
             </span>
             <span class="min-w-0 flex-1 text-left leading-tight">
               <span class="block text-[14.5px] font-semibold">Ver tu pedido</span>
@@ -463,23 +487,18 @@ const HERO_VISIBLE_RATIO = 0.2;
 
           <!-- Preparación: se decide aquí, dentro del pedido -->
           @if (cart.partyUnits() > 0) {
-            <div class="app-prep">
-              <div class="min-w-0 flex-1">
-                <p class="app-text text-[14px] font-semibold">Entregar fritos, listos para servir</p>
-                <p class="app-text-muted mt-0.5 text-[12.5px] leading-snug">
-                  Freímos tus {{ cart.partyUnits() }} pasabocas de fiesta por {{ cart.potentialFryCost() | cop }} adicionales.
-                </p>
+            <div class="app-prep app-prep-choice">
+              <p class="app-text text-[14px] font-semibold" id="prep-title">¿Cómo quieres tus {{ cart.partyUnits() }} pasabocas de fiesta?</p>
+              <div class="app-prep-options" role="radiogroup" aria-labelledby="prep-title">
+                <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="!cart.fried()" (click)="cart.setFried(false)">
+                  <b>Congelados</b>
+                  <small>Para freír en casa</small>
+                </button>
+                <button type="button" role="radio" class="app-prep-option" [attr.aria-checked]="cart.fried()" (click)="cart.setFried(true)">
+                  <b>Fritos</b>
+                  <small>Listos para servir · +{{ cart.potentialFryCost() | cop }}</small>
+                </button>
               </div>
-              <button
-                type="button"
-                role="switch"
-                class="app-switch"
-                [attr.aria-checked]="cart.fried()"
-                (click)="cart.setFried(!cart.fried())"
-                aria-label="Entregar fritos"
-              >
-                <span></span>
-              </button>
             </div>
           }
 
@@ -488,8 +507,12 @@ const HERO_VISIBLE_RATIO = 0.2;
             @if (cart.fryCost() > 0) {
               <div><dt>Fritos</dt><dd>{{ cart.fryCost() | cop }}</dd></div>
             }
-            <div class="app-text-muted"><dt>Domicilio</dt><dd>Según tu dirección</dd></div>
+            <div class="app-text-muted"><dt>Domicilio</dt><dd>{{ localShippingShort() === 'gratis' ? 'Gratis' : localShippingShort() }} en Malambo</dd></div>
           </dl>
+          <p class="app-sheet-note">
+            Fuera de Malambo lo calculamos con tu dirección (máximo {{ shipping().maxCost | cop }}).
+            Entregamos desde mañana.
+          </p>
         </div>
 
         <div class="app-sheet-footer">
@@ -544,11 +567,22 @@ export class Home implements OnInit {
   readonly partyTrays = computed(() => this.partyProducts().filter((p) => !isCombo(p)));
   readonly breakfastProducts = computed(() => this.catalog.ofCategory('breakfast'));
 
+  readonly shipping = inject(BusinessSettingsService).shippingConfig;
+  /** "gratis" o "$ 3.500": el domicilio dentro de Malambo. */
+  readonly localShippingShort = computed(() => {
+    const cost = Math.max(0, this.shipping().localCost);
+    return cost > 0 ? formatCop(cost) : 'gratis';
+  });
+
+  /** Lo que se vació, para poder deshacerlo unos segundos. */
+  readonly clearedSelection = signal<{ cart: Record<string, number>; fried: boolean } | null>(null);
+  private undoTimer: ReturnType<typeof setTimeout> | null = null;
+
   readonly cartSummary = computed(() => {
     const count = this.cart.itemCount();
     const units = this.cart.partyUnits() + this.cart.breakfastUnits();
-    const items = `${count} ${count === 1 ? 'producto' : 'productos'}`;
-    return units > 0 ? `${items} · ${units} unidades` : items;
+    // El número de productos ya va en el círculo: aquí, cuántos pasabocas son.
+    return units > 0 ? `${units} pasabocas` : `${count} ${count === 1 ? 'producto' : 'productos'}`;
   });
 
   readonly whatsappMessage = computed(() =>
@@ -666,8 +700,25 @@ export class Home implements OnInit {
   }
 
   clear(): void {
+    this.clearedSelection.set({ cart: this.orderState.cart(), fried: this.orderState.fried() });
     this.orderState.clearSelection();
     this.closeSheet();
+    if (this.undoTimer) {
+      clearTimeout(this.undoTimer);
+    }
+    this.undoTimer = setTimeout(() => this.clearedSelection.set(null), 6000);
+  }
+
+  undoClear(): void {
+    const cleared = this.clearedSelection();
+    if (!cleared) {
+      return;
+    }
+    for (const [productId, quantity] of Object.entries(cleared.cart)) {
+      this.orderState.setQuantity(productId, quantity);
+    }
+    this.orderState.setFried(cleared.fried);
+    this.clearedSelection.set(null);
   }
 
   onDragStart(event: PointerEvent): void {

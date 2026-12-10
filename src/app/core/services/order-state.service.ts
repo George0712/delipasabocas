@@ -33,6 +33,8 @@ export interface ConfirmedOrder {
   total: number;
   deliveryDate: string;
   deliveryTime: string;
+  /** Para repetir los datos de pago en la confirmación. */
+  paymentMethod?: PaymentMethod;
 }
 
 /**

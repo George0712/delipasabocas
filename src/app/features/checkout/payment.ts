@@ -19,85 +19,141 @@ import { OrderRejectedError, OrderService, ServerPrices } from '../../core/servi
 import { OrderStateService } from '../../core/services/order-state.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
+import { CopyField } from '../../shared/components/copy-field/copy-field';
 import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
 import { isFryServiceItem } from '../../shared/utils/format';
-import {
-  whatsappPaymentReceiptMessage,
-  whatsappPaymentSupportMessage,
-} from '../../shared/utils/whatsapp-messages';
+import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messages';
 
 @Component({
   selector: 'app-payment',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, FlowHeader, QrImage, WhatsappButton],
+  imports: [CopPipe, CopyField, FlowHeader, QrImage, WhatsappButton],
   template: `
     <div class="app-shell app-page">
     <app-flow-header title="Pago" [step]="3" />
 
-    <main class="app-container px-4 pb-48 pt-4">
+    <main class="app-container px-4 pb-56 pt-4">
       <h2 class="app-heading mb-1 text-lg">Realiza tu pago</h2>
-      <p class="app-subheading mb-3">Realiza el pago por Nequi o Transferencia Bancolombia</p>
+      <p class="app-subheading mb-3">Copia los datos, paga desde tu app y vuelve para confirmar el pedido.</p>
 
-      <div class="grid grid-cols-2 gap-3">
+      <div class="grid grid-cols-2 gap-3" role="group" aria-label="Medio de pago">
         @for (method of methods; track method.id) {
-          <button type="button" (click)="selectMethod(method.id)" class="app-chip" [class.app-chip-active]="selected() === method.id">
+          <button type="button" (click)="selectMethod(method.id)" class="app-chip" [class.app-chip-active]="selected() === method.id" [attr.aria-pressed]="selected() === method.id">
             {{ method.label }}
           </button>
         }
       </div>
 
-      <div class="app-card mt-5 p-4">
+      <div class="app-card mt-5 px-4 py-2">
         @if (selected() === 'nequi') {
-          <p class="app-text text-sm font-semibold">Nequi</p>
-          <app-qr-image class="my-4 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
-          <p class="app-text-secondary text-center text-sm">
-            o al número <span class="app-text font-semibold">{{ business().nequi }}</span>
-          </p>
+          <app-copy-field label="Número Nequi" [value]="digits(business().nequi)" />
         } @else {
-          <p class="app-text text-sm font-semibold">Bancolombia</p>
-          <p class="app-text-secondary mt-3 text-sm">Ahorros</p>
-          <p class="app-text text-lg font-bold">{{ business().bancolombiaAccount }}</p>
-          <p class="app-text-secondary mt-1 text-sm">Titular: {{ business().bancolombiaHolder }}</p>
+          <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(business().bancolombiaAccount)" [display]="business().bancolombiaAccount" />
+          <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ business().bancolombiaHolder }}</p>
         }
+        <app-copy-field label="Valor a pagar" [value]="'' + orderState.total()" [display]="(orderState.total() | cop) ?? ''" />
       </div>
 
-      <div class="app-alert-success mt-6">
-        <p class="app-text text-sm font-medium">¿Ya pagaste?</p>
-        <p class="app-text-muted mb-3 mt-0.5 text-xs">
-          Envíanos el comprobante por WhatsApp para verificar tu pago más rápido.
-          También podrás hacerlo al confirmar el pedido.
-        </p>
-        <app-whatsapp-button label="Enviar comprobante por WhatsApp" variant="soft" [fullWidth]="true" [message]="receiptMessage()" />
-      </div>
+      @if (selected() === 'nequi') {
+        <details class="app-pay-qr mt-3">
+          <summary>¿Pagas desde otro celular? Ver código QR</summary>
+          <app-qr-image class="mt-3 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
+        </details>
+      }
+
+      <ol class="app-pay-steps mt-6">
+        <li><span>Paga <b class="app-text">{{ orderState.total() | cop }}</b> desde tu app de {{ selected() === 'nequi' ? 'Nequi' : 'Bancolombia' }}.</span></li>
+        <li><span>Vuelve y toca <b class="app-text">Realizar pedido</b>.</span></li>
+        <li><span>Envíanos el comprobante por WhatsApp desde la confirmación.</span></li>
+      </ol>
     </main>
 
     <footer class="app-footer-bar">
-      <div class="app-container relative flex flex-col gap-3">
-      <app-whatsapp-button class="absolute bottom-full right-0 mb-7" variant="icon" [message]="supportMessage()" />
-      @if (orderState.coupon(); as coupon) {
-        @if (orderState.shippingDiscount() > 0) {
-          <div class="flex justify-between text-sm" style="color: #166534">
-            <span>Domicilio gratis · {{ coupon.code }}</span>
-            <span class="tabular-nums">−{{ orderState.shippingDiscount() | cop }}</span>
-          </div>
+      <div class="app-container flex flex-col gap-2">
+      <dl class="app-pay-breakdown app-text-muted">
+        <div><dt>Productos</dt><dd>{{ orderState.subtotal() | cop }}</dd></div>
+        <div>
+          <dt>Domicilio</dt>
+          <dd>{{ orderState.shippingCost() > 0 ? (orderState.shippingCost() | cop) : 'Gratis' }}</dd>
+        </div>
+        @if (orderState.coupon(); as coupon) {
+          @if (orderState.shippingDiscount() > 0) {
+            <div style="color: #166534">
+              <dt>Domicilio gratis · {{ coupon.code }}</dt>
+              <dd>−{{ orderState.shippingDiscount() | cop }}</dd>
+            </div>
+          }
         }
-      }
+      </dl>
       <div class="app-text flex justify-between text-base font-bold">
         <span>Total</span>
-        <span>{{ orderState.total() | cop }}</span>
+        <span class="tabular-nums">{{ orderState.total() | cop }}</span>
       </div>
       <button type="button" [disabled]="submitting()" (click)="placeOrder()" class="app-btn-primary w-full">
         {{ submitting() ? 'Enviando...' : 'Realizar pedido' }}
       </button>
       @if (error()) {
-        <p class="text-center text-xs text-red-600">{{ error() }}</p>
+        <p class="text-center text-xs text-red-600" role="alert">{{ error() }}</p>
       }
+      <app-whatsapp-button class="-mb-2 self-center" variant="link" label="¿Dudas? Escríbenos" [message]="supportMessage()" />
       </div>
     </footer>
     </div>
-  `,})
+  `,
+  styles: `
+    .app-pay-qr {
+      border-radius: 1rem;
+      border: 1px solid var(--app-border);
+      padding: 0.85rem 1rem;
+    }
+    .app-pay-qr summary {
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--app-primary);
+    }
+    .app-pay-steps {
+      display: grid;
+      gap: 0.6rem;
+      counter-reset: paso;
+      font-size: 0.85rem;
+    }
+    .app-pay-steps li {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6rem;
+      counter-increment: paso;
+    }
+    .app-pay-steps li::before {
+      content: counter(paso);
+      display: inline-grid;
+      flex-shrink: 0;
+      place-items: center;
+      height: 1.35rem;
+      width: 1.35rem;
+      border-radius: 9999px;
+      background: color-mix(in srgb, var(--app-primary) 12%, transparent);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--app-primary);
+    }
+    .app-pay-breakdown {
+      display: grid;
+      gap: 0.2rem;
+      font-size: 0.8rem;
+    }
+    .app-pay-breakdown div {
+      display: flex;
+      justify-content: space-between;
+    }
+    .app-pay-breakdown dd {
+      font-variant-numeric: tabular-nums;
+    }
+  `,
+})
+
 export class Payment implements OnInit {
   private readonly orderService = inject(OrderService);
   private readonly settingsService = inject(BusinessSettingsService);
@@ -139,10 +195,9 @@ export class Payment implements OnInit {
     this.orderState.setPaymentMethod(method);
   }
 
-  receiptMessage(): string {
-    const delivery = this.orderState.delivery();
-    const name = delivery?.customerName ?? '';
-    return whatsappPaymentReceiptMessage(name, this.orderState.total());
+  /** Solo los dígitos: así los piden Nequi y Bancolombia al pegar. */
+  digits(value: string): string {
+    return value.replace(/\D/g, '');
   }
 
   supportMessage(): string {
@@ -217,6 +272,7 @@ export class Payment implements OnInit {
         total: order.total,
         deliveryDate: order.deliveryDate,
         deliveryTime: order.deliveryTime,
+        paymentMethod: order.paymentMethod,
       });
       // Limpiar el pedido en curso para que el siguiente empiece en blanco.
       this.orderState.clearCart();

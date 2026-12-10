@@ -3,8 +3,8 @@ import { formatCop } from './format';
 /** Mensaje al contactar desde el menú principal. */
 export function whatsappHomeMessage(itemCount: number, subtotal: number): string {
   if (itemCount > 0) {
-    const label = itemCount === 1 ? 'producto' : 'productos';
-    return `¡Hola! Estoy viendo el menú y tengo ${itemCount} ${label} seleccionados (${formatCop(subtotal)}). ¿Me pueden ayudar con mi pedido?`;
+    const label = itemCount === 1 ? 'producto seleccionado' : 'productos seleccionados';
+    return `¡Hola! Estoy viendo el menú y tengo ${itemCount} ${label} (${formatCop(subtotal)}). ¿Me pueden ayudar con mi pedido?`;
   }
   return '¡Hola! Me gustaría pedir pasabocas. ¿Me pueden dar información del menú y disponibilidad?';
 }
