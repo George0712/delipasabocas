@@ -524,6 +524,10 @@ export class CampaignsAdmin implements OnInit {
           ? 'Se cruza con otra campaña activa. Solo puede haber una a la vez: cambia las fechas o pausa la otra.'
           : 'No se pudo guardar la campaña. Verifica la conexión y la migración.',
       );
+      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
+      if (!this.showForm()) {
+        this.notice.set(`No se guardaron los cambios: ${this.error()}`);
+      }
     } finally {
       this.saving.set(false);
     }
@@ -554,18 +558,34 @@ export class CampaignsAdmin implements OnInit {
   }
 
   async remove(campaign: Campaign): Promise<void> {
+    // Vigente, anunciada o programada: los clientes la ven o la verán.
+    const status = this.statusOf(campaign);
+    if (status !== 'paused' && status !== 'ended') {
+      this.notice.set(`«${campaign.name}» está activa: páusala primero y luego podrás eliminarla.`);
+      return;
+    }
     const ok = confirm(
-      `¿Eliminar la campaña "${campaign.name}"? Sus combos quedarán como productos normales (puedes ocultarlos).`,
+      `¿Eliminar la campaña "${campaign.name}"? Sus combos se ocultarán de la tienda (siguen en Productos).`,
     );
     if (!ok) {
       return;
     }
+    this.notice.set(null);
     try {
       await this.campaignService.remove(campaign.id);
       this.campaigns.update((list) => list.filter((c) => c.id !== campaign.id));
+      // El servidor ocultó sus combos: se recargan para verlos ya sin campaña.
+      void this.productService
+        .getAll()
+        .then((list) => this.products.set(list))
+        .catch(() => undefined);
     } catch (err) {
       console.error(err);
-      this.notice.set('No se pudo eliminar la campaña.');
+      this.notice.set(
+        /campaign_active/.test(err instanceof Error ? err.message : '')
+          ? `«${campaign.name}» está activa: páusala primero y luego podrás eliminarla.`
+          : 'No se pudo eliminar la campaña.',
+      );
     }
   }
 }

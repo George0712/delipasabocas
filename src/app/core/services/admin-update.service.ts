@@ -3,6 +3,8 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { SwUpdate, VersionReadyEvent } from '@angular/service-worker';
 import { filter } from 'rxjs';
 
+import { AdminOrdersStore } from './admin-orders.store';
+
 /** Cada cuánto, como mínimo, se pregunta si hay una versión nueva al volver al panel. */
 const CHECK_INTERVAL_MS = 15 * 60 * 1000;
 /** Espera tras volver al panel: deja llegar el aviso de "abrir pedido" de una notificación. */
@@ -26,6 +28,7 @@ const OPEN_GRACE_MS = 60 * 1000;
 export class AdminUpdateService {
   private readonly updates = inject(SwUpdate);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly orders = inject(AdminOrdersStore);
 
   private started = false;
   private ready = false;
@@ -103,6 +106,8 @@ export class AdminUpdateService {
       document.documentElement.classList.contains('adm-sheet-open') ||
       // Angular marca con ng-dirty los formularios con cambios sin guardar.
       document.querySelector('form.ng-dirty') ||
+      // Recién se movió un pedido: la recarga cortaría su aviso de WhatsApp.
+      this.orders.isBusy() ||
       Date.now() - this.openedFromNotificationAt < OPEN_GRACE_MS
     ) {
       return;

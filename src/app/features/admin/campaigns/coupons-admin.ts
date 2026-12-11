@@ -332,6 +332,10 @@ export class CouponsAdmin implements OnInit {
             ? `El código debe tener al menos ${COUPON_CODE_MIN_NEW} caracteres.`
             : 'No se pudo guardar el cupón. Verifica la conexión y la migración.',
       );
+      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
+      if (!this.showForm()) {
+        this.notice.set(`No se guardaron los cambios: ${this.error()}`);
+      }
     } finally {
       this.saving.set(false);
     }

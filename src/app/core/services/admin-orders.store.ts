@@ -35,8 +35,19 @@ export class AdminOrdersStore {
   /** Llegó un cambio mientras se cargaba: hay que cargar otra vez al terminar. */
   private reloadQueued = false;
   private lastLoad = 0;
+  /** Hace cuánto se cambió el estado de un pedido (o 0); ver isBusy. */
+  private lastWriteAt = 0;
+  private writes = 0;
+  /** Sube al cerrar sesión: las cargas de antes ya no escriben en la lista. */
+  private generation = 0;
   private readonly onVisible = (): void => {
-    if (document.visibilityState === 'visible' && this.loaded() && Date.now() - this.lastLoad > STALE_AFTER_MS) {
+    if (document.visibilityState !== 'visible') {
+      return;
+    }
+    // También si la primera carga falló (se abrió la app sin señal).
+    if (this.failed() && !this.loaded()) {
+      void this.load();
+    } else if (this.loaded() && Date.now() - this.lastLoad > STALE_AFTER_MS) {
       void this.load(true);
     }
   };
@@ -90,8 +101,16 @@ export class AdminOrdersStore {
   stop(): void {
     this.stopLive?.();
     this.stopLive = null;
+    this.generation += 1;
+    this.inFlight = null;
+    this.reloadQueued = false;
+    this.lastLoad = 0;
     this.orders.set([]);
     this.loaded.set(false);
+    this.loading.set(false);
+    this.failed.set(false);
+    this.historyCounts.set({ delivered: 0, cancelled: 0 });
+    this.historyLoaded.set(0);
     this.extras = [];
     this.historyLimit = HISTORY_BATCH;
   }
@@ -109,9 +128,13 @@ export class AdminOrdersStore {
     if (!silent) {
       this.loading.set(true);
     }
-    this.inFlight = this.orderService
+    const generation = this.generation;
+    const request = this.orderService
       .listForAdmin(this.historyLimit)
       .then((page) => {
+        if (generation !== this.generation) {
+          return;
+        }
         const ids = new Set(page.orders.map((o) => o.id));
         this.extras = this.extras.filter((o) => !ids.has(o.id));
         this.orders.set([...page.orders, ...this.extras]);
@@ -122,11 +145,14 @@ export class AdminOrdersStore {
       })
       .catch((err) => {
         console.error('No se pudieron cargar los pedidos', err);
-        if (!silent) {
+        if (!silent && generation === this.generation) {
           this.failed.set(true);
         }
       })
       .finally(() => {
+        if (generation !== this.generation) {
+          return;
+        }
         this.loading.set(false);
         this.inFlight = null;
         if (this.reloadQueued) {
@@ -134,7 +160,8 @@ export class AdminOrdersStore {
           void this.load(true);
         }
       });
-    return this.inFlight;
+    this.inFlight = request;
+    return request;
   }
 
   /** Trae otra tanda del historial. */
@@ -145,9 +172,10 @@ export class AdminOrdersStore {
 
   /**
    * Asegura que un pedido esté en la lista aunque sea viejo (enlace de una
-   * notificación o de la agenda). Devuelve false si no existe.
+   * notificación o de la agenda). Devuelve false si no existe y null si no
+   * se pudo consultar (sin señal): no es lo mismo que "no existe".
    */
-  async ensureOrder(number: string): Promise<boolean> {
+  async ensureOrder(number: string): Promise<boolean | null> {
     const wanted = number.replace(/^#/, '').trim().toLowerCase();
     const matches = (o: Order) => {
       const n = (o.orderNumber ?? '').toLowerCase();
@@ -156,7 +184,13 @@ export class AdminOrdersStore {
     if (this.orders().some(matches)) {
       return true;
     }
-    const order = await this.orderService.getByNumber(number).catch(() => null);
+    let order: Order | null;
+    try {
+      order = await this.orderService.getByNumber(number);
+    } catch (err) {
+      console.error('No se pudo buscar el pedido', err);
+      return null;
+    }
     if (!order) {
       return false;
     }
@@ -167,10 +201,20 @@ export class AdminOrdersStore {
     return true;
   }
 
+  /**
+   * Hay un cambio de estado en curso o reciente (con su aviso de WhatsApp en
+   * pantalla): la actualización automática de la app no debe recargar ahora.
+   */
+  isBusy(graceMs = 20_000): boolean {
+    return this.writes > 0 || Date.now() - this.lastWriteAt < graceMs;
+  }
+
   async setStatus(order: Order, status: OrderStatus): Promise<void> {
     if (!order.id) {
       return;
     }
+    this.writes += 1;
+    this.lastWriteAt = Date.now();
     try {
       await this.orderService.updateStatus(order.id, status, order.status);
     } catch (err) {
@@ -179,6 +223,9 @@ export class AdminOrdersStore {
         void this.load(true);
       }
       throw err;
+    } finally {
+      this.writes -= 1;
+      this.lastWriteAt = Date.now();
     }
     this.orders.update((list) =>
       list.map((o) =>
@@ -187,6 +234,10 @@ export class AdminOrdersStore {
           : o,
       ),
     );
+    // Una carga que leyó antes de este cambio pisaría el estado nuevo al terminar.
+    if (this.inFlight) {
+      this.reloadQueued = true;
+    }
     // Los totales del historial vienen del servidor: se actualizan al terminar un pedido.
     if (status === 'delivered' || status === 'cancelled') {
       void this.load(true);

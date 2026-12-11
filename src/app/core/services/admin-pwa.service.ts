@@ -33,12 +33,12 @@ export class AdminPwaService {
       });
   }
 
+  /** En fila: entrar y salir rápido del panel no debe cruzar registro y baja. */
+  private queue: Promise<void> = Promise.resolve();
+
   private sync(url: string): void {
-    if (url.startsWith('/admin')) {
-      void this.enable();
-    } else {
-      void this.disable();
-    }
+    const step = url.startsWith('/admin') ? () => this.enable() : () => this.disable();
+    this.queue = this.queue.then(step).catch((err) => console.warn('No se pudo ajustar la app del panel', err));
   }
 
   private async enable(): Promise<void> {

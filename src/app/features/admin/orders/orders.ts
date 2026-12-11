@@ -262,6 +262,12 @@ interface Toast {
                       <adm-icon [name]="view.paid ? 'check' : 'wallet'" class="!h-3.5 !w-3.5" />
                       {{ view.paymentLabel }} · {{ view.paid ? 'verificado' : 'por verificar' }}
                     </span>
+                  } @else if (view.paid) {
+                    <!-- Se canceló después de confirmar el pago: hay que devolver el dinero. -->
+                    <span class="adm-badge adm-tone-danger">
+                      <adm-icon name="wallet" class="!h-3.5 !w-3.5" />
+                      {{ view.paymentLabel }} · pago por devolver
+                    </span>
                   }
                 </div>
                 <p class="adm-oc-breakdown">
@@ -324,6 +330,11 @@ interface Toast {
               {{ view.order.customerName }} · {{ view.order.total | cop }}. El pedido sale de la lista y no se puede reactivar.
               Después podrás avisarle al cliente por WhatsApp.
             </p>
+            @if (view.paid) {
+              <p class="adm-alert adm-alert-warning mt-3 text-sm">
+                Este pedido ya tiene el pago confirmado: recuerda devolverle {{ view.order.total | cop }} al cliente.
+              </p>
+            }
             <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button type="button" class="adm-btn-ghost" (click)="sheet.dismiss()">Volver</button>
               <button
@@ -390,6 +401,7 @@ export class Orders {
   readonly focusId = signal<string | null>(null);
   private focusTimer: ReturnType<typeof setTimeout> | null = null;
   private focusRetried = false;
+  private focusSearching = false;
   readonly loadingMore = signal(false);
 
   private readonly views = computed(() => {
@@ -605,21 +617,38 @@ export class Orders {
     const view = this.views().find((v) => v.number.toLowerCase() === number);
 
     if (!view) {
+      // Ya se está buscando en el servidor: un cambio en vivo de la lista no
+      // debe concluir antes de tiempo que el pedido no existe.
+      if (this.focusSearching) {
+        return;
+      }
       // Puede que el pedido acabe de entrar o sea viejo (fuera del historial
       // cargado): se busca en el servidor una vez.
       if (!this.focusRetried) {
         this.focusRetried = true;
+        this.focusSearching = true;
         void this.store.ensureOrder(wanted).then((found) => {
-          if (!found) {
-            this.focusRetried = false;
-            this.updateParams({ pedido: null });
-            this.showToast({
-              title: `No encontramos el pedido #${wanted}`,
-              text: 'Puede que lo hayan eliminado.',
-              whatsappHref: null,
-              error: true,
-            });
+          this.focusSearching = false;
+          if (found) {
+            return;
           }
+          this.focusRetried = false;
+          this.updateParams({ pedido: null });
+          this.showToast(
+            found === null
+              ? {
+                  title: `No pudimos abrir el pedido #${wanted}`,
+                  text: 'Revisa la conexión e inténtalo de nuevo.',
+                  whatsappHref: null,
+                  error: true,
+                }
+              : {
+                  title: `No encontramos el pedido #${wanted}`,
+                  text: 'Puede que lo hayan eliminado.',
+                  whatsappHref: null,
+                  error: true,
+                },
+          );
         });
         return;
       }

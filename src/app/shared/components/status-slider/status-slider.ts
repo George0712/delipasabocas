@@ -101,8 +101,7 @@ const SLIDER_ACTIONS: Partial<Record<OrderStatus, string>> = {
           [class.duration-300]="!dragging()"
           [style.transform]="'translateX(' + offset() + 'px)'"
           (pointerdown)="onPointerDown($event)"
-          (keydown.enter)="advanceByKey()"
-          (keydown.space)="advanceByKey(); $event.preventDefault()"
+          (click)="onActivate($event)"
           [attr.aria-label]="'Desliza para ' + actionLabel().toLowerCase() + ' (pasa a ' + nextLabel() + ')'"
         >
           <span class="adm-slider-thumb flex size-full items-center justify-center rounded-full">
@@ -184,6 +183,16 @@ export class StatusSlider {
   });
 
   /** Con teclado, Enter o Espacio sobre el botón avanzan el estado. */
+  /**
+   * Enter, espacio y el doble toque de VoiceOver llegan como click sin
+   * puntero (detail 0). Un toque con el dedo no avanza: hay que deslizar.
+   */
+  onActivate(event: MouseEvent): void {
+    if (event.detail === 0) {
+      this.advanceByKey();
+    }
+  }
+
   advanceByKey(): void {
     const next = this.nextStatus();
     if (next && !this.disabled()) {

@@ -2,6 +2,8 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
+  effect,
   inject,
   OnInit,
   signal,
@@ -34,6 +36,12 @@ const MONTHS = [
 const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
 
 /**
+ * Últimas métricas vistas: al volver a Inicio se muestran de una vez y se
+ * refrescan en silencio, en vez del esqueleto en cada visita.
+ */
+let lastMetrics: DashboardMetrics | null = null;
+
+/**
  * Inicio del panel: qué hay que hacer ahora (pagos, cocina, envíos), la
  * agenda de entregas y cómo van las ventas.
  */
@@ -43,8 +51,8 @@ const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes
   imports: [CopPipe, RouterLink, AdmIcon, AdmPushCard],
   template: `
     <header class="mb-5">
-      <p class="adm-eyebrow">{{ dateLabel }}</p>
-      <h1 class="adm-heading mt-1.5">{{ greeting }}</h1>
+      <p class="adm-eyebrow">{{ dateLabel() }}</p>
+      <h1 class="adm-heading mt-1.5">{{ greeting() }}</h1>
       <p class="adm-subheading">{{ summary() }}</p>
     </header>
 
@@ -184,16 +192,25 @@ const WEEKDAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes
           <p class="adm-kpi-label">Ventas del mes</p>
           <p class="adm-kpi-value">{{ m.revenue_month | cop }}</p>
           <p class="adm-kpi-sub">{{ weekTotalLabel() }}</p>
+          @if (m.shipping_month) {
+            <p class="adm-kpi-sub">Incluye {{ m.shipping_month | cop }} de domicilios</p>
+          }
+          @if (m.pending_revenue) {
+            <p class="adm-kpi-sub">+ {{ m.pending_revenue | cop }} por confirmar pago</p>
+          }
         </div>
         <div class="adm-card adm-kpi">
           <p class="adm-kpi-label">Ticket promedio</p>
           <p class="adm-kpi-value">{{ m.avg_ticket | cop }}</p>
-          <p class="adm-kpi-sub">{{ m.orders_total }} pedidos en total</p>
+          <p class="adm-kpi-sub">Por pedido con pago confirmado</p>
         </div>
         <div class="adm-card adm-kpi">
           <p class="adm-kpi-label">Ventas totales</p>
           <p class="adm-kpi-value">{{ m.revenue | cop }}</p>
-          <p class="adm-kpi-sub">{{ m.delivered }} entregados</p>
+          <p class="adm-kpi-sub">{{ m.delivered }} {{ m.delivered === 1 ? 'entregado' : 'entregados' }}</p>
+          @if (m.shipping_total) {
+            <p class="adm-kpi-sub">Incluye {{ m.shipping_total | cop }} de domicilios</p>
+          }
         </div>
         <div class="adm-card adm-kpi">
           <p class="adm-kpi-label">Clientes</p>
@@ -256,11 +273,13 @@ export class Dashboard implements OnInit {
 
   readonly statusLabels = ORDER_STATUS_LABELS;
   readonly tones = STATUS_TONES;
-  readonly metrics = signal<DashboardMetrics | null>(null);
-  readonly metricsLoading = signal(true);
+  readonly metrics = signal<DashboardMetrics | null>(lastMetrics);
+  readonly metricsLoading = signal(lastMetrics === null);
 
-  readonly greeting = this.greetingFor(new Date());
-  readonly dateLabel = this.longDate(new Date());
+  /** Se recalculan al volver a la app (la PWA puede quedar abierta días). */
+  private readonly now = signal(new Date());
+  readonly greeting = computed(() => this.greetingFor(this.now()));
+  readonly dateLabel = computed(() => this.longDate(this.now()));
 
   private readonly views = computed<OrderView[]>(() => {
     const today = todayIso();
@@ -276,16 +295,17 @@ export class Dashboard implements OnInit {
   /** Atrasados primero y luego los de hoy, por hora. */
   readonly today = computed(() => this.views().filter((v) => v.urgency !== null));
 
-  readonly upcoming = computed(() => {
+  private readonly week = computed(() => {
     const today = todayIso();
     const limit = addDaysIso(today, 7);
-    return this.views()
-      .filter((v) => v.dateIso > today && v.dateIso <= limit)
-      .slice(0, 8);
+    return this.views().filter((v) => v.dateIso > today && v.dateIso <= limit);
   });
 
+  readonly upcoming = computed(() => this.week().slice(0, 8));
+
+  /** Toda la semana, no solo los 8 que caben en la lista. */
   readonly upcomingUnits = computed(() =>
-    this.upcoming().reduce((acc, v) => acc + v.partyUnits + v.breakfastUnits, 0),
+    this.week().reduce((acc, v) => acc + v.partyUnits + v.breakfastUnits, 0),
   );
 
   readonly tiles = computed<TodoTile[]>(() => {
@@ -333,12 +353,59 @@ export class Dashboard implements OnInit {
     Math.max(...(this.metrics()?.top_products ?? []).map((t) => t.qty), 1),
   );
 
-  async ngOnInit(): Promise<void> {
+  private refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+  constructor() {
+    // Un pedido que cambia (pago validado, entregado…) mueve las ventas.
+    let first = true;
+    effect(() => {
+      this.store.orders();
+      if (first) {
+        first = false;
+        return;
+      }
+      this.scheduleRefresh();
+    });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        this.now.set(new Date());
+        this.scheduleRefresh();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      document.removeEventListener('visibilitychange', onVisible);
+      if (this.refreshTimer) {
+        clearTimeout(this.refreshTimer);
+      }
+    });
+  }
+
+  ngOnInit(): void {
+    void this.loadMetrics();
+  }
+
+  private scheduleRefresh(): void {
+    if (this.refreshTimer) {
+      clearTimeout(this.refreshTimer);
+    }
+    this.refreshTimer = setTimeout(() => {
+      this.refreshTimer = null;
+      void this.loadMetrics();
+    }, 1500);
+  }
+
+  private async loadMetrics(): Promise<void> {
     try {
-      this.metrics.set(await this.orderService.getDashboardMetrics());
+      const metrics = await this.orderService.getDashboardMetrics();
+      lastMetrics = metrics;
+      this.metrics.set(metrics);
     } catch (err) {
       console.error('No se pudieron cargar las métricas', err);
-      this.metrics.set(null);
+      // Si ya había cifras, se dejan en vez de cambiarlas por un error.
+      if (!this.metrics()) {
+        this.metrics.set(null);
+      }
     } finally {
       this.metricsLoading.set(false);
     }

@@ -32,6 +32,12 @@ self.addEventListener('push', (event) => {
     data = null;
   }
   if (!data || data.type !== PUSH_TYPE) {
+    // En WebKit todo push debe mostrar algo, aunque no se entienda.
+    if (MUST_SHOW) {
+      event.waitUntil(
+        self.registration.showNotification('DelisAna', { body: 'Abre el panel para ver las novedades.', tag: 'delisana', icon: ICON, badge: BADGE }),
+      );
+    }
     return;
   }
   event.waitUntil(onOrderPush(data));
@@ -54,9 +60,11 @@ async function onOrderPush(data) {
     return;
   }
 
-  // Ya hay una notificación de este pedido: no se repite.
+  // Ya hay una notificación de este pedido: no se repite. En WebKit sí se
+  // muestra (la reemplaza en silencio, mismo tag): un push sin notificación
+  // le hace revocar el permiso tras unos cuantos.
   const existing = await self.registration.getNotifications({ tag });
-  if (existing.length > 0 && data.kind !== 'test') {
+  if (existing.length > 0 && data.kind !== 'test' && !MUST_SHOW) {
     return;
   }
 

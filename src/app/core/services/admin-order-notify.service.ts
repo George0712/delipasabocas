@@ -133,20 +133,23 @@ export class AdminOrderNotifyService {
       return;
     }
 
+    // iOS suspende el audio cada vez que la app pasa a segundo plano y solo
+    // deja reanudarlo con un toque: por eso se escucha siempre (es barato) y
+    // no solo el primer toque, o los pedidos dejarían de sonar.
     const unlock = (): void => {
       try {
         this.audioCtx ??= new AudioContext();
-        void this.audioCtx.resume();
-        this.audioReady = true;
+        if (this.audioCtx.state !== 'running') {
+          void this.audioCtx.resume();
+        }
       } catch {
         /* El navegador puede bloquear audio hasta la primera interacción. */
       }
-      document.removeEventListener('pointerdown', unlock);
-      document.removeEventListener('keydown', unlock);
     };
+    this.audioReady = true;
 
-    document.addEventListener('pointerdown', unlock, { once: true });
-    document.addEventListener('keydown', unlock, { once: true });
+    document.addEventListener('pointerdown', unlock, { passive: true });
+    document.addEventListener('keydown', unlock);
   }
 
   private playNewOrderSound(): void {

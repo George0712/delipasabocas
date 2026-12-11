@@ -7,6 +7,7 @@ import {
   provideZoneChangeDetection,
 } from '@angular/core';
 import {
+  ActivatedRouteSnapshot,
   provideRouter,
   withComponentInputBinding,
   withInMemoryScrolling,
@@ -19,6 +20,15 @@ import { NEVER } from 'rxjs';
 import { routes } from './app.routes';
 import { AuthService } from './core/services/auth.service';
 
+/** Ruta completa de una pantalla, sin query params. */
+function routePath(snapshot: ActivatedRouteSnapshot): string {
+  const parts: string[] = [];
+  for (let route: ActivatedRouteSnapshot | null = snapshot; route; route = route.firstChild) {
+    parts.push(...route.url.map((segment) => segment.path));
+  }
+  return parts.join('/');
+}
+
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
@@ -27,7 +37,16 @@ export const appConfig: ApplicationConfig = {
       routes,
       withComponentInputBinding(),
       // Transición suave entre pantallas (estilo app nativa).
-      withViewTransitions({ skipInitialTransition: true }),
+      withViewTransitions({
+        skipInitialTransition: true,
+        // Cambiar solo filtros o la hoja abierta (query params) en la misma
+        // pantalla no es cambiar de pantalla: sin animación, como en una app.
+        onViewTransitionCreated: ({ transition, from, to }) => {
+          if (routePath(from) === routePath(to)) {
+            transition.skipTransition();
+          }
+        },
+      }),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' }),
     ),
     provideAppInitializer(() => inject(AuthService).whenReady()),

@@ -50,6 +50,12 @@ export interface DashboardMetrics {
   revenue_month: number;
   avg_ticket: number;
   customers: number;
+  /** Pedidos sin pago confirmado (migración 20261216; ausente antes). */
+  pending_revenue?: number;
+  pending_orders?: number;
+  /** Parte de las ventas que es domicilio (migración 20261216). */
+  shipping_month?: number;
+  shipping_total?: number;
   sales_7d: DashboardSalesPoint[];
   top_products: DashboardTopProduct[];
 }

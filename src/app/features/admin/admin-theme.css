@@ -135,6 +135,71 @@
   display: flex;
 }
 
+/*
+ * Documento del panel: el fondo de html/body es el del panel (no el crema de
+ * la tienda), así no asoma al rebotar el scroll en iPhone ni durante las
+ * transiciones en modo oscuro.
+ */
+html.adm-route,
+html.adm-route body {
+  background-color: #f6f0e7;
+}
+
+html.adm-route[data-adm-theme='dark'],
+html.adm-route[data-adm-theme='dark'] body {
+  background-color: #140b0d;
+  color-scheme: dark;
+}
+
+/*
+ * Cambio de pantalla como app nativa: barras fijas quietas y el contenido
+ * nuevo aparece rápido encima del anterior (que sigue opaco), sin el fundido
+ * a fondo ni el deslizamiento de la tienda que se veían como un destello.
+ */
+.adm-topbar {
+  view-transition-name: adm-topbar;
+}
+
+.adm-tabbar {
+  view-transition-name: adm-tabbar;
+}
+
+.adm-rail {
+  view-transition-name: adm-rail;
+}
+
+html.adm-route::view-transition-old(root) {
+  animation: none;
+}
+
+html.adm-route::view-transition-new(root) {
+  animation: adm-vt-in 0.14s ease-out both;
+}
+
+html.adm-route::view-transition-group(adm-topbar),
+html.adm-route::view-transition-group(adm-tabbar),
+html.adm-route::view-transition-group(adm-rail),
+html.adm-route::view-transition-old(adm-topbar),
+html.adm-route::view-transition-new(adm-topbar),
+html.adm-route::view-transition-old(adm-tabbar),
+html.adm-route::view-transition-new(adm-tabbar),
+html.adm-route::view-transition-old(adm-rail),
+html.adm-route::view-transition-new(adm-rail) {
+  animation: none;
+}
+
+@keyframes adm-vt-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Tras la primera pantalla, las tarjetas no vuelven a entrar escalonadas en
+   cada cambio de pestaña (en una app nativa la pestaña ya está ahí). */
+html.adm-warm .adm-stagger > * {
+  animation: none;
+}
+
 .adm-rail {
   display: none;
 }

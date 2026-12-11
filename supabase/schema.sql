@@ -509,4 +509,11 @@ where not exists (select 1 from public.products where kind = 'combo');
 -- ver supabase/migrations/20261213_reintentos_push_y_estados.sql
 -- Aviso «Próximamente» de campañas y una sola campaña activa a la vez:
 -- ver supabase/migrations/20261214_campanas_anuncio_una_a_la_vez.sql
+-- Domicilio con tarifas fijas por municipio:
+-- ver supabase/migrations/20261215_domicilio_tarifas_fijas.sql
+-- Ventas del panel solo con pago confirmado y por día de Colombia
+-- (reemplaza admin_dashboard_metrics de arriba):
+-- ver supabase/migrations/20261216_ventas_confirmadas.sql
+-- Campañas: no se borran activas y al borrarlas se ocultan sus combos:
+-- ver supabase/migrations/20261217_borrar_campanas.sql
 -- ---------------------------------------------------------------------

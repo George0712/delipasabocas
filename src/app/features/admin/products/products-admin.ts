@@ -77,6 +77,13 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           </div>
         }
       </div>
+    } @else if (loadFailed()) {
+      <div class="adm-card adm-empty">
+        <span class="adm-empty-icon"><adm-icon name="products" /></span>
+        <p class="adm-empty-title">No se pudieron cargar los productos</p>
+        <p class="adm-empty-text">Revisa la conexión. Tus productos siguen guardados.</p>
+        <button type="button" (click)="retry()" class="adm-btn-primary mt-4">Reintentar</button>
+      </div>
     } @else if (filtered().length === 0) {
       <div class="adm-card adm-empty">
         <span class="adm-empty-icon"><adm-icon name="products" /></span>
@@ -229,7 +236,10 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           <div class="grid grid-cols-2 gap-3">
             <label class="block">
               <span class="adm-label">Precio</span>
-              <input type="number" formControlName="price" placeholder="25000" class="adm-input" />
+              <input type="number" inputmode="numeric" min="1" formControlName="price" placeholder="25000" class="adm-input" />
+              @if (form.controls.price.touched && form.controls.price.invalid) {
+                <span class="adm-text-muted mt-1 block text-xs">Escribe el precio (desde $1).</span>
+              }
             </label>
             <label class="block">
               <span class="adm-label">Unidades</span>
@@ -330,6 +340,8 @@ export class ProductsAdmin implements OnInit {
 
   readonly products = signal<Product[]>([]);
   readonly loading = signal(true);
+  /** Falló la carga: no se muestra "No hay productos" (invitaría a duplicarlos). */
+  readonly loadFailed = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
@@ -383,7 +395,8 @@ export class ProductsAdmin implements OnInit {
     campaignId: this.fb.nonNullable.control(''),
     name: this.fb.nonNullable.control('', Validators.required),
     description: this.fb.nonNullable.control(''),
-    price: this.fb.nonNullable.control(0, [Validators.required, Validators.min(0)]),
+    // Desde $1: el servidor cobra este precio tal cual (un producto a $0 saldría gratis).
+    price: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
     referencePrice: this.fb.control<number | null>(null),
     trayCount: this.fb.nonNullable.control(1, [Validators.required, Validators.min(1)]),
     stock: this.fb.control<number | null>(null),
@@ -402,11 +415,17 @@ export class ProductsAdmin implements OnInit {
       .catch(() => this.campaigns.set([]));
     try {
       this.products.set(await this.productService.getAll());
-    } catch {
-      this.products.set([]);
+      this.loadFailed.set(false);
+    } catch (err) {
+      console.error('No se pudieron cargar los productos', err);
+      this.loadFailed.set(true);
     } finally {
       this.loading.set(false);
     }
+  }
+
+  retry(): void {
+    void this.load();
   }
 
   openCreate(): void {
@@ -420,7 +439,7 @@ export class ProductsAdmin implements OnInit {
       campaignId: '',
       name: '',
       description: '',
-      price: 0,
+      price: null,
       referencePrice: null,
       trayCount: 1,
       stock: null,
@@ -556,7 +575,7 @@ export class ProductsAdmin implements OnInit {
     const payload: Omit<Product, 'id'> = {
       name: v.name,
       description: v.description,
-      price: v.price,
+      price: Number(v.price),
       stock,
       imageUrl,
       available: v.available,
@@ -594,6 +613,10 @@ export class ProductsAdmin implements OnInit {
           : 'No se pudo guardar. Verifica la conexión con Supabase.',
       );
       console.error(err);
+      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
+      if (!this.showForm()) {
+        this.notice.set(`No se guardaron los cambios: ${this.error()}`);
+      }
     } finally {
       this.saving.set(false);
     }

@@ -274,12 +274,17 @@ const inputClass = 'adm-input';
             @if (error()) {
               <p class="adm-alert adm-alert-error">{{ error() }}</p>
             }
+            @if (loadFailed()) {
+              <button type="button" class="adm-btn-ghost" [disabled]="loading()" (click)="load()">
+                {{ loading() ? 'Cargando…' : 'Reintentar' }}
+              </button>
+            }
           </div>
 
           <div class="adm-footer px-5 py-4">
             <button
               type="submit"
-              [disabled]="form.invalid || saving()"
+              [disabled]="form.invalid || saving() || loadFailed()"
               class="adm-btn-primary w-full sm:w-auto sm:px-8"
             >
               {{ saving() ? 'Guardando...' : 'Guardar cambios' }}
@@ -301,6 +306,8 @@ export class Settings implements OnInit {
 
   readonly activeSection = signal<SettingsSectionId>('general');
   readonly loading = signal(true);
+  /** La configuración real no cargó: no se deja guardar encima de ella. */
+  readonly loadFailed = signal(false);
   readonly saving = signal(false);
   readonly success = signal<string | null>(null);
   readonly error = signal<string | null>(null);
@@ -354,19 +361,30 @@ export class Settings implements OnInit {
     )}.`;
   });
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  /**
+   * Antes, si fallaba la carga se llenaba el formulario con los valores de
+   * ejemplo y se podía guardar encima de los datos reales de pago y WhatsApp.
+   */
+  async load(): Promise<void> {
+    this.loading.set(true);
+    this.error.set(null);
     try {
       this.patchForm(await this.settingsService.get());
+      this.loadFailed.set(false);
     } catch {
-      this.patchFormFromEnv();
-      this.error.set('No se pudo cargar la configuración. Se muestran valores por defecto.');
+      this.loadFailed.set(true);
+      this.error.set('No se pudo cargar la configuración. Revisa la conexión y vuelve a intentarlo.');
     } finally {
       this.loading.set(false);
     }
   }
 
   async save(): Promise<void> {
-    if (this.form.invalid) {
+    if (this.form.invalid || this.loadFailed()) {
       return;
     }
 
@@ -425,17 +443,6 @@ export class Settings implements OnInit {
       },
       shipping: settings.shipping,
       frying: settings.frying,
-    });
-  }
-
-  private patchFormFromEnv(): void {
-    this.patchForm({
-      whatsappNumber: environment.whatsappNumber,
-      nequi: environment.business.nequi,
-      bancolombiaAccount: environment.business.bancolombiaAccount,
-      bancolombiaHolder: environment.business.bancolombiaHolder,
-      shipping: environment.business.shipping,
-      frying: environment.business.frying,
     });
   }
 }

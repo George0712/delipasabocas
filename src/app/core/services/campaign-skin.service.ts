@@ -38,7 +38,7 @@ export class CampaignSkinService {
     effect(() => {
       const live = this.source()?.()[0] ?? null;
       const inAdmin = this.url().startsWith('/admin');
-      this.apply(live && !inAdmin ? live.theme : null);
+      this.apply(live && !inAdmin ? live.theme : null, !inAdmin);
     });
   }
 
@@ -47,7 +47,8 @@ export class CampaignSkinService {
     this.source.set(live);
   }
 
-  private apply(themeId: Parameters<typeof campaignTheme>[0] | null): void {
+  /** setThemeColor: en el panel el color del navegador lo pone su propio tema (claro u oscuro). */
+  private apply(themeId: Parameters<typeof campaignTheme>[0] | null, setThemeColor: boolean): void {
     const root = this.document.documentElement;
     for (const name of this.applied) {
       root.style.removeProperty(name);
@@ -69,6 +70,8 @@ export class CampaignSkinService {
       delete root.dataset['campaign'];
       this.theme.set(null);
     }
-    this.document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
+    if (setThemeColor) {
+      this.document.querySelector('meta[name="theme-color"]')?.setAttribute('content', themeColor);
+    }
   }
 }

@@ -104,6 +104,8 @@ export class AdmSheet {
     const destroyRef = inject(DestroyRef);
     const cleanups: (() => void)[] = [];
 
+    // Al cerrar, el foco vuelve al botón que la abrió (teclado y VoiceOver).
+    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     openSheets.push(this.id);
     document.documentElement.classList.add('adm-sheet-open');
 
@@ -152,6 +154,9 @@ export class AdmSheet {
       openSheets.splice(openSheets.indexOf(this.id), 1);
       if (openSheets.length === 0) {
         document.documentElement.classList.remove('adm-sheet-open');
+      }
+      if (opener?.isConnected && opener !== document.body) {
+        opener.focus({ preventScroll: true });
       }
       // Si el padre la quitó sin pasar por dismiss(), se limpia la entrada del historial.
       if (this.historyEntry && this.ownsHistoryTop()) {
