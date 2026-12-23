@@ -61,6 +61,10 @@ export interface OrderView {
   paymentLabel: string;
   /** Pago verificado (o el pedido ya avanzó más allá de "Pendiente pago"). */
   paid: boolean;
+  /** > 0 falta cobrarle al cliente; < 0 hay que devolverle. */
+  balance: number;
+  /** Lo que el cliente ya pagó (0 si no se ha confirmado su pago). */
+  amountPaid: number;
   nextStatus: OrderStatus | null;
 }
 
@@ -154,6 +158,35 @@ export function customerMessage(
   }
 }
 
+/** Cobro del saldo que quedó al corregir el domicilio de un pedido ya pagado. */
+export function balanceMessage(view: Pick<OrderView, 'firstName' | 'number' | 'balance'>): string {
+  const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
+  return `${hi} De tu pedido #${view.number} en DelisAna está pendiente el domicilio: ${formatCop(view.balance)}. Puedes transferirlo a la misma cuenta y enviarnos el comprobante por aquí.`;
+}
+
+/** Aviso al cliente después de corregir la dirección o el domicilio. */
+export function deliveryChangeMessage(view: OrderView, previousTotal: number): string {
+  const { order } = view;
+  const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
+  const intro = `${hi} Verificamos la dirección de tu pedido #${view.number}: ${order.address}.`;
+  const cost = `El domicilio ${order.shippingCost > 0 ? `cuesta ${formatCop(order.shippingCost)}` : 'es gratis'}`;
+  const difference = order.total - previousTotal;
+  if (difference === 0) {
+    return `${intro} ${cost} y el total sigue siendo ${formatCop(order.total)}.`;
+  }
+  if (view.balance > 0) {
+    return `${intro} ${cost}. Como ya recibimos tu pago, solo falta transferir ${formatCop(view.balance)} a la misma cuenta y enviarnos el comprobante por aquí.`;
+  }
+  if (view.balance < 0) {
+    return `${intro} ${cost}. Como ya pagaste, te devolveremos ${formatCop(-view.balance)}.`;
+  }
+  if (view.paid) {
+    return `${intro} ${cost} y no tienes nada pendiente por pagar.`;
+  }
+  const already = difference > 0 ? ` Si ya habías transferido ${formatCop(previousTotal)}, solo faltan ${formatCop(difference)}.` : '';
+  return `${intro} ${cost}, así que el total queda en ${formatCop(order.total)}. Puedes transferirlo por ${view.paymentLabel} y enviarnos el comprobante por aquí.${already}`;
+}
+
 export function whatsappLink(phone: string, message: string): string {
   return `https://wa.me/57${phone}?text=${encodeURIComponent(message)}`;
 }
@@ -222,12 +255,19 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     mapHref: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
       `${order.address}, Atlántico, Colombia`,
     )}`,
-    shippingToConfirm: (order.shippingLabel ?? '').toLowerCase().includes('confirmar'),
+    shippingToConfirm: /confirmar|no se pudo/i.test(order.shippingLabel ?? ''),
     paymentLabel,
     paid: !!order.paymentValidated || (order.status !== 'pending_payment' && order.status !== 'cancelled'),
+    balance: 0,
+    amountPaid: 0,
     nextStatus: nextStatusOf(order.status),
   };
-  view.whatsappHref = whatsappLink(phone, customerMessage(view, order.status, order.total));
+  view.balance = order.status === 'cancelled' ? 0 : (order.balanceDue ?? 0);
+  view.amountPaid = view.paid ? order.total - (order.balanceDue ?? 0) : 0;
+  view.whatsappHref = whatsappLink(
+    phone,
+    view.balance > 0 ? balanceMessage(view) : customerMessage(view, order.status, order.total),
+  );
   return view;
 }
 

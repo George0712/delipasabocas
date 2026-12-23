@@ -516,4 +516,6 @@ where not exists (select 1 from public.products where kind = 'combo');
 -- ver supabase/migrations/20261216_ventas_confirmadas.sql
 -- Campañas: no se borran activas y al borrarlas se ocultan sus combos:
 -- ver supabase/migrations/20261217_borrar_campanas.sql
+-- Corregir dirección y cobrar domicilio desde el panel (orders.balance_due,
+-- reemplaza admin_dashboard_metrics): ver supabase/migrations/20261223_corregir_domicilio.sql
 -- ---------------------------------------------------------------------

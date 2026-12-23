@@ -2052,6 +2052,118 @@ html.adm-sheet-open body {
   color: var(--adm-badge-success-text);
 }
 
+/* Corregir dirección o domicilio de un pedido */
+.adm-oc-edit {
+  display: inline-flex;
+  min-height: 2.5rem;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.25rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--adm-primary-text);
+}
+
+.adm-oc-edit .adm-icon {
+  height: 1rem;
+  width: 1rem;
+}
+
+.adm-oc-edit-warn {
+  width: 100%;
+  justify-content: center;
+  margin-top: 0.5rem;
+  border-radius: 9999px;
+  background: var(--adm-badge-warning-bg);
+  color: var(--adm-badge-warning-text);
+}
+
+/* Saldo que quedó al cambiar el domicilio de un pedido ya pagado */
+.adm-oc-balance {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 0.75rem;
+  margin-top: 0.65rem;
+  border-radius: 1rem;
+  background: var(--adm-badge-warning-bg);
+  padding: 0.6rem 0.75rem;
+  font-size: 0.82rem;
+  color: var(--adm-badge-warning-text);
+}
+
+.adm-oc-balance strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-oc-balance-refund {
+  background: var(--adm-badge-danger-bg);
+  color: var(--adm-badge-danger-text);
+}
+
+.adm-oc-balance .adm-oc-act {
+  border-color: currentColor;
+  padding: 0 0.85rem;
+  color: inherit;
+}
+
+/* Hoja «Dirección y domicilio» */
+.adm-quote {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.82rem;
+  line-height: 1.4;
+  color: var(--adm-text-secondary);
+}
+
+.adm-quote > .adm-icon {
+  height: 1.05rem;
+  width: 1.05rem;
+  color: var(--adm-accent);
+}
+
+.adm-quote .adm-link {
+  min-height: 2.5rem;
+  padding: 0 0.35rem;
+}
+
+.adm-rates {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.5rem;
+}
+
+.adm-rate {
+  display: flex;
+  min-height: 3.4rem;
+  flex-direction: column;
+  justify-content: center;
+  border-radius: 1rem;
+  border: 1px solid var(--adm-border);
+  padding: 0.5rem 0.85rem;
+  text-align: left;
+  font-size: 0.76rem;
+  color: var(--adm-text-secondary);
+}
+
+.adm-rate:last-child {
+  grid-column: 1 / -1;
+}
+
+.adm-rate strong {
+  font-size: 0.92rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--adm-text);
+}
+
+.adm-rate-on {
+  border-color: var(--adm-primary);
+  background: var(--adm-primary-tint);
+  box-shadow: inset 0 0 0 1px var(--adm-primary);
+}
+
 .adm-oc-money {
   margin: 0.9rem 1rem 0;
   border-top: 1px dashed var(--adm-border);

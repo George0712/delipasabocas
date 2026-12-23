@@ -57,6 +57,8 @@ interface OrderRow {
   fried?: boolean | null;
   coupon_code?: string | null;
   shipping_discount?: number | string | null;
+  /** Migración 20261223. */
+  balance_due?: number | string | null;
   order_items?: OrderItemRow[];
   payments?: PaymentRow[];
 }
@@ -70,6 +72,20 @@ export class OrderChangedError extends Error {
   constructor() {
     super('El pedido cambió de estado en otro dispositivo.');
   }
+}
+
+/** Falta correr en Supabase la migración que trae esta función. */
+export class MissingMigrationError extends Error {
+  constructor() {
+    super('Falta actualizar la base de datos.');
+  }
+}
+
+/** Corrección de la entrega de un pedido. `shipping` es el valor antes del cupón. */
+export interface DeliveryChange {
+  address: string;
+  shipping: number;
+  label: string;
 }
 
 const ORDER_REJECTIONS = [
@@ -331,6 +347,37 @@ export class OrderService {
     await this.updateStatusLegacy(orderId, status, from);
   }
 
+  /**
+   * Corrige la dirección y el domicilio. Solo si el pedido sigue con el
+   * estado y el total que se veían en pantalla.
+   */
+  async updateDelivery(order: Order, change: DeliveryChange): Promise<void> {
+    await this.adminWrite('admin_set_order_delivery', {
+      p_order: order.id,
+      p_address: change.address,
+      p_shipping: change.shipping,
+      p_label: change.label,
+      p_from: order.status,
+      p_total: order.total,
+    });
+  }
+
+  /** El saldo del pedido ya se cobró (o se devolvió). */
+  async settleBalance(order: Order): Promise<void> {
+    await this.adminWrite('admin_settle_order_balance', { p_order: order.id, p_balance: order.balanceDue ?? 0 });
+  }
+
+  /** RPC del panel que responde false si el pedido cambió en otro dispositivo. */
+  private async adminWrite(fn: string, params: Record<string, unknown>): Promise<void> {
+    const { data, error } = await this.supabase.client.rpc(fn, params);
+    if (error) {
+      throw error.code === 'PGRST202' ? new MissingMigrationError() : new Error(error.message);
+    }
+    if (data !== true) {
+      throw new OrderChangedError();
+    }
+  }
+
   private async updateStatusLegacy(orderId: string, status: OrderStatus, from?: OrderStatus): Promise<void> {
     let query = this.supabase.client.from('orders').update({ status }).eq('id', orderId);
     if (from) {
@@ -383,6 +430,7 @@ export class OrderService {
       fried: row.fried ?? undefined,
       couponCode: row.coupon_code ?? null,
       shippingDiscount: Number(row.shipping_discount ?? 0),
+      balanceDue: Number(row.balance_due ?? 0),
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

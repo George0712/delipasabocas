@@ -7,20 +7,23 @@ import {
   inject,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { Order, OrderStatus, ORDER_STATUS_LABELS } from '../../../core/models/order.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
-import { OrderChangedError } from '../../../core/services/order.service';
+import { DeliveryChange, MissingMigrationError, OrderChangedError } from '../../../core/services/order.service';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
+import { formatCop } from '../../../shared/utils/format';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmSheet } from '../shared/adm-sheet';
 import {
   customerMessage,
   dayGroupLabel,
+  deliveryChangeMessage,
   nationalPhone,
   OrderView,
   STATUS_TONES,
@@ -28,6 +31,7 @@ import {
   toOrderView,
   whatsappLink,
 } from '../shared/order-view';
+import { OrderDeliverySheet } from './order-delivery-sheet';
 
 type TabKey = 'activos' | 'verificar' | 'preparar' | 'cocina' | 'camino' | 'historial';
 
@@ -73,7 +77,7 @@ interface Toast {
 @Component({
   selector: 'app-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, StatusSlider, AdmIcon, AdmSheet],
+  imports: [CopPipe, StatusSlider, AdmIcon, AdmSheet, OrderDeliverySheet],
   template: `
     <header class="adm-pagehead">
       <div>
@@ -249,6 +253,12 @@ interface Toast {
                     <adm-icon name="map" /> Mapa
                   </a>
                 </div>
+                @if (view.active) {
+                  <button type="button" class="adm-oc-edit" [class.adm-oc-edit-warn]="view.shippingToConfirm" (click)="editing.set(view)">
+                    <adm-icon [name]="view.shippingToConfirm ? 'alert' : 'edit'" />
+                    {{ view.shippingToConfirm ? 'Verificar dirección y domicilio' : 'Corregir dirección o domicilio' }}
+                  </button>
+                }
               </section>
 
               <section class="adm-oc-money" aria-label="Pago">
@@ -275,8 +285,19 @@ interface Toast {
                   @if (view.fryLine) {
                     · Fritas {{ view.fryLine.subtotal | cop }}
                   }
-                  · Domicilio {{ view.order.shippingCost > 0 ? (view.order.shippingCost | cop) : 'gratis' }}
+                  · Domicilio {{ view.order.shippingCost > 0 ? (view.order.shippingCost | cop) : view.shippingToConfirm ? 'por confirmar' : 'gratis' }}
                 </p>
+                @if (view.balance !== 0) {
+                  <div class="adm-oc-balance" [class.adm-oc-balance-refund]="view.balance < 0">
+                    <p>
+                      {{ view.balance > 0 ? 'Falta cobrar' : 'Por devolver' }}
+                      <strong>{{ (view.balance > 0 ? view.balance : -view.balance) | cop }}</strong>
+                    </p>
+                    <button type="button" class="adm-oc-act" (click)="settling.set(view)">
+                      <adm-icon name="check" /> {{ view.balance > 0 ? 'Ya lo recibí' : 'Ya lo devolví' }}
+                    </button>
+                  </div>
+                }
                 @if (view.order.couponCode) {
                   <p class="adm-oc-coupon">
                     <adm-icon name="ticket" />
@@ -332,7 +353,7 @@ interface Toast {
             </p>
             @if (view.paid) {
               <p class="adm-alert adm-alert-warning mt-3 text-sm">
-                Este pedido ya tiene el pago confirmado: recuerda devolverle {{ view.order.total | cop }} al cliente.
+                Este pedido ya tiene el pago confirmado: recuerda devolverle {{ view.amountPaid | cop }} al cliente.
               </p>
             }
             <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
@@ -347,6 +368,40 @@ interface Toast {
               </button>
             </div>
           </div>
+      </adm-sheet>
+    }
+
+    @if (editing(); as view) {
+      <app-order-delivery-sheet
+        [view]="view"
+        [saving]="busyId() === view.order.id"
+        (save)="saveDelivery(view, $event)"
+        (closed)="editing.set(null)"
+      />
+    }
+
+    @if (settling(); as view) {
+      <adm-sheet #settleSheet labelledBy="settle-title" (closed)="settling.set(null)">
+        <div class="p-6 pt-2 sm:pt-7">
+          <h2 id="settle-title" class="adm-sheet-title">
+            ¿{{ view.balance > 0 ? 'Recibiste' : 'Devolviste' }} {{ (view.balance > 0 ? view.balance : -view.balance) | cop }}?
+          </h2>
+          <p class="adm-text-secondary mt-2 text-sm leading-relaxed">
+            Domicilio del pedido #{{ view.number }} de {{ view.order.customerName }}.
+            El pedido quedará sin saldo pendiente.
+          </p>
+          <div class="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <button type="button" class="adm-btn-ghost" (click)="settleSheet.dismiss()">Volver</button>
+            <button
+              type="button"
+              class="adm-btn-primary"
+              [disabled]="busyId() === view.order.id"
+              (click)="settle(view); settleSheet.dismiss()"
+            >
+              {{ view.balance > 0 ? 'Sí, ya lo recibí' : 'Sí, ya lo devolví' }}
+            </button>
+          </div>
+        </div>
       </adm-sheet>
     }
 
@@ -394,6 +449,11 @@ export class Orders {
   readonly historyLimit = signal(HISTORY_PAGE);
   readonly busyId = signal<string | null>(null);
   readonly cancelling = signal<OrderView | null>(null);
+  /** Pedido al que se le corrige la dirección o el domicilio. */
+  readonly editing = signal<OrderView | null>(null);
+  /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
+  readonly settling = signal<OrderView | null>(null);
+  private readonly deliverySheet = viewChild(OrderDeliverySheet);
   readonly toast = signal<Toast | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private toastSeq = 0;
@@ -557,6 +617,67 @@ export class Orders {
 
   async confirmCancel(view: OrderView): Promise<void> {
     await this.changeStatus(view, 'cancelled');
+  }
+
+  async saveDelivery(view: OrderView, change: DeliveryChange): Promise<void> {
+    await this.write(view, () => this.store.setDelivery(view.order, change), () => {
+      this.deliverySheet()?.dismiss();
+      const order = this.store.orders().find((o) => o.id === view.order.id);
+      if (!order) {
+        return;
+      }
+      const fresh = toOrderView(order);
+      const paidMore = fresh.balance > 0 ? ' Queda pendiente en la tarjeta.' : '';
+      this.showToast({
+        title: `#${view.number} · Entrega actualizada`,
+        text: `Total ${formatCop(order.total)}.${paidMore} ¿Le avisas a ${view.firstName || 'el cliente'}?`,
+        whatsappHref: whatsappLink(
+          nationalPhone(order.customerPhone),
+          deliveryChangeMessage(fresh, view.order.total),
+        ),
+      });
+    });
+  }
+
+  async settle(view: OrderView): Promise<void> {
+    await this.write(view, () => this.store.settleBalance(view.order), () =>
+      this.showToast({
+        title: `#${view.number} · Sin saldo pendiente`,
+        text: view.balance > 0 ? 'El domicilio ya cuenta en las ventas.' : 'Quedó registrada la devolución.',
+        whatsappHref: null,
+      }),
+    );
+  }
+
+  /** Guarda un cambio del pedido bloqueando la tarjeta y explica el error si falla. */
+  private async write(view: OrderView, action: () => Promise<void>, done: () => void): Promise<void> {
+    if (!view.order.id || this.busyId()) {
+      return;
+    }
+    this.busyId.set(view.order.id);
+    try {
+      await action();
+      done();
+    } catch (err) {
+      console.error('No se pudo guardar el cambio del pedido', err);
+      const changed = err instanceof OrderChangedError;
+      if (changed) {
+        // La hoja muestra datos viejos: se cierra para volver a abrirla con los actuales.
+        this.deliverySheet()?.dismiss();
+      }
+      this.showToast({
+        title: changed ? `El pedido #${view.number} ya había cambiado` : 'No se pudo guardar el cambio',
+        text: changed
+          ? 'Se actualizó desde otro dispositivo. Revísalo e inténtalo de nuevo.'
+          : err instanceof MissingMigrationError
+            ? 'Falta correr la migración 20261223 en Supabase.'
+            : 'Revisa la conexión e inténtalo de nuevo.',
+        whatsappHref: null,
+        error: true,
+      });
+    } finally {
+      this.busyId.set(null);
+    }
   }
 
   dismissToast(): void {

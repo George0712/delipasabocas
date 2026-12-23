@@ -2,7 +2,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 
 import { Order, OrderStatus } from '../models/order.model';
 import { AdminOrderNotifyService } from './admin-order-notify.service';
-import { OrderChangedError, OrderService } from './order.service';
+import { DeliveryChange, OrderChangedError, OrderService } from './order.service';
 
 /** Al volver al panel tras este tiempo se recarga (el tiempo real se corta en segundo plano). */
 const STALE_AFTER_MS = 30_000;
@@ -213,20 +213,8 @@ export class AdminOrdersStore {
     if (!order.id) {
       return;
     }
-    this.writes += 1;
-    this.lastWriteAt = Date.now();
-    try {
-      await this.orderService.updateStatus(order.id, status, order.status);
-    } catch (err) {
-      if (err instanceof OrderChangedError) {
-        // Se trae el estado real para que la tarjeta deje de estar desactualizada.
-        void this.load(true);
-      }
-      throw err;
-    } finally {
-      this.writes -= 1;
-      this.lastWriteAt = Date.now();
-    }
+    const id = order.id;
+    await this.write(() => this.orderService.updateStatus(id, status, order.status));
     this.orders.update((list) =>
       list.map((o) =>
         o.id === order.id
@@ -241,6 +229,53 @@ export class AdminOrdersStore {
     // Los totales del historial vienen del servidor: se actualizan al terminar un pedido.
     if (status === 'delivered' || status === 'cancelled') {
       void this.load(true);
+    }
+  }
+
+  /** Corrige dirección y domicilio; espera la lista con los valores del servidor. */
+  async setDelivery(order: Order, change: DeliveryChange): Promise<void> {
+    await this.write(() => this.orderService.updateDelivery(order, change));
+    await this.reload(order);
+  }
+
+  /** El saldo pendiente ya se cobró (o se devolvió). */
+  async settleBalance(order: Order): Promise<void> {
+    await this.write(() => this.orderService.settleBalance(order));
+    await this.reload(order);
+  }
+
+  /** Trae el pedido recién cambiado (la lista puede no incluirlo si es viejo). */
+  private async reload(order: Order): Promise<void> {
+    if (this.inFlight) {
+      this.reloadQueued = true;
+    }
+    try {
+      const fresh = await this.orderService.getByNumber(order.orderNumber ?? '');
+      if (fresh) {
+        this.extras = this.extras.map((o) => (o.id === fresh.id ? fresh : o));
+        this.orders.update((list) => list.map((o) => (o.id === fresh.id ? fresh : o)));
+      }
+    } catch {
+      // Ya quedó guardado: el tiempo real o la próxima carga lo muestran.
+      void this.load(true);
+    }
+  }
+
+  /** Marca el panel como ocupado mientras guarda y recarga si el pedido había cambiado. */
+  private async write(action: () => Promise<void>): Promise<void> {
+    this.writes += 1;
+    this.lastWriteAt = Date.now();
+    try {
+      await action();
+    } catch (err) {
+      if (err instanceof OrderChangedError) {
+        // Se trae el estado real para que la tarjeta deje de estar desactualizada.
+        void this.load(true);
+      }
+      throw err;
+    } finally {
+      this.writes -= 1;
+      this.lastWriteAt = Date.now();
     }
   }
 }
