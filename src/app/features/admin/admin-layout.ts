@@ -105,6 +105,14 @@ interface NavItem {
 
         <main class="adm-content">
           <div class="adm-page">
+            @if (store.stale()) {
+              <div class="adm-alert adm-alert-error mb-4 flex items-center justify-between gap-3" role="status">
+                <span>No pudimos actualizar los pedidos. Puede haber nuevos que no ves.</span>
+                <button type="button" class="adm-link shrink-0" [disabled]="store.loading()" (click)="store.load()">
+                  {{ store.loading() ? 'Actualizando…' : 'Reintentar' }}
+                </button>
+              </div>
+            }
             <router-outlet />
           </div>
         </main>
@@ -138,6 +146,7 @@ export class AdminLayout {
   private readonly document = inject(DOCUMENT);
 
   readonly theme = inject(AdminThemeService);
+  private leaving = false;
   /** Filtros con que se dejó cada pestaña (?ver=historial…). */
   readonly tabParams = signal<Partial<Record<string, Params>>>({});
   readonly store = inject(AdminOrdersStore);
@@ -170,6 +179,15 @@ export class AdminLayout {
       const theme = this.theme.theme();
       root.dataset['admTheme'] = theme;
       themeColor?.setAttribute('content', ADMIN_THEME_COLOR[theme]);
+    });
+
+    // La sesión venció (o se cerró en otra pestaña): sin ella la base responde
+    // listas vacías y parecería que no hay pedidos.
+    effect(() => {
+      if (this.auth.session() === null && !this.leaving) {
+        this.leaving = true;
+        void this.router.navigate(['/admin/login'], { queryParams: { volver: this.router.url, sesion: 'terminada' } });
+      }
     });
 
     inject(DestroyRef).onDestroy(() => {
@@ -282,6 +300,7 @@ export class AdminLayout {
     if (!confirm('¿Cerrar sesión? Este celular dejará de recibir avisos de pedidos nuevos.')) {
       return;
     }
+    this.leaving = true;
     // Este dispositivo deja de recibir avisos de pedidos al cerrar sesión.
     await this.push.forgetDevice();
     await this.auth.signOut();

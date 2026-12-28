@@ -2,7 +2,8 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 
 import { Order, OrderStatus } from '../models/order.model';
 import { AdminOrderNotifyService } from './admin-order-notify.service';
-import { DeliveryChange, OrderChangedError, OrderService } from './order.service';
+import { AuthService } from './auth.service';
+import { DeliveryChange, NotAdminError, OrderChangedError, OrderService } from './order.service';
 
 /** Al volver al panel tras este tiempo se recarga (el tiempo real se corta en segundo plano). */
 const STALE_AFTER_MS = 30_000;
@@ -18,11 +19,14 @@ const HISTORY_BATCH = 100;
 export class AdminOrdersStore {
   private readonly orderService = inject(OrderService);
   private readonly notify = inject(AdminOrderNotifyService);
+  private readonly auth = inject(AuthService);
 
   readonly orders = signal<Order[]>([]);
   readonly loaded = signal(false);
   readonly loading = signal(false);
   readonly failed = signal(false);
+  /** La última actualización falló: lo que se ve puede estar viejo. */
+  readonly stale = signal(false);
   /** Totales reales del historial en el servidor. */
   private readonly historyCounts = signal({ delivered: 0, cancelled: 0 });
   private readonly historyLoaded = signal(0);
@@ -34,6 +38,8 @@ export class AdminOrdersStore {
   private inFlight: Promise<void> | null = null;
   /** Llegó un cambio mientras se cargaba: hay que cargar otra vez al terminar. */
   private reloadQueued = false;
+  /** El tiempo real estuvo caído: los pedidos nuevos de la próxima carga no han sonado. */
+  private announceNew = false;
   private lastLoad = 0;
   /** Hace cuánto se cambió el estado de un pedido (o 0); ver isBusy. */
   private lastWriteAt = 0;
@@ -47,8 +53,13 @@ export class AdminOrdersStore {
     // También si la primera carga falló (se abrió la app sin señal).
     if (this.failed() && !this.loaded()) {
       void this.load();
-    } else if (this.loaded() && Date.now() - this.lastLoad > STALE_AFTER_MS) {
+    } else if (this.loaded() && (this.stale() || Date.now() - this.lastLoad > STALE_AFTER_MS)) {
       void this.load(true);
+    }
+  };
+  private readonly onOnline = (): void => {
+    if (this.failed() || this.stale()) {
+      void this.load(this.loaded());
     }
   };
 
@@ -86,11 +97,16 @@ export class AdminOrdersStore {
   /** Empieza a escuchar cambios en vivo y carga la lista si hace falta. */
   start(): void {
     if (!this.stopLive) {
-      const stopChanges = this.notify.onChange(() => void this.load(true));
+      const stopChanges = this.notify.onChange((change) => {
+        this.announceNew ||= change.eventType === 'RESYNC';
+        void this.load(true);
+      });
       document.addEventListener('visibilitychange', this.onVisible);
+      window.addEventListener('online', this.onOnline);
       this.stopLive = () => {
         stopChanges();
         document.removeEventListener('visibilitychange', this.onVisible);
+        window.removeEventListener('online', this.onOnline);
       };
     }
     if (!this.loaded()) {
@@ -104,11 +120,13 @@ export class AdminOrdersStore {
     this.generation += 1;
     this.inFlight = null;
     this.reloadQueued = false;
+    this.announceNew = false;
     this.lastLoad = 0;
     this.orders.set([]);
     this.loaded.set(false);
     this.loading.set(false);
     this.failed.set(false);
+    this.stale.set(false);
     this.historyCounts.set({ delivered: 0, cancelled: 0 });
     this.historyLoaded.set(0);
     this.extras = [];
@@ -137,16 +155,24 @@ export class AdminOrdersStore {
         }
         const ids = new Set(page.orders.map((o) => o.id));
         this.extras = this.extras.filter((o) => !ids.has(o.id));
+        this.announceMissed(page.orders);
         this.orders.set([...page.orders, ...this.extras]);
         this.historyCounts.set(page.historyCounts);
         this.historyLoaded.set(page.historyLoaded);
         this.loaded.set(true);
         this.failed.set(false);
+        this.stale.set(false);
       })
-      .catch((err) => {
+      .catch(async (err) => {
         console.error('No se pudieron cargar los pedidos', err);
-        if (!silent && generation === this.generation) {
-          this.failed.set(true);
+        if (generation !== this.generation) {
+          return;
+        }
+        this.failed.set(!this.loaded());
+        this.stale.set(this.loaded());
+        if (err instanceof NotAdminError) {
+          // Si la sesión terminó, AdminLayout lleva al ingreso.
+          await this.auth.confirmSessionLost().catch(() => false);
         }
       })
       .finally(() => {
@@ -162,6 +188,28 @@ export class AdminOrdersStore {
       });
     this.inFlight = request;
     return request;
+  }
+
+  /** Avisa (sonido y aviso en pantalla) de los pedidos que el tiempo real no trajo. */
+  private announceMissed(fresh: Order[]): void {
+    if (!this.announceNew) {
+      return;
+    }
+    this.announceNew = false;
+    if (!this.loaded()) {
+      return;
+    }
+    const known = new Set(this.orders().map((o) => o.id));
+    for (const order of fresh) {
+      if (order.id && order.status === 'pending_payment' && !known.has(order.id)) {
+        this.notify.showFromPush({
+          id: order.id,
+          orderNumber: order.orderNumber ?? '',
+          customerName: order.customerName,
+          total: order.total,
+        });
+      }
+    }
   }
 
   /** Trae otra tanda del historial. */

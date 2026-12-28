@@ -1,4 +1,4 @@
-export type AdminOrderEventType = 'INSERT' | 'UPDATE' | 'DELETE';
+export type AdminOrderEventType = 'INSERT' | 'UPDATE' | 'DELETE' | 'RESYNC';
 
 export interface AdminOrderRecord {
   id?: string;

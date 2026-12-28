@@ -7,6 +7,9 @@ import {
 } from '../models/admin-order-change.model';
 import { SupabaseService } from './supabase.service';
 
+/** Con el tiempo real caído, cada cuánto se consulta la lista. */
+const DOWN_REFRESH_MS = 60_000;
+
 /**
  * Actualizaciones en vivo de pedidos.
  * · Admin: Supabase Realtime (INSERT/UPDATE en orders).
@@ -16,8 +19,14 @@ import { SupabaseService } from './supabase.service';
 export class OrderLiveService {
   private readonly supabase = inject(SupabaseService);
 
-  /** Escucha cambios en pedidos. Requiere sesión admin autenticada. */
+  /**
+   * Escucha cambios en pedidos. Requiere sesión admin autenticada. Si el canal
+   * se cae, avisa con RESYNC cada minuto y al volver: lo que entró mientras
+   * tanto no llega por el tiempo real y hay que volver a consultarlo.
+   */
   watchAdminOrders(onChange: (change: AdminOrderChange) => void): () => void {
+    let down = false;
+    const resync = (): void => onChange({ eventType: 'RESYNC', record: {} });
     const channel: RealtimeChannel = this.supabase.client
       .channel('admin-orders-live')
       .on(
@@ -29,9 +38,24 @@ export class OrderLiveService {
           onChange({ eventType, record });
         },
       )
-      .subscribe();
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          if (down) {
+            resync();
+          }
+          down = false;
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
+          down = true;
+        }
+      });
+    const fallback = setInterval(() => {
+      if (down && document.visibilityState === 'visible') {
+        resync();
+      }
+    }, DOWN_REFRESH_MS);
 
     return () => {
+      clearInterval(fallback);
       void this.supabase.client.removeChannel(channel);
     };
   }

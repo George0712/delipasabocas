@@ -76,6 +76,13 @@ export class OrderChangedError extends Error {
   }
 }
 
+/** El servidor no reconoce la sesión: respondería listas vacías, no un error. */
+export class NotAdminError extends Error {
+  constructor() {
+    super('La sesión del panel ya no es válida.');
+  }
+}
+
 /** Falta correr en Supabase la migración que trae esta función. */
 export class MissingMigrationError extends Error {
   constructor() {
@@ -236,7 +243,8 @@ export class OrderService {
     const client = this.supabase.client;
     // Comodines (*) para no romper si aún no se corrió la migración que
     // agrega columnas nuevas.
-    const [active, history, delivered, cancelled] = await Promise.all([
+    const [admin, active, history, delivered, cancelled] = await Promise.all([
+      client.rpc('is_admin'),
       client.from('orders').select(ORDER_SELECT).in('status', ACTIVE_STATUSES).order('created_at', { ascending: false }),
       client
         .from('orders')
@@ -248,10 +256,14 @@ export class OrderService {
       client.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'delivered'),
       client.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'cancelled'),
     ]);
-    for (const result of [active, history, delivered, cancelled]) {
+    for (const result of [admin, active, history, delivered, cancelled]) {
       if (result.error) {
         throw new Error(result.error.message);
       }
+    }
+    // Sin sesión la base no falla: devuelve 0 pedidos.
+    if (admin.data !== true) {
+      throw new NotAdminError();
     }
     const historyRows = (history.data ?? []) as OrderRow[];
     return {

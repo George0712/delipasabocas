@@ -239,6 +239,13 @@ const HERO_VISIBLE_RATIO = 0.2;
               <div class="app-skeleton h-[7.5rem]"></div>
             }
           </div>
+        } @else if (catalog.failed()) {
+          <div id="fiestas" class="app-card mt-8 scroll-mt-20 px-5 py-8 text-center" role="status">
+            <p class="app-section-title">No pudimos cargar el menú</p>
+            <p class="app-text-muted mx-auto mt-1 max-w-[17rem] text-[13px]">Revisa tu conexión e inténtalo de nuevo. Si sigue igual, escríbenos y te tomamos el pedido.</p>
+            <button type="button" class="app-btn-primary mx-auto mt-4 !w-auto !rounded-full px-6" (click)="retryMenu()">Reintentar</button>
+            <app-whatsapp-button class="mt-3 block" label="Escribir por WhatsApp" variant="link" [message]="whatsappMessage()" />
+          </div>
         } @else {
           <!-- Línea: fiestas -->
           <section id="fiestas" class="app-line scroll-mt-20" aria-labelledby="line-party">
@@ -719,6 +726,10 @@ export class Home implements OnInit {
     } catch {
       /* Sin conexión: no se muestra. */
     }
+  }
+
+  retryMenu(): void {
+    void this.catalog.load();
   }
 
   onScroll(): void {
