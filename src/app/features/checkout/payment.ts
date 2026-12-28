@@ -46,21 +46,33 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
         }
       </div>
 
-      <div class="app-card mt-5 px-4 py-2">
-        @if (selected() === 'nequi') {
-          <app-copy-field label="Número Nequi" [value]="digits(business().nequi)" />
-        } @else {
-          <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(business().bancolombiaAccount)" [display]="business().bancolombiaAccount" />
-          <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ business().bancolombiaHolder }}</p>
-        }
-        <app-copy-field label="Valor a pagar" [value]="'' + orderState.total()" [display]="(orderState.total() | cop) ?? ''" />
-      </div>
+      @if (business(); as account) {
+        <div class="app-card mt-5 px-4 py-2">
+          @if (selected() === 'nequi') {
+            <app-copy-field label="Número Nequi" [value]="digits(account.nequi)" />
+          } @else {
+            <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(account.bancolombiaAccount)" [display]="account.bancolombiaAccount" />
+            <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ account.bancolombiaHolder }}</p>
+          }
+          <app-copy-field label="Valor a pagar" [value]="'' + orderState.total()" [display]="(orderState.total() | cop) ?? ''" />
+        </div>
 
-      @if (selected() === 'nequi') {
-        <details class="app-pay-qr mt-3">
-          <summary>¿Pagas desde otro celular? Ver código QR</summary>
-          <app-qr-image class="mt-3 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
-        </details>
+        @if (selected() === 'nequi') {
+          <details class="app-pay-qr mt-3">
+            <summary>¿Pagas desde otro celular? Ver código QR</summary>
+            <app-qr-image class="mt-3 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
+          </details>
+        }
+      } @else if (businessFailed()) {
+        <div class="app-card mt-5 p-4 text-center" role="alert">
+          <p class="app-text text-sm font-semibold">No pudimos cargar los datos de pago</p>
+          <p class="app-text-muted mt-1 text-xs">Revisa tu conexión y vuelve a intentarlo.</p>
+          <button type="button" (click)="loadBusiness()" class="app-btn-soft mt-3 w-full">Reintentar</button>
+        </div>
+      } @else {
+        <div class="app-card mt-5 px-4 py-8 text-center" role="status">
+          <p class="app-text-muted text-sm">Cargando los datos de pago…</p>
+        </div>
       }
 
       <ol class="app-pay-steps mt-6">
@@ -97,7 +109,7 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
         <span>Total</span>
         <span class="tabular-nums">{{ orderState.total() | cop }}</span>
       </div>
-      <button type="button" [disabled]="submitting()" (click)="placeOrder()" class="app-btn-primary w-full">
+      <button type="button" [disabled]="submitting() || !business()" (click)="placeOrder()" class="app-btn-primary w-full">
         {{ submitting() ? 'Enviando...' : 'Realizar pedido' }}
       </button>
       @if (error()) {
@@ -170,14 +182,9 @@ export class Payment implements OnInit {
   protected readonly orderState = inject(OrderStateService);
 
   readonly nequiQrImage = environment.business.nequiQrImage;
-  readonly business = signal<BusinessSettings>({
-    nequi: environment.business.nequi,
-    bancolombiaAccount: environment.business.bancolombiaAccount,
-    bancolombiaHolder: environment.business.bancolombiaHolder,
-    whatsappNumber: environment.whatsappNumber,
-    shipping: environment.business.shipping,
-    frying: environment.business.frying,
-  });
+  /** Datos de pago del negocio. Sin ellos no se muestra ninguna cuenta. */
+  readonly business = signal<BusinessSettings | null>(null);
+  readonly businessFailed = signal(false);
   readonly methods: { id: PaymentMethod; label: string }[] = [
     { id: 'nequi', label: 'Nequi' },
     { id: 'bancolombia', label: 'Bancolombia' },
@@ -193,7 +200,18 @@ export class Payment implements OnInit {
       return;
     }
 
-    void this.settingsService.get().then((settings) => this.business.set(settings));
+    void this.loadBusiness();
+  }
+
+  /** Siempre se leen al entrar: la cuenta pudo cambiar con la tienda abierta. */
+  async loadBusiness(): Promise<void> {
+    this.businessFailed.set(false);
+    try {
+      this.business.set(await this.settingsService.refresh());
+    } catch (err) {
+      console.error('No se pudieron cargar los datos de pago', err);
+      this.businessFailed.set(true);
+    }
   }
 
   selectMethod(method: PaymentMethod): void {
@@ -216,8 +234,12 @@ export class Payment implements OnInit {
 
   async placeOrder(): Promise<void> {
     const delivery = this.orderState.delivery();
+    const business = this.business();
     if (!delivery) {
       this.router.navigate(['/']);
+      return;
+    }
+    if (!business) {
       return;
     }
     if (!isDeliveryDateAllowed(delivery.deliveryDate)) {
@@ -281,7 +303,7 @@ export class Payment implements OnInit {
         paymentMethod: order.paymentMethod,
         customerName: order.customerName,
         paymentAccount:
-          order.paymentMethod === 'bancolombia' ? this.business().bancolombiaAccount : this.business().nequi,
+          order.paymentMethod === 'bancolombia' ? business.bancolombiaAccount : business.nequi,
       });
       // Limpiar el pedido en curso para que el siguiente empiece en blanco.
       this.orderState.clearCart();
