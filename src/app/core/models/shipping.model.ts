@@ -30,6 +30,8 @@ export interface ShippingQuote {
   cost: number;
   /** Punto con el que se calculó (el servidor recalcula el domicilio con él). */
   point: { lat: number; lng: number } | null;
+  /** Municipio con el que se cotizó ('' si no se supo): sirve para volver a cotizar. */
+  town: string;
   distanceKm: number | null;
   zone: ShippingZone;
   label: string;

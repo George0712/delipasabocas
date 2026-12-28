@@ -242,6 +242,9 @@ interface Toast {
                     · <span [class.adm-oc-warn]="view.shippingToConfirm">{{ view.order.shippingLabel }}</span>
                   }
                 </p>
+                @if (view.active && view.order.shippingReview) {
+                  <p class="adm-oc-zone adm-oc-warn">Lo que se cobró de domicilio no cuadra con la dirección.</p>
+                }
                 <div class="adm-oc-actions">
                   <a class="adm-oc-act" [href]="view.telHref" aria-label="Llamar al cliente">
                     <adm-icon name="phone" /> Llamar

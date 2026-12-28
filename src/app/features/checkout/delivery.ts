@@ -628,7 +628,7 @@ export class Delivery implements OnInit {
     const place = this.selectedPlace();
     if (place && matchesPlace(trimmed, place)) {
       const quote = this.shippingService.estimateAt(place, place.city || undefined);
-      this.orderState.setShipping(quote.cost, quote.label, quote.point);
+      this.orderState.setShipping(quote.cost, quote.label, quote.point, quote.town);
       this.quotedAddress = trimmed;
       this.shippingLoading.set(false);
       return Promise.resolve();
@@ -640,7 +640,7 @@ export class Delivery implements OnInit {
         const quote = await this.shippingService.estimate(trimmed);
         // Una respuesta lenta de una dirección anterior no pisa la actual.
         if (seq === this.quoteSeq) {
-          this.orderState.setShipping(quote.cost, quote.label, quote.point);
+          this.orderState.setShipping(quote.cost, quote.label, quote.point, quote.town);
           this.quotedAddress = trimmed;
         }
       } catch {
