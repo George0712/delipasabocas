@@ -34,26 +34,10 @@ const SLIDER_ACTIONS: Partial<Record<OrderStatus, string>> = {
   standalone: true,
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    @if (isTerminal()) {
-      <div
-        class="adm-slider-terminal"
-        [class.adm-slider-terminal-success]="status() === 'delivered'"
-        [class.adm-slider-terminal-muted]="status() === 'cancelled'"
-      >
-        @if (status() === 'delivered') {
-          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M20 6 9 17l-5-5" stroke-linecap="round" stroke-linejoin="round" />
-          </svg>
-          Pedido entregado
-        } @else {
-          Pedido cancelado
-        }
-      </div>
-    } @else if (nextStatus()) {
+    @if (nextStatus()) {
       <div
         #track
         class="adm-slider-track relative h-12 w-full touch-none select-none overflow-hidden rounded-full"
-        [class.adm-slider-dragging]="dragging()"
         (pointermove)="onPointerMove($event)"
         (pointerup)="onPointerUp()"
         (pointercancel)="onPointerUp()"
@@ -64,34 +48,13 @@ const SLIDER_ACTIONS: Partial<Record<OrderStatus, string>> = {
           [class.transition-all]="!dragging()"
           [class.duration-300]="!dragging()"
           [style.width.px]="fillEnd()"
-        >
-          @if (dragging()) {
-            <div class="adm-slider-fill-pulse" aria-hidden="true"></div>
-            <div
-              class="adm-slider-fill-cues"
-              [style.opacity]="cuesOpacity()"
-              aria-hidden="true"
-            >
-              <div class="adm-slider-cues">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M8 8l4 4-4 4" />
-                </svg>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M8 8l4 4-4 4" />
-                </svg>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M8 8l4 4-4 4" />
-                </svg>
-              </div>
-            </div>
-          }
-        </div>
+        ></div>
 
         <span
-          class="adm-slider-label pointer-events-none absolute inset-y-0 z-[1] flex items-center gap-1 truncate pr-4"
-          [style.left.px]="fillEnd() + 12"
+          class="adm-slider-label pointer-events-none absolute inset-y-0 z-[1] flex items-center truncate"
+          [style.left.px]="fillEnd() + 8"
         >
-          {{ actionLabel() }} <span class="adm-slider-hint">· desliza</span>
+          Desliza para {{ actionLabel().toLowerCase() }}
         </span>
 
         <button
@@ -167,10 +130,6 @@ export class StatusSlider {
     return ORDER_STATUS_FLOW[idx + 1];
   });
 
-  readonly isTerminal = computed(
-    () => this.status() === 'delivered' || this.status() === 'cancelled',
-  );
-
   readonly nextLabel = computed(() => {
     const next = this.nextStatus();
     return next ? ORDER_STATUS_LABELS[next] : '';
@@ -182,7 +141,6 @@ export class StatusSlider {
     return SLIDER_ACTIONS[status] || `Pasar a ${this.nextLabel()}`;
   });
 
-  /** Con teclado, Enter o Espacio sobre el botón avanzan el estado. */
   /**
    * Enter, espacio y el doble toque de VoiceOver llegan como click sin
    * puntero (detail 0). Un toque con el dedo no avanza: hay que deslizar.
@@ -203,22 +161,6 @@ export class StatusSlider {
   readonly thumbEnd = computed(() => this.offset() + this.thumbSize + this.trackPadding * 2);
 
   readonly fillEnd = computed(() => this.thumbEnd());
-
-  /** Aparece gradualmente cuando el centro del relleno sale del thumb. */
-  readonly cuesOpacity = computed(() => {
-    if (!this.dragging()) {
-      return 0;
-    }
-    const center = this.thumbEnd() / 2;
-    const thumbStart = this.offset() + this.trackPadding;
-    const thumbEndPos = thumbStart + this.thumbSize;
-    if (center <= thumbStart || center >= thumbEndPos) {
-      return 1;
-    }
-    const depth = center - thumbStart;
-    const fadeZone = this.thumbSize * 0.55;
-    return Math.max(0, 1 - depth / fadeZone);
-  });
 
   onPointerDown(ev: PointerEvent): void {
     if (this.disabled() || !this.nextStatus()) {

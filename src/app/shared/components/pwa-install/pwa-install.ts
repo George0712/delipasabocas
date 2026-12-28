@@ -15,19 +15,15 @@ interface BeforeInstallPromptEvent extends Event {
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     @if (visible()) {
-      <div class="adm-modal adm-card adm-float-bottom fixed inset-x-4 z-40 p-4 sm:inset-x-auto sm:right-4 sm:max-w-sm">
-        <p class="adm-text text-sm font-semibold">Instala el panel admin</p>
-        <p class="adm-text-muted mt-1 text-xs">
-          Agrégalo a tu pantalla de inicio para gestionar pedidos como una app.
+      <div class="adm-toast adm-install adm-float-bottom">
+        <p class="adm-toast-text">
+          <strong>Instala el panel</strong>
+          Queda en tu pantalla de inicio, como una app.
         </p>
-        <div class="mt-3 flex gap-2">
-          <button type="button" (click)="install()" class="adm-btn-primary flex-1">
-            Instalar
-          </button>
-          <button type="button" (click)="dismiss()" class="adm-btn-ghost">
-            Ahora no
-          </button>
-        </div>
+        <button type="button" (click)="install()" class="adm-btn adm-btn-primary">Instalar</button>
+        <button type="button" (click)="dismiss()" class="adm-toast-close" aria-label="Ahora no">
+          <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
+        </button>
       </div>
     }
   `,

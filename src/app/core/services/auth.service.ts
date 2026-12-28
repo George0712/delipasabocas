@@ -30,6 +30,8 @@ export class AuthService {
   private readonly _session = signal<Session | null>(null);
 
   readonly session = this._session.asReadonly();
+  /** Cierre pedido por la persona: no es una sesión vencida. */
+  leaving = false;
   readonly user = computed<User | null>(() => this._session()?.user ?? null);
 
   /** Se resuelve cuando ya se restauró la sesión inicial desde el storage. */
@@ -55,6 +57,7 @@ export class AuthService {
   }
 
   async signIn(email: string, password: string): Promise<void> {
+    this.leaving = false;
     const { data, error } = await this.supabase.client.auth.signInWithPassword({
       email,
       password,

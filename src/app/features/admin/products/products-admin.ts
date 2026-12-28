@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
@@ -23,11 +24,12 @@ import {
   ProductImageError,
   ProductImageService,
 } from '../../../core/services/product-image.service';
-import { CustomSelect } from '../../../shared/components/custom-select/custom-select';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { AppImg } from '../../../shared/components/app-img/app-img';
 import { productPhotoUrl } from '../../../shared/data/stock-photos';
+import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
+import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet } from '../shared/adm-sheet';
 
 type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
@@ -35,136 +37,95 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 @Component({
   selector: 'app-products-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, CustomSelect, AdmIcon, AppImg, AdmSheet],
+  imports: [ReactiveFormsModule, CopPipe, AdmBar, AdmIcon, AdmSpinner, AppImg, AdmSheet],
   template: `
-    <header class="adm-pagehead">
-      <div>
-        <h1 class="adm-heading">Productos</h1>
-        <p class="adm-subheading">Lo que ven tus clientes en la tienda. Apaga un producto para ocultarlo sin borrarlo.</p>
-      </div>
-      <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
-        <adm-icon name="plus" />
-        Nuevo
-      </button>
-    </header>
+    <adm-bar heading="Productos">
+      <button type="button" class="adm-round" aria-label="Nuevo producto" (click)="openCreate()"><adm-icon name="plus" /></button>
+    </adm-bar>
 
-    <div class="adm-scroller mb-4" role="tablist" aria-label="Filtrar productos">
+    <div class="adm-filters adm-wide" role="tablist" aria-label="Filtrar productos">
       @for (f of filters; track f.value) {
         <button
           type="button"
           role="tab"
           (click)="filter.set(f.value)"
-          class="adm-chip"
-          [class.adm-chip-active]="filter() === f.value"
+          class="adm-filter"
+          [class.adm-filter-on]="filter() === f.value"
           [attr.aria-selected]="filter() === f.value"
         >
           {{ f.label }}
-          <span class="adm-chip-count">{{ countFor(f.value) }}</span>
+          <span class="adm-filter-count">{{ countFor(f.value) }}</span>
         </button>
       }
     </div>
 
     @if (notice()) {
-      <p class="adm-alert adm-alert-warning mb-4">{{ notice() }}</p>
+      <p class="adm-alert" role="status"><adm-icon name="alert" /> {{ notice() }}</p>
     }
 
     @if (loading()) {
-      <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-        @for (i of [1, 2, 3]; track i) {
-          <div class="adm-card adm-prod">
-            <div class="adm-skeleton h-[4.75rem] w-[4.75rem] shrink-0 rounded-[0.95rem]"></div>
-            <div class="flex-1 space-y-2 pt-1"><div class="adm-skeleton h-4 w-32"></div><div class="adm-skeleton h-3 w-24"></div><div class="adm-skeleton h-5 w-20"></div></div>
-          </div>
-        }
-      </div>
+      <div class="adm-loading"><adm-spinner /></div>
     } @else if (loadFailed()) {
-      <div class="adm-card adm-empty">
-        <span class="adm-empty-icon"><adm-icon name="products" /></span>
+      <div class="adm-empty">
+        <adm-icon name="products" />
         <p class="adm-empty-title">No se pudieron cargar los productos</p>
         <p class="adm-empty-text">Revisa la conexión. Tus productos siguen guardados.</p>
-        <button type="button" (click)="retry()" class="adm-btn-primary mt-4">Reintentar</button>
+        <button type="button" (click)="retry()" class="adm-btn">Reintentar</button>
       </div>
     } @else if (filtered().length === 0) {
-      <div class="adm-card adm-empty">
-        <span class="adm-empty-icon"><adm-icon name="products" /></span>
+      <div class="adm-empty">
+        <adm-icon name="products" />
         <p class="adm-empty-title">No hay productos aquí</p>
         <p class="adm-empty-text">Crea uno nuevo o cambia de filtro.</p>
-        <button type="button" (click)="openCreate()" class="adm-btn-primary mt-4"><adm-icon name="plus" /> Nuevo producto</button>
+        <button type="button" (click)="openCreate()" class="adm-btn">Nuevo producto</button>
       </div>
     } @else {
-      @if (hiddenCount() > 0 && filter() === 'all') {
-        <p class="adm-text-muted mb-3 text-xs">
-          {{ hiddenCount() }} {{ hiddenCount() === 1 ? 'producto oculto' : 'productos ocultos' }}: tus clientes no los ven hasta que los actives.
-        </p>
-      }
-      <div class="adm-stagger grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+      <div class="adm-group adm-prods mt-5">
         @for (product of filtered(); track product.id) {
-          <article class="adm-card adm-prod" [class.adm-prod-off]="!product.available">
-            <app-img imgClass="adm-prod-thumb" [src]="photo(product)" [alt]="product.name" />
-            <div class="flex min-w-0 flex-1 flex-col">
-              <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
-                  <p class="adm-prod-name truncate">{{ product.name }}</p>
-                  @if (product.description) {
-                    <p class="adm-prod-desc">{{ product.description }}</p>
-                  }
-                </div>
-                <button
-                  type="button"
-                  role="switch"
-                  class="adm-switch mt-0.5"
-                  [attr.aria-checked]="product.available"
-                  [attr.aria-label]="(product.available ? 'Ocultar ' : 'Mostrar ') + product.name + ' en la tienda'"
-                  [title]="product.available ? 'Visible en la tienda' : 'Oculto'"
-                  [disabled]="togglingId() === product.id"
-                  (click)="toggleAvailability(product)"
-                ></button>
-              </div>
-              <div class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                <span class="adm-badge" [class.adm-badge-warning]="product.category === 'breakfast'" [class.adm-badge-accent]="product.category === 'party'">
-                  {{ categoryLabels[product.category] }}
+          <article class="adm-prod" [class.adm-prod-off]="!product.available">
+            <button type="button" class="adm-prod-open" [attr.aria-label]="'Editar ' + product.name" (click)="openEdit(product)">
+              <app-img imgClass="adm-prod-thumb" [src]="photo(product)" alt="" />
+              <span class="adm-cell-main">
+                <span class="adm-cell-title font-semibold">{{ product.name }}</span>
+                <span class="adm-cell-sub">
+                  {{ product.price | cop }} · {{ product.units }} und
                 </span>
-                @if (isCombo(product)) {
-                  <span class="adm-badge adm-badge-violet">Combo · {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}</span>
-                }
-                @if (campaignName(product.campaignId); as name) {
-                  <span class="adm-badge adm-badge-danger">{{ name }}</span>
-                }
-                @if (!product.available) {
-                  <span class="adm-badge adm-badge-muted">Oculto</span>
-                }
-              </div>
-              <div class="mt-auto flex items-end justify-between gap-2 pt-2">
-                <p>
-                  <span class="adm-prod-price">{{ product.price | cop }}</span>
-                  <span class="adm-text-muted ml-1 text-xs">· {{ product.units }} und</span>
-                  @if (product.referencePrice && product.referencePrice > product.price) {
-                    <span class="adm-text-muted ml-1 text-xs line-through">{{ product.referencePrice | cop }}</span>
-                  }
-                </p>
-                <div class="flex shrink-0 gap-1">
-                  <button type="button" (click)="openEdit(product)" class="adm-icon-btn" [attr.aria-label]="'Editar ' + product.name" title="Editar">
-                    <adm-icon name="edit" />
-                  </button>
-                  <button type="button" (click)="remove(product)" class="adm-icon-btn adm-icon-btn-danger" [attr.aria-label]="'Eliminar ' + product.name" title="Eliminar">
-                    <adm-icon name="trash" />
-                  </button>
-                </div>
-              </div>
-            </div>
+                <span class="adm-cell-sub !text-[13px]">
+                  {{ categoryLabels[product.category] }}@if (isCombo(product)) { · Combo de {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}}@if (campaignName(product.campaignId); as name) { · {{ name }}}
+                </span>
+              </span>
+            </button>
+            <button
+              type="button"
+              role="switch"
+              class="adm-switch"
+              [attr.aria-checked]="product.available"
+              [attr.aria-label]="product.name + ' visible en la tienda'"
+              [disabled]="togglingId() === product.id"
+              (click)="toggleAvailability(product)"
+            ></button>
           </article>
         }
       </div>
+      <p class="adm-group-foot">
+        @if (hiddenCount() > 0 && filter() === 'all') {
+          {{ hiddenCount() }} {{ hiddenCount() === 1 ? 'producto oculto' : 'productos ocultos' }}: tus clientes no los ven hasta que los actives.
+        } @else {
+          Apaga un producto para ocultarlo de la tienda sin borrarlo.
+        }
+      </p>
     }
 
     @if (showForm()) {
       <adm-sheet #sheet labelledBy="product-form-title" (closed)="closeForm()">
-          <div class="p-6 pt-2 sm:pt-7">
-        <h2 id="product-form-title" class="adm-sheet-title mb-4">
-          {{ editingId() ? 'Editar producto' : 'Nuevo producto' }}
-        </h2>
-        <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
-          <div class="adm-photo-field">
+        <form [formGroup]="form" (ngSubmit)="save()">
+          <div class="adm-sheet-bar">
+            <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.dismiss()"><adm-icon name="close" /></button>
+            <h2 id="product-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar producto' : 'Nuevo producto' }}</h2>
+            <button type="submit" class="adm-btn adm-btn-primary" [disabled]="form.invalid || saving() || !!photoError()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+          </div>
+
+          <div class="adm-photo">
             <div class="adm-photo-preview">
               @if (photoPreview(); as src) {
                 <img [src]="src" alt="Foto del producto" [class.hidden]="previewBroken()" (error)="onPreviewError()" />
@@ -175,133 +136,118 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
                 <adm-icon name="camera" />
               }
             </div>
-            <div class="min-w-0 flex-1">
-              <span class="adm-label">Foto</span>
-              <p class="adm-text-muted text-[11px] leading-snug">
-                Horizontal o cuadrada, con el producto centrado y buena luz.
-                @if (!photoPreview()) {
-                  Sin foto, la tienda muestra una imagen de referencia.
-                }
-              </p>
-              <div class="mt-2 flex flex-wrap gap-2">
-                <label class="adm-btn-ghost adm-photo-pick cursor-pointer">
-                  <adm-icon name="camera" />
-                  {{ photoPreview() ? 'Cambiar' : 'Subir foto' }}
-                  <input type="file" accept="image/jpeg,image/png,image/webp,image/*" class="sr-only" (change)="onPhotoSelected($event)" />
-                </label>
-                @if (photoPreview()) {
-                  <button type="button" class="adm-btn-ghost" (click)="removePhoto()">Quitar</button>
-                }
-              </div>
+            <div class="flex gap-2">
+              <label class="adm-btn">
+                {{ uploading() ? 'Subiendo foto…' : photoPreview() ? 'Cambiar foto' : 'Subir foto' }}
+                <input type="file" accept="image/jpeg,image/png,image/webp,image/*" class="sr-only" (change)="onPhotoSelected($event)" />
+              </label>
+              @if (photoPreview()) {
+                <button type="button" class="adm-btn" (click)="removePhoto()">Quitar</button>
+              }
             </div>
+            @if (photoError()) {
+              <p class="adm-form-error !mt-0 text-center" role="alert">{{ photoError() }}</p>
+            } @else if (!photoPreview()) {
+              <p class="adm-empty-text text-center !text-[13px]">Sin foto, la tienda muestra una imagen de referencia.</p>
+            }
           </div>
-          @if (photoError()) {
-            <p class="adm-alert adm-alert-error -mt-1 text-xs">{{ photoError() }}</p>
-          }
 
-          <div class="grid grid-cols-2 gap-3">
-            <label class="block">
-              <span class="adm-label">Línea</span>
-              <app-custom-select
-                formControlName="category"
-                placeholder="Selecciona"
-                [options]="categoryOptions"
-              />
+          <div class="adm-group">
+            <label class="adm-cell">
+              <span class="adm-field-label">Nombre</span>
+              <input type="text" formControlName="name" placeholder="Bandeja 25" class="adm-field" />
             </label>
-            <label class="block">
-              <span class="adm-label">Tipo</span>
-              <app-custom-select
-                formControlName="kind"
-                placeholder="Selecciona el tipo"
-                [options]="kindOptions"
-              />
+            <label class="adm-cell">
+              <span class="adm-field-label">Descripción</span>
+              <input type="text" formControlName="description" placeholder="Empanadas de pollo" class="adm-field" />
             </label>
           </div>
-          <p class="adm-text-muted -mt-1 text-[11px]">
+
+          <div class="adm-group adm-section">
+            <label class="adm-cell adm-cell-select">
+              <span class="adm-field-label">Línea</span>
+              <select formControlName="category">
+                @for (option of categoryOptions; track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+              <adm-icon name="updown" />
+            </label>
+            <label class="adm-cell adm-cell-select">
+              <span class="adm-field-label">Tipo</span>
+              <select formControlName="kind">
+                @for (option of kindOptions; track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+              <adm-icon name="updown" />
+            </label>
+            @if (form.controls.kind.value === 'combo') {
+              <label class="adm-cell">
+              <span class="adm-field-label">Bandejas que incluye</span>
+              <input type="number" inputmode="numeric" formControlName="trayCount" min="1" class="adm-field" />
+            </label>
+            }
+          </div>
+          <p class="adm-group-foot">
             {{ form.controls.category.value === 'breakfast'
               ? 'Desayunos: picadas congeladas de tamaño grande.'
               : 'Fiestas: pasabocas congelados o fritos (las fritas se cobran según las unidades).' }}
           </p>
 
-          <label class="block">
-            <span class="adm-label">Nombre</span>
-            <input type="text" formControlName="name" placeholder="Bandeja 25" class="adm-input" />
-          </label>
-
-          <label class="block">
-            <span class="adm-label">Descripción</span>
-            <input type="text" formControlName="description" placeholder="Empanadas de pollo" class="adm-input" />
-          </label>
-
-          <div class="grid grid-cols-2 gap-3">
-            <label class="block">
-              <span class="adm-label">Precio</span>
-              <input type="number" inputmode="numeric" min="1" formControlName="price" placeholder="25000" class="adm-input" />
-              @if (form.controls.price.touched && form.controls.price.invalid) {
-                <span class="adm-text-muted mt-1 block text-xs">Escribe el precio (desde $1).</span>
-              }
+          <div class="adm-group adm-section">
+            <label class="adm-cell">
+              <span class="adm-field-label">Precio</span>
+              <input type="number" inputmode="numeric" min="1" formControlName="price" placeholder="25000" class="adm-field" />
             </label>
-            <label class="block">
-              <span class="adm-label">Unidades</span>
-              <input type="number" formControlName="units" min="1" placeholder="25" class="adm-input" />
+            @if (form.controls.kind.value === 'combo') {
+              <label class="adm-cell">
+              <span class="adm-field-label">Precio sin combo</span>
+              <input type="number" inputmode="numeric" formControlName="referencePrice" placeholder="Opcional" class="adm-field" />
+            </label>
+            }
+            <label class="adm-cell">
+              <span class="adm-field-label">Unidades</span>
+              <input type="number" inputmode="numeric" formControlName="units" min="1" placeholder="25" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="adm-field-label">Existencias</span>
+              <input type="number" inputmode="numeric" formControlName="stock" placeholder="Sin límite" class="adm-field" />
             </label>
           </div>
-
-          @if (form.controls.kind.value === 'combo') {
-            <label class="block">
-              <span class="adm-label">Bandejas que incluye</span>
-              <input type="number" formControlName="trayCount" min="1" class="adm-input" />
-            </label>
+          @if (form.controls.price.touched && form.controls.price.invalid) {
+            <p class="adm-form-error">Escribe el precio (desde $1).</p>
+          } @else if (form.controls.kind.value === 'combo') {
+            <p class="adm-group-foot">El precio sin combo se muestra tachado para que se vea el ahorro.</p>
           }
 
-          @if (form.controls.kind.value === 'combo') {
-            <label class="block">
-              <span class="adm-label">
-                Precio de referencia
-                <span class="adm-text-muted opacity-60">(para mostrar ahorro)</span>
-              </span>
-              <input type="number" formControlName="referencePrice" placeholder="63000" class="adm-input" />
+          <div class="adm-group adm-section">
+            <label class="adm-cell adm-cell-select">
+              <span class="adm-field-label">Campaña</span>
+              <select formControlName="campaignId">
+                @for (option of campaignOptions(); track option.value) {
+                  <option [value]="option.value">{{ option.label }}</option>
+                }
+              </select>
+              <adm-icon name="updown" />
             </label>
-          }
-
-          <label class="block">
-            <span class="adm-label">
-              Campaña <span class="adm-text-muted opacity-60">(fecha especial)</span>
-            </span>
-            <app-custom-select
-              formControlName="campaignId"
-              placeholder="Sin campaña"
-              [options]="campaignOptions()"
-            />
-            <span class="adm-text-muted mt-1 block text-[11px]">
-              Con campaña, el producto solo se vende mientras la campaña esté vigente y aparece en su sección especial.
-            </span>
-          </label>
-
-          <label class="block">
-            <span class="adm-label">
-              Stock <span class="adm-text-muted opacity-60">(opcional)</span>
-            </span>
-            <input type="number" formControlName="stock" placeholder="Sin límite" class="adm-input" />
-          </label>
-
-          <label class="adm-checkbox-row">
-            <span class="adm-text-secondary text-sm font-medium">Disponible para clientes</span>
-            <input type="checkbox" formControlName="available" />
-          </label>
+            <label class="adm-cell">
+              <span class="adm-cell-main">Visible en la tienda</span>
+              <input type="checkbox" role="switch" class="adm-switch" formControlName="available" />
+            </label>
+          </div>
+          <p class="adm-group-foot">Con campaña, solo se vende mientras esté vigente y aparece en su sección especial.</p>
 
           @if (error()) {
-            <p class="adm-alert adm-alert-error text-xs">{{ error() }}</p>
+            <p class="adm-form-error" role="alert">{{ error() }}</p>
           }
 
-          <div class="flex justify-end gap-2 pt-2">
-            <button type="button" (click)="sheet.dismiss()" class="adm-btn-ghost">Cancelar</button>
-            <button type="submit" [disabled]="form.invalid || saving() || !!photoError()" class="adm-btn-primary disabled:opacity-40">
-              {{ savingLabel() }}
-            </button>
-          </div>
+          @if (editingId()) {
+            <div class="adm-group adm-section">
+              <button type="button" class="adm-cell adm-cell-center adm-cell-danger" [disabled]="saving()" (click)="removeEditing()">Eliminar producto</button>
+            </div>
+          }
         </form>
-          </div>
       </adm-sheet>
     }
   `,
@@ -361,16 +307,6 @@ export class ProductsAdmin implements OnInit {
   readonly uploading = signal(false);
   readonly previewBroken = signal(false);
   readonly photoPreview = computed(() => this.filePreview() ?? this.keptPhoto());
-  readonly savingLabel = computed(() => {
-    if (this.uploading()) {
-      return 'Subiendo foto...';
-    }
-    if (this.saving()) {
-      return 'Guardando...';
-    }
-    return this.editingId() ? 'Guardar' : 'Agregar';
-  });
-
   readonly hiddenCount = computed(() => this.products().filter((p) => !p.available).length);
 
   readonly filtered = computed(() => this.applyFilter(this.filter(), this.products()));
@@ -403,12 +339,19 @@ export class ProductsAdmin implements OnInit {
     available: this.fb.nonNullable.control(true),
   });
 
+  constructor() {
+    inject(AdmRefresh).register(() => this.load(true), inject(DestroyRef));
+  }
+
   async ngOnInit(): Promise<void> {
     await this.load();
   }
 
-  private async load(): Promise<void> {
-    this.loading.set(true);
+  /** En silencio mantiene la lista actual a la vista (y si algo falla, también). */
+  private async load(silent = false): Promise<void> {
+    if (!silent) {
+      this.loading.set(true);
+    }
     void this.campaignService
       .getAll()
       .then((list) => this.campaigns.set(list))
@@ -416,9 +359,14 @@ export class ProductsAdmin implements OnInit {
     try {
       this.products.set(await this.productService.getAll());
       this.loadFailed.set(false);
+      this.notice.set(null);
     } catch (err) {
       console.error('No se pudieron cargar los productos', err);
-      this.loadFailed.set(true);
+      if (silent && !this.loadFailed()) {
+        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+      } else {
+        this.loadFailed.set(true);
+      }
     } finally {
       this.loading.set(false);
     }
@@ -655,11 +603,19 @@ export class ProductsAdmin implements OnInit {
     }
   }
 
-  async remove(product: Product): Promise<void> {
+  async removeEditing(): Promise<void> {
+    const product = this.products().find((p) => p.id === this.editingId());
+    if (product && (await this.remove(product))) {
+      this.closeSheet();
+    }
+  }
+
+  /** false: se arrepintió. */
+  private async remove(product: Product): Promise<boolean> {
     this.notice.set(null);
     const ok = confirm(`¿Eliminar "${product.name}"?`);
     if (!ok) {
-      return;
+      return false;
     }
     try {
       const deleted = await this.productService.softDelete(product.id);
@@ -674,5 +630,6 @@ export class ProductsAdmin implements OnInit {
       this.notice.set('No se pudo eliminar el producto.');
       console.error(err);
     }
+    return true;
   }
 }

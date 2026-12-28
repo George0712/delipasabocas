@@ -281,6 +281,17 @@ export function deliveryPhrase(dateIso: string, timeLabel: string, today = today
   return timeLabel ? `${day} a las ${timeLabel}` : day;
 }
 
+const WEEKDAYS_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+
+/** "dom 27", o vacío si no hay fecha. */
+export function shortDay(iso: string): string {
+  if (!iso) {
+    return '';
+  }
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${WEEKDAYS_SHORT[new Date(y, m - 1, d).getDay()]} ${d}`;
+}
+
 /** Encabezado del grupo por día de entrega: "Atrasados", "Hoy", "Mañana"… */
 export function dayGroupLabel(dateIso: string, today = todayIso()): string {
   if (!dateIso) {

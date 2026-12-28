@@ -2,9 +2,11 @@ import { DOCUMENT } from '@angular/common';
 import {
   ChangeDetectionStrategy,
   Component,
+  computed,
   DestroyRef,
   effect,
   inject,
+  linkedSignal,
   signal,
 } from '@angular/core';
 import { NavigationEnd, NavigationStart, Params, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
@@ -19,34 +21,34 @@ import { AuthService } from '../../core/services/auth.service';
 import { AdminOrderAlert } from '../../shared/components/admin-order-alert/admin-order-alert';
 import { PwaInstall } from '../../shared/components/pwa-install/pwa-install';
 import { AdmIcon, AdmIconName } from './shared/adm-icon';
+import { AdmPullRefresh, AdmRefresh } from './shared/adm-refresh';
 
 /** Fondo del panel (--adm-bg) para la barra de estado del celular. */
-const ADMIN_THEME_COLOR: Record<AdminTheme, string> = { light: '#f6f0e7', dark: '#140b0d' };
+const ADMIN_THEME_COLOR: Record<AdminTheme, string> = { light: '#f2f2f7', dark: '#000000' };
 
 interface NavItem {
   label: string;
-  /** Nombre corto para la barra inferior del celular. */
-  short: string;
   path: string;
   icon: AdmIconName;
 }
 
 /**
- * Estructura del panel: en computador, barra lateral clara; en celular,
- * barra superior con la marca y pestañas abajo, como una app nativa.
+ * Estructura del panel: en computador, barra lateral; en celular, barra de
+ * pestañas flotante y, aparte, el botón de buscar un pedido. Ajustes está
+ * arriba a la derecha de cada pantalla (adm-bar).
  * El contador de Pedidos muestra los que aún requieren atención.
  */
 @Component({
   selector: 'app-admin-layout',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [RouterOutlet, RouterLink, RouterLinkActive, PwaInstall, AdminOrderAlert, AdmIcon],
+  imports: [RouterOutlet, RouterLink, RouterLinkActive, PwaInstall, AdminOrderAlert, AdmIcon, AdmPullRefresh],
   template: `
     <div class="admin-shell adm-app" [attr.data-theme]="theme.theme()">
       <aside class="adm-rail" aria-label="Menú del panel">
         <a routerLink="/admin/dashboard" class="adm-brand">
-          <img class="adm-brand-mark" src="/favicon.svg" alt="" width="36" height="36" />
+          <img class="adm-brand-mark" src="/favicon.svg" alt="" width="38" height="38" />
           <span class="min-w-0">
-            <span class="adm-brand-name font-brand">DelisAna</span>
+            <span class="adm-brand-name">DelisAna</span>
             <span class="adm-brand-tag">Panel del negocio</span>
           </span>
         </a>
@@ -57,81 +59,51 @@ interface NavItem {
               <adm-icon [name]="item.icon" />
               <span class="flex-1">{{ item.label }}</span>
               @if (item.path === 'pedidos' && store.activeCount() > 0) {
-                <span class="adm-count" [attr.aria-label]="store.activeCount() + ' por atender'">{{ store.activeCount() }}</span>
+                <span class="adm-rail-count" [attr.aria-label]="store.activeCount() + ' por atender'">{{ store.activeCount() }}</span>
               }
             </a>
           }
-        </nav>
-
-        <div class="adm-rail-foot">
-          <a href="/" target="_blank" rel="noopener" class="adm-rail-link">
-            <adm-icon name="store" />
-            <span>Ver la tienda</span>
+          <a routerLink="configuracion" routerLinkActive="adm-rail-link-active" class="adm-rail-link">
+            <adm-icon name="gear" />
+            <span>Ajustes</span>
           </a>
-          <button type="button" class="adm-rail-link" (click)="theme.toggle()">
-            <adm-icon [name]="theme.theme() === 'light' ? 'moon' : 'sun'" />
-            <span>{{ theme.theme() === 'light' ? 'Modo oscuro' : 'Modo claro' }}</span>
-          </button>
-          <button type="button" class="adm-rail-link" (click)="logout()">
-            <adm-icon name="logout" />
-            <span>Cerrar sesión</span>
-          </button>
-        </div>
+        </nav>
       </aside>
 
-      <div class="adm-main">
-        <header class="adm-topbar">
-          <a routerLink="/admin/dashboard" class="adm-brand adm-brand-compact">
-            <img class="adm-brand-mark" src="/favicon.svg" alt="" width="30" height="30" />
-            <span class="adm-brand-name font-brand">DelisAna</span>
-          </a>
-          <div class="flex items-center gap-1">
-            <a href="/" target="_blank" rel="noopener" class="adm-icon-btn" aria-label="Ver la tienda">
-              <adm-icon name="store" />
-            </a>
-            <button
-              type="button"
-              class="adm-icon-btn"
-              (click)="theme.toggle()"
-              [attr.aria-label]="theme.theme() === 'light' ? 'Activar modo oscuro' : 'Activar modo claro'"
-            >
-              <adm-icon [name]="theme.theme() === 'light' ? 'moon' : 'sun'" />
-            </button>
-            <button type="button" class="adm-icon-btn" (click)="logout()" aria-label="Cerrar sesión">
-              <adm-icon name="logout" />
-            </button>
-          </div>
-        </header>
+      <main class="adm-main">
+        <div class="adm-page">
+          <router-outlet />
+        </div>
+      </main>
 
-        <main class="adm-content">
-          <div class="adm-page">
-            @if (store.stale()) {
-              <div class="adm-alert adm-alert-error mb-4 flex items-center justify-between gap-3" role="status">
-                <span>No pudimos actualizar los pedidos. Puede haber nuevos que no ves.</span>
-                <button type="button" class="adm-link shrink-0" [disabled]="store.loading()" (click)="store.load()">
-                  {{ store.loading() ? 'Actualizando…' : 'Reintentar' }}
-                </button>
-              </div>
-            }
-            <router-outlet />
-          </div>
-        </main>
+      <div class="adm-dock">
+        <nav class="adm-tabs" [class.adm-tabs-none]="tabIndex() < 0" [style.--adm-tab]="shownTab()" aria-label="Secciones">
+          <span class="adm-tabs-pill" aria-hidden="true"></span>
+          @for (item of nav; track item.path; let i = $index) {
+            <a
+              [routerLink]="item.path"
+              [queryParams]="tabParams()[item.path] ?? null"
+              class="adm-tab"
+              [class.adm-tab-active]="tabIndex() === i"
+              [attr.aria-current]="tabIndex() === i ? 'page' : null"
+              (click)="retap(i)"
+            >
+              <span class="adm-tab-icon">
+                <adm-icon [name]="item.icon" />
+                @if (item.path === 'pedidos' && store.activeCount() > 0) {
+                  <span class="adm-tab-badge">{{ store.activeCount() > 99 ? '99+' : store.activeCount() }}</span>
+                }
+              </span>
+              {{ item.label }}
+            </a>
+          }
+        </nav>
+        <button type="button" class="adm-dock-action" aria-label="Buscar un pedido" (click)="searchOrders()">
+          <adm-icon name="search" />
+        </button>
       </div>
 
-      <nav class="adm-tabbar" aria-label="Secciones">
-        @for (item of nav; track item.path) {
-          <a [routerLink]="item.path" [queryParams]="tabParams()[item.path] ?? null" routerLinkActive="adm-tab-active" class="adm-tab">
-            <span class="adm-tab-icon">
-              <adm-icon [name]="item.icon" />
-              @if (item.path === 'pedidos' && store.activeCount() > 0) {
-                <span class="adm-tab-badge">{{ store.activeCount() > 99 ? '99+' : store.activeCount() }}</span>
-              }
-            </span>
-            <span class="adm-tab-label">{{ item.short }}</span>
-          </a>
-        }
-      </nav>
-
+      <adm-pull-refresh />
       <app-admin-order-alert />
       <app-pwa-install />
     </div>
@@ -146,18 +118,26 @@ export class AdminLayout {
   private readonly document = inject(DOCUMENT);
 
   readonly theme = inject(AdminThemeService);
-  private leaving = false;
+  private readonly refresh = inject(AdmRefresh);
+  /** Pantalla abierta: 'pedidos', 'configuracion'… */
+  private readonly section = signal('');
   /** Filtros con que se dejó cada pestaña (?ver=historial…). */
   readonly tabParams = signal<Partial<Record<string, Params>>>({});
   readonly store = inject(AdminOrdersStore);
 
   readonly nav: NavItem[] = [
-    { label: 'Inicio', short: 'Inicio', path: 'dashboard', icon: 'home' },
-    { label: 'Pedidos', short: 'Pedidos', path: 'pedidos', icon: 'orders' },
-    { label: 'Productos', short: 'Productos', path: 'productos', icon: 'products' },
-    { label: 'Campañas', short: 'Campañas', path: 'campanas', icon: 'campaigns' },
-    { label: 'Configuración', short: 'Ajustes', path: 'configuracion', icon: 'settings' },
+    { label: 'Inicio', path: 'dashboard', icon: 'home' },
+    { label: 'Pedidos', path: 'pedidos', icon: 'orders' },
+    { label: 'Productos', path: 'productos', icon: 'products' },
+    { label: 'Campañas', path: 'campanas', icon: 'campaigns' },
   ];
+
+  readonly tabIndex = computed(() => this.nav.findIndex((item) => item.path === this.section()));
+  /** En Ajustes no hay pestaña activa: la pastilla se desvanece donde estaba. */
+  readonly shownTab = linkedSignal<number, number>({
+    source: this.tabIndex,
+    computation: (index, previous) => (index < 0 ? (previous?.value ?? 0) : index),
+  });
 
   constructor() {
     this.orderNotify.ensureListening();
@@ -184,8 +164,8 @@ export class AdminLayout {
     // La sesión venció (o se cerró en otra pestaña): sin ella la base responde
     // listas vacías y parecería que no hay pedidos.
     effect(() => {
-      if (this.auth.session() === null && !this.leaving) {
-        this.leaving = true;
+      if (this.auth.session() === null && !this.auth.leaving) {
+        this.auth.leaving = true;
         void this.router.navigate(['/admin/login'], { queryParams: { volver: this.router.url, sesion: 'terminada' } });
       }
     });
@@ -252,6 +232,7 @@ export class AdminLayout {
   private rememberTab(url: string): void {
     const tree = this.router.parseUrl(url);
     const segment = tree.root.children['primary']?.segments[1]?.path;
+    this.section.set(segment ?? '');
     if (!segment || !this.nav.some((item) => item.path === segment)) {
       return;
     }
@@ -294,16 +275,39 @@ export class AdminLayout {
     return stop;
   }
 
-  async logout(): Promise<void> {
-    // El ícono está junto al de modo oscuro: un toque por error dejaba el
-    // celular sin avisos de pedidos.
-    if (!confirm('¿Cerrar sesión? Este celular dejará de recibir avisos de pedidos nuevos.')) {
+  /** Tocar la pestaña en la que ya estás sube al inicio; arriba del todo, actualiza. */
+  retap(index: number): void {
+    if (index !== this.tabIndex()) {
       return;
     }
-    this.leaving = true;
-    // Este dispositivo deja de recibir avisos de pedidos al cerrar sesión.
-    await this.push.forgetDevice();
-    await this.auth.signOut();
-    this.router.navigate(['/admin/login']);
+    if (window.scrollY > 0) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } else {
+      void this.refresh.run();
+    }
+  }
+
+  /**
+   * Abre Pedidos con el buscador listo. El iPhone solo muestra el teclado si
+   * el foco llega en el mismo toque: lo guarda un campo invisible mientras
+   * carga la pantalla.
+   */
+  async searchOrders(): Promise<void> {
+    const field = () => this.document.getElementById('buscar-pedidos');
+    if (field()) {
+      window.scrollTo({ top: 0, behavior: 'instant' });
+      field()?.focus();
+      return;
+    }
+    const holder = this.document.createElement('input');
+    holder.setAttribute('aria-hidden', 'true');
+    holder.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px;pointer-events:none';
+    this.document.body.append(holder);
+    holder.focus();
+    await this.router.navigate(['/admin/pedidos'], { queryParams: this.tabParams()['pedidos'] });
+    setTimeout(() => {
+      field()?.focus();
+      holder.remove();
+    }, 50);
   }
 }

@@ -10,6 +10,7 @@ import {
   output,
   viewChild,
 } from '@angular/core';
+import { NavigationSkipped, Router, Scroll } from '@angular/router';
 
 /** Curva de las hojas de iOS: arranca rápido y se asienta suave. */
 const EASE = 'cubic-bezier(0.32, 0.72, 0, 1)';
@@ -65,9 +66,9 @@ function releaseVelocity(samples: Sample[], now: number): number {
   selector: 'adm-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
-    <div class="adm-modal-overlay adm-sheet-overlay" role="dialog" aria-modal="true" [attr.aria-labelledby]="labelledBy() || null">
-      <div #backdrop class="adm-modal-backdrop adm-sheet-backdrop" (click)="dismiss()" aria-hidden="true"></div>
-      <div #panel class="adm-modal adm-card adm-modal-panel adm-sheet shadow-2xl" tabindex="-1">
+    <div class="adm-modal-overlay" role="dialog" aria-modal="true" [attr.aria-labelledby]="labelledBy() || null">
+      <div #backdrop class="adm-modal-backdrop" (click)="dismiss()" aria-hidden="true"></div>
+      <div #panel class="adm-sheet" tabindex="-1">
         <div class="adm-sheet-grip" data-sheet-grip aria-hidden="true"><span></span></div>
         <div #body class="adm-sheet-body">
           <ng-content />
@@ -81,6 +82,7 @@ export class AdmSheet {
   readonly closed = output<void>();
 
   private readonly zone = inject(NgZone);
+  private readonly router = inject(Router);
   private readonly panel = viewChild.required<ElementRef<HTMLElement>>('panel');
   private readonly backdrop = viewChild.required<ElementRef<HTMLElement>>('backdrop');
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
@@ -161,7 +163,7 @@ export class AdmSheet {
       // Si el padre la quitó sin pasar por dismiss(), se limpia la entrada del historial.
       if (this.historyEntry && this.ownsHistoryTop()) {
         this.historyEntry = false;
-        history.back();
+        this.popHistoryEntry();
       }
     });
   }
@@ -384,8 +386,29 @@ export class AdmSheet {
   private releaseHistoryEntry(): void {
     if (this.historyEntry && this.ownsHistoryTop()) {
       this.historyEntry = false;
-      history.back();
+      this.popHistoryEntry();
     }
+  }
+
+  private popHistoryEntry(): void {
+    this.holdScroll();
+    history.back();
+  }
+
+  /**
+   * Para el router, quitar la entrada de la hoja es volver a la misma
+   * dirección y sube la página al inicio: se deja donde estaba.
+   */
+  private holdScroll(): void {
+    const top = window.scrollY;
+    const sub = this.router.events.subscribe((event) => {
+      if (event instanceof Scroll && event.routerEvent instanceof NavigationSkipped) {
+        sub.unsubscribe();
+        // Justo después de que el router la mueva, antes de pintar.
+        queueMicrotask(() => window.scrollTo({ top, behavior: 'instant' }));
+      }
+    });
+    setTimeout(() => sub.unsubscribe(), 1000);
   }
 
   private ownsHistoryTop(): boolean {
@@ -395,6 +418,7 @@ export class AdmSheet {
   private onPopState(): void {
     if (this.historyEntry && !this.ownsHistoryTop()) {
       // El usuario pulsó "atrás": la entrada ya salió del historial.
+      this.holdScroll();
       this.historyEntry = false;
       this.zone.run(() => this.dismiss());
     }
