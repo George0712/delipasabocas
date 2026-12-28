@@ -62,8 +62,9 @@ import { environment } from '../../../environments/environment';
       <div class="app-container px-4 pb-12">
         <!-- Tiquete del pedido -->
         <section class="app-done-ticket animate-fade-up" aria-label="Resumen del pedido">
-          <app-copy-field label="Número de pedido" [value]="order()?.orderNumber ?? ''" [display]="'#' + (order()?.orderNumber ?? '')" />
-          <div class="app-done-cut" aria-hidden="true"></div>
+          <div class="app-done-stub">
+            <app-copy-field label="Número de pedido" [value]="order()?.orderNumber ?? ''" [display]="'#' + (order()?.orderNumber ?? '')" />
+          </div>
           <dl class="app-done-facts">
             <div>
               <dt>Entrega</dt>
