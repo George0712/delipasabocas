@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { isLocalUrl, isReadOnlyRequest } from '../src/app/core/services/dev-read-only';
-import { missingHouseNumber } from '../src/app/core/services/address-search.service';
+import { missingHouseNumber } from '../src/app/shared/utils/address-index';
 import { parseStreetCrossing } from '../src/app/core/services/shipping.service';
 import { Order } from '../src/app/core/models/order.model';
 import { nationalPhone, nextStatusOf, toOrderView } from '../src/app/features/admin/shared/order-view';

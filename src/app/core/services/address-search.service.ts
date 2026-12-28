@@ -12,6 +12,8 @@ import { BusinessSettingsService } from './business-settings.service';
 
 const DATA_URL = '/direcciones.json';
 const DATA_TIMEOUT_MS = 10_000;
+/** Sin señal, una cotización no espera la descarga una y otra vez. */
+const RETRY_AFTER_MS = 20_000;
 
 /**
  * Calles, barrios y sitios de la zona de entrega. La lista viene con la
@@ -22,6 +24,7 @@ const DATA_TIMEOUT_MS = 10_000;
 export class AddressSearchService {
   private readonly settings = inject(BusinessSettingsService);
   private index: Promise<AddressIndex> | null = null;
+  private failedAt = -Infinity;
 
   /** Adelanta la descarga para que la primera sugerencia salga al instante. */
   preload(): void {
@@ -34,6 +37,9 @@ export class AddressSearchService {
 
   /** Punto de un barrio o de una vía del municipio; null si no está o no cargó la lista. */
   async point(match: { words: string[]; street?: string; town: string }): Promise<{ lat: number; lng: number } | null> {
+    if (!this.index && performance.now() - this.failedAt < RETRY_AFTER_MS) {
+      return null;
+    }
     try {
       return pointInIndex(await this.load(), match, this.settings.shippingConfig().origin);
     } catch {
@@ -45,7 +51,10 @@ export class AddressSearchService {
     if (!this.index) {
       this.index = download();
       // Si falla (sin señal), la próxima búsqueda lo intenta otra vez.
-      this.index.catch(() => (this.index = null));
+      this.index.catch(() => {
+        this.index = null;
+        this.failedAt = performance.now();
+      });
     }
     return this.index;
   }

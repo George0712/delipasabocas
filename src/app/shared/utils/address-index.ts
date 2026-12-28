@@ -89,13 +89,21 @@ export function buildAddressIndex(data: AddressData): AddressIndex {
  * Colombia y el número se conserva al elegir.
  */
 export function searchAddresses(index: AddressIndex, text: string, origin: LatLng): AddressSuggestion[] {
-  const query = compact(expandAbbreviations(streetPart(text)));
+  const place = townAfterComma(text);
+  const query = compact(expandAbbreviations(streetPart(place)));
   if (query.length < 3) {
     return [];
   }
-  // Lo escrito después de la coma (barrio o municipio) manda: si nada
-  // coincide allí, no se sugiere nada.
-  const area = placeAfterComma(text);
+  const found = matches(index, query, placeAfterComma(place), origin);
+  if (found.length > 0) {
+    return found;
+  }
+  // "Calle 10 con carrera 9", "calle 10 9-39": se busca solo la vía.
+  const street = query.match(/^(?:calle|carrera|diagonal|transversal|avenida) \d+[a-z]?\d*(?= )/);
+  return street ? matches(index, street[0], placeAfterComma(place), origin) : [];
+}
+
+function matches(index: AddressIndex, query: string, area: { towns: string[]; words: string[] }, origin: LatLng): AddressSuggestion[] {
   // "Calle 10…": solo vías, no parques ni colegios que se llamen parecido.
   const typingStreet = NUMBERED_STREET.test(query);
   const words = query.split(' ').filter((word) => !FILLER_WORDS.has(word));
@@ -109,7 +117,9 @@ export function searchAddresses(index: AddressIndex, text: string, origin: LatLn
       continue;
     }
     const quality = typingStreet ? streetMatch(entry.key, query) : wordsMatch(entry, words);
-    if (quality !== null && inArea(entry, area)) {
+    // Lo escrito después de la coma (barrio o municipio) manda: si nada
+    // coincide allí, no se sugiere nada. Cuenta el municipio a medio escribir.
+    if (quality !== null && inArea(entry, area, entry.city)) {
       found.push({ entry, quality, distance: Math.hypot(entry.lat - origin.lat, entry.lng - origin.lng) });
     }
   }
@@ -164,13 +174,13 @@ function wordsMatch(entry: Entry, words: string[]): number | null {
   return (meaningful.length <= words.length ? 0 : 1) + (isPlace ? 0 : 1);
 }
 
-/** ¿Queda en el barrio y el municipio escritos? */
-function inArea(entry: Entry, area: { towns: string[]; words: string[] }): boolean {
+/** ¿Queda en el barrio y el municipio escritos? `extra`: otro texto donde también valen las palabras. */
+function inArea(entry: Entry, area: { towns: string[]; words: string[] }, extra = ''): boolean {
   const city = normalizePlace(entry.city);
   if (area.towns.length > 0 && !area.towns.some((town) => city.includes(town))) {
     return false;
   }
-  const place = normalizePlace(entry.kind === 'street' ? entry.zone : `${entry.zone} ${entry.title}`);
+  const place = normalizePlace(`${entry.zone} ${entry.kind === 'street' ? '' : entry.title} ${extra}`);
   return area.words.every((word) => place.includes(word));
 }
 
@@ -249,6 +259,17 @@ export function placeAfterComma(text: string): { towns: string[]; words: string[
   return { towns, words };
 }
 
+/** "Calle 10 soledad" → "calle 10, soledad": el municipio también se escribe sin coma. */
+function townAfterComma(text: string): string {
+  if (text.includes(',')) {
+    return text;
+  }
+  const plain = normalizePlace(text).trim();
+  const town = TOWNS.find((name) => plain.endsWith(` ${name}`));
+  const head = town ? plain.slice(0, -town.length).trim() : '';
+  return head.split(/\s+/).some((word) => word.length >= 3 && !FILLER_WORDS.has(word)) ? `${head}, ${town}` : text;
+}
+
 /** Abreviaturas de nomenclatura colombiana: "cll 18" → "calle 18". */
 const ABBREVIATIONS: [RegExp, string][] = [
   [/^(cll|cl|cal|clle)\.?(?=\s|\d|$)/i, 'calle'],
@@ -261,16 +282,17 @@ const ABBREVIATIONS: [RegExp, string][] = [
 function expandAbbreviations(query: string): string {
   for (const [pattern, word] of ABBREVIATIONS) {
     if (pattern.test(query)) {
-      return query.replace(pattern, word).replace(/^([a-z]+)(\d)/i, '$1 $2');
+      query = query.replace(pattern, word);
+      break;
     }
   }
-  return query;
+  return query.replace(/^(calle|carrera|diagonal|transversal|avenida)(\d)/i, '$1 $2');
 }
 
 /** "Cra 10 #12-34 apto 2" → "Cra 10". */
 function streetPart(text: string): string {
   return text
-    .split(/#|\bn[o°º]\.?\s*\d|,/i)[0]
+    .split(/#|\bn(?:[uú]mero|[o°º])\.?\s*\d|,/i)[0]
     .replace(/\s+/g, ' ')
     .trim();
 }
@@ -279,13 +301,19 @@ function normalizePlace(text: string): string {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
 }
 
-/** "Calle  13 A" → "calle 13a": la misma vía se escribe de varias formas. */
+/** "Calle  13 A" → "calle 13a", "Avenida Calle 30" → "calle 30": la misma vía se escribe de varias formas. */
 function compact(text: string): string {
-  return normalizePlace(text).replace(/[.\s]+/g, ' ').trim().replace(/(\d) ([a-z])(?= |$)/g, '$1$2');
+  return normalizePlace(text)
+    .replace(/[.\s]+/g, ' ')
+    .trim()
+    .replace(/(\d) ([a-z])(?= |$)/g, '$1$2')
+    .replace(/^avenida (?=(?:calle|carrera)\b)/, '');
 }
 
 /** "Cra 10 #12-34, El Carmen" → "12-34". */
 function houseNumber(text: string): string {
-  const match = text.match(/(?:#|\bn[o°º]\.?)\s*([0-9]+[a-z]?\s*(?:-\s*[0-9]+[a-z]?)?)/i);
+  const match =
+    text.match(/(?:#|\bn(?:[uú]mero|[o°º])\.?)\s*([0-9]+[a-z]?\s*(?:-\s*[0-9]+[a-z]?)?)/i) ??
+    text.match(/\d\s*[a-z]?\s+([0-9]+[a-z]?\s*-\s*[0-9]+[a-z]?)/i); // "calle 10 9-39"
   return match ? match[1].replace(/\s+/g, '') : '';
 }

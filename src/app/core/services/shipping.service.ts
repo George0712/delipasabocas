@@ -74,6 +74,8 @@ interface CityHint {
   distanceKm: number;
   zone: ShippingZone;
   label: string;
+  /** También es nombre de barrios y colegios: solo vale escrito tras la coma. */
+  afterComma?: boolean;
 }
 
 /** Recorrido aproximado en moto desde el punto de producción en Malambo (si no se ubica la dirección). */
@@ -91,7 +93,16 @@ const CITY_HINTS: CityHint[] = [
   },
   { keys: ['puerto colombia'], distanceKm: 32, zone: 'far', label: 'Puerto Colombia' },
   { keys: ['tubara', 'tubará'], distanceKm: 35, zone: 'far', label: 'Tubará' },
+  { keys: ['santo tomas'], distanceKm: 24, zone: 'far', label: 'Santo Tomás', afterComma: true },
+  { keys: ['polonuevo'], distanceKm: 25, zone: 'far', label: 'Polonuevo', afterComma: true },
+  { keys: ['baranoa'], distanceKm: 26, zone: 'far', label: 'Baranoa', afterComma: true },
 ];
+
+function namesTown(hint: CityHint, address: string): boolean {
+  const comma = address.indexOf(',');
+  const text = !hint.afterComma ? address : comma < 0 ? '' : address.slice(comma);
+  return hint.keys.some((key) => text.includes(key));
+}
 
 @Injectable({ providedIn: 'root' })
 export class ShippingService {
@@ -180,9 +191,7 @@ export class ShippingService {
   }
 
   private matchCityHint(address: string): CityHint | null {
-    const matches = CITY_HINTS.filter((hint) =>
-      hint.keys.some((key) => address.includes(key)),
-    );
+    const matches = CITY_HINTS.filter((hint) => namesTown(hint, address));
 
     if (matches.length === 0) {
       return null;
@@ -200,9 +209,7 @@ export class ShippingService {
    * (Calle 10 #9-39 → Calle 10 con Carrera 9) y el barrio para elegir.
    */
   private async locate(address: string, normalized: string): Promise<{ point: LatLng; town: string | null } | null> {
-    const otherCity = CITY_HINTS.find(
-      (hint) => hint.zone !== 'malambo' && hint.keys.some((key) => normalized.includes(key)),
-    );
+    const otherCity = CITY_HINTS.find((hint) => hint.zone !== 'malambo' && namesTown(hint, normalized));
     const town = otherCity?.label ?? 'Malambo';
 
     const barrio = placeAfterComma(address).words;
@@ -231,13 +238,6 @@ export class ShippingService {
     const inTown = await this.geocode(`${address}, ${town}, Atlántico, Colombia`);
     if (inTown) {
       return { point: inTown, town };
-    }
-    // Si Nominatim no responde, al menos la vía en el municipio.
-    if (street) {
-      const onStreet = await this.addresses.point({ words: [], street, town: townKey });
-      if (onStreet) {
-        return { point: onStreet, town };
-      }
     }
     if (otherCity) {
       return null;
