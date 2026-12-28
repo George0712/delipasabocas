@@ -22,12 +22,7 @@ import { Router, RouterLink } from '@angular/router';
 import { debounceTime, distinctUntilChanged } from 'rxjs';
 
 import { COUPON_CODE_PATTERN, normalizeCouponCode } from '../../core/models/coupon.model';
-import {
-  addressFromSuggestion,
-  AddressSearchService,
-  AddressSuggestion,
-  missingHouseNumber,
-} from '../../core/services/address-search.service';
+import { AddressSearchService } from '../../core/services/address-search.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
 import { DeliveryPlace, OrderStateService } from '../../core/services/order-state.service';
@@ -35,6 +30,7 @@ import { ShippingService } from '../../core/services/shipping.service';
 import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
+import { addressFromSuggestion, AddressSuggestion, missingHouseNumber } from '../../shared/utils/address-index';
 import { formatCop } from '../../shared/utils/format';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { DatePicker } from '../../shared/components/date-picker/date-picker';
@@ -525,6 +521,7 @@ export class Delivery implements OnInit {
   });
 
   constructor() {
+    this.addressSearch.preload();
     this.form.controls.deliveryDate.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((date) => {
@@ -668,7 +665,7 @@ export class Delivery implements OnInit {
     const controller = new AbortController();
     this.searchAbort = controller;
     try {
-      const results = await this.addressSearch.search(text, controller.signal);
+      const results = await this.addressSearch.search(text);
       if (!controller.signal.aborted) {
         this.suggestions.set(results);
         this.activeSuggestion.set(-1);

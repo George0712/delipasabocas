@@ -13,14 +13,11 @@ import {
 
 import { ShippingQuote } from '../../../core/models/shipping.model';
 import { DeliveryChange } from '../../../core/services/order.service';
-import {
-  addressFromSuggestion,
-  AddressSearchService,
-  AddressSuggestion,
-} from '../../../core/services/address-search.service';
+import { AddressSearchService } from '../../../core/services/address-search.service';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
 import { ShippingService } from '../../../core/services/shipping.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
+import { addressFromSuggestion, AddressSuggestion } from '../../../shared/utils/address-index';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmSheet } from '../shared/adm-sheet';
 import { OrderView } from '../shared/order-view';
@@ -238,6 +235,7 @@ export class OrderDeliverySheet implements OnInit {
   });
 
   constructor() {
+    this.search.preload();
     inject(DestroyRef).onDestroy(() => {
       this.seq += 1;
       this.searchAbort?.abort();
@@ -412,7 +410,7 @@ export class OrderDeliverySheet implements OnInit {
     const controller = new AbortController();
     this.searchAbort = controller;
     try {
-      const found = await this.search.search(text, controller.signal);
+      const found = await this.search.search(text);
       if (!controller.signal.aborted) {
         this.suggestions.set(found.slice(0, 4));
       }

@@ -5,7 +5,8 @@ import {
   ShippingQuote,
   ShippingZone,
 } from '../models/shipping.model';
-import { photonPoint, placeAfterComma, streetName, withTimeout } from './address-search.service';
+import { placeAfterComma, streetName } from '../../shared/utils/address-index';
+import { AddressSearchService, withTimeout } from './address-search.service';
 import { BusinessSettingsService } from './business-settings.service';
 
 interface NominatimPlace {
@@ -95,6 +96,7 @@ const CITY_HINTS: CityHint[] = [
 @Injectable({ providedIn: 'root' })
 export class ShippingService {
   private readonly settings = inject(BusinessSettingsService);
+  private readonly addresses = inject(AddressSearchService);
 
   private get config(): ShippingConfig {
     return this.settings.shippingConfig();
@@ -212,15 +214,14 @@ export class ShippingService {
       }
     }
 
-    const origin = this.config.origin;
     const street = streetName(address);
     const townKey = normalizeText(town);
     // Sin cruce en el mapa, la vía dentro del barrio escrito o el barrio mismo
     // ubican bastante bien ("Calle 10 #24-32, Caracolí").
     if (barrio.length > 0) {
       const spot =
-        (street && (await photonPoint(`${street} ${barrio.join(' ')}`, origin, { words: barrio, street }))) ||
-        (await photonPoint(`${barrio.join(' ')} ${townKey}`, origin, { words: barrio })) ||
+        (street && (await this.addresses.point({ words: barrio, street, town: townKey }))) ||
+        (await this.addresses.point({ words: barrio, town: townKey })) ||
         (await this.geocode(`${barrio.join(' ')}, ${town}, Atlántico, Colombia`));
       if (spot) {
         return { point: spot, town };
@@ -231,9 +232,9 @@ export class ShippingService {
     if (inTown) {
       return { point: inTown, town };
     }
-    // Si Nominatim no responde, al menos la vía en el municipio (Photon).
+    // Si Nominatim no responde, al menos la vía en el municipio.
     if (street) {
-      const onStreet = await photonPoint(`${street} ${townKey}`, origin, { words: [], street, town: townKey });
+      const onStreet = await this.addresses.point({ words: [], street, town: townKey });
       if (onStreet) {
         return { point: onStreet, town };
       }

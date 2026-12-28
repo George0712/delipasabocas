@@ -9,6 +9,7 @@
     "build": "ng build",
     "postbuild": "node scripts/hash-admin-css.mjs",
     "icons": "node scripts/generate-pwa-icons.mjs",
+    "direcciones": "node scripts/direcciones.mjs",
     "push:setup": "node scripts/setup-push.mjs",
     "deploy": "npm run icons && npm run build && npx netlify-cli deploy --prod --dir=dist/delipasabocas/browser --no-build",
     "watch": "ng build --watch --configuration development",
