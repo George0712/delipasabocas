@@ -28,12 +28,9 @@ export class AuthService {
   private readonly supabase = inject(SupabaseService);
 
   private readonly _session = signal<Session | null>(null);
-  private readonly _initialized = signal(false);
 
   readonly session = this._session.asReadonly();
   readonly user = computed<User | null>(() => this._session()?.user ?? null);
-  readonly isAuthenticated = computed(() => this._session() !== null);
-  readonly initialized = this._initialized.asReadonly();
 
   /** Se resuelve cuando ya se restauró la sesión inicial desde el storage. */
   private readonly ready: Promise<void>;
@@ -44,7 +41,6 @@ export class AuthService {
     this.ready = this.restoreSession();
     this.supabase.client.auth.onAuthStateChange((_event, session) => {
       this._session.set(session);
-      this._initialized.set(true);
     });
   }
 
@@ -56,7 +52,6 @@ export class AuthService {
   private async restoreSession(): Promise<void> {
     const { data } = await this.supabase.client.auth.getSession();
     this._session.set(data.session);
-    this._initialized.set(true);
   }
 
   async signIn(email: string, password: string): Promise<void> {
