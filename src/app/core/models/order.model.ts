@@ -119,6 +119,8 @@ export interface Order {
   shippingDiscount?: number;
   /** Saldo tras corregir el domicilio de un pedido ya pagado: > 0 falta cobrar, < 0 por devolver. */
   balanceDue?: number;
+  /** El domicilio cobrado no cuadra con la dirección escrita (lo marca la base al pedir). */
+  shippingReview?: boolean;
   /** Punto con el que se cotizó el domicilio (el servidor lo recalcula). */
   deliveryPoint?: { lat: number; lng: number } | null;
   createdAt?: string;

@@ -72,6 +72,7 @@ export class OrderStateService {
   /** No se pudo estimar el domicilio: el valor lo confirma el negocio. */
   private readonly _shippingUnknown = signal(false);
   private readonly _shippingPoint = signal<{ lat: number; lng: number } | null>(null);
+  private readonly _shippingTown = signal('');
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
   private readonly _coupon = signal<AppliedCoupon | null>(null);
   /** Pedido enviado del que todavía no se sabe si quedó guardado. */
@@ -89,6 +90,7 @@ export class OrderStateService {
   readonly shippingLabel = this._shippingLabel.asReadonly();
   readonly shippingUnknown = this._shippingUnknown.asReadonly();
   readonly shippingPoint = this._shippingPoint.asReadonly();
+  readonly shippingTown = this._shippingTown.asReadonly();
   readonly confirmedOrder = this._confirmedOrder.asReadonly();
   readonly coupon = this._coupon.asReadonly();
   readonly cart = this._cart.asReadonly();
@@ -138,23 +140,18 @@ export class OrderStateService {
     this._items.set(items.filter((item) => item.quantity > 0));
   }
 
-  setShipping(cost: number, label: string, point: { lat: number; lng: number } | null = null): void {
+  setShipping(cost: number, label: string, point: { lat: number; lng: number } | null = null, town = ''): void {
     this._shippingUnknown.set(false);
     this._shippingCost.set(Math.max(0, cost));
     this._shippingLabel.set(label);
     this._shippingPoint.set(point);
+    this._shippingTown.set(town);
   }
 
   /** No se pudo estimar: se cobra en 0 y el negocio lo confirma por WhatsApp. */
   setShippingUnknown(): void {
     this.setShipping(0, 'No se pudo estimar el domicilio');
     this._shippingUnknown.set(true);
-  }
-
-  /** El servidor recalculó el domicilio: se muestra su valor con la misma zona. */
-  setShippingCost(cost: number): void {
-    this._shippingUnknown.set(false);
-    this._shippingCost.set(Math.max(0, cost));
   }
 
   setCoupon(coupon: AppliedCoupon | null): void {

@@ -250,8 +250,8 @@ export class OrderDeliverySheet implements OnInit {
   ngOnInit(): void {
     const current = this.currentShipping();
     this.address.set(this.view().order.address);
-    if (this.view().shippingToConfirm && current === 0) {
-      // Por verificar: nada marcado, para no guardarlo gratis sin querer.
+    if (this.view().shippingToConfirm && (current === 0 || this.view().order.shippingReview)) {
+      // Por verificar: nada marcado, para no guardar sin querer un valor que no es.
       this.cost.set(null);
       void this.runQuote(true);
       return;

@@ -59,6 +59,8 @@ interface OrderRow {
   shipping_discount?: number | string | null;
   /** Migración 20261223. */
   balance_due?: number | string | null;
+  /** Migración 20261230. */
+  shipping_review?: boolean | null;
   order_items?: OrderItemRow[];
   payments?: PaymentRow[];
 }
@@ -428,6 +430,7 @@ export class OrderService {
       couponCode: row.coupon_code ?? null,
       shippingDiscount: Number(row.shipping_discount ?? 0),
       balanceDue: Number(row.balance_due ?? 0),
+      shippingReview: row.shipping_review ?? false,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

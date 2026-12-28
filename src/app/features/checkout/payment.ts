@@ -15,6 +15,7 @@ import { CatalogService } from '../../core/services/catalog.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
 import { OrderRejectedError, OrderService, OrderUnconfirmedError, ServerPrices } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
+import { ShippingService } from '../../core/services/shipping.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
@@ -139,6 +140,7 @@ export class Payment implements OnInit {
   private readonly coupons = inject(CouponService);
   private readonly catalog = inject(CatalogService);
   private readonly cart = inject(CartService);
+  private readonly shipping = inject(ShippingService);
   private readonly router = inject(Router);
   protected readonly orderState = inject(OrderStateService);
 
@@ -300,9 +302,12 @@ export class Payment implements OnInit {
 
   /** Vuelve a armar el pedido con los precios y ajustes actuales del negocio. */
   private async refreshCart(): Promise<boolean> {
-    await Promise.all([this.catalog.reload(), this.settingsService.refresh().catch(() => undefined)]);
+    const [, settings] = await Promise.all([
+      this.catalog.reload(),
+      this.settingsService.refresh().catch(() => null),
+    ]);
     // Sin señal el catálogo llega vacío: no se borra el pedido por eso.
-    if (this.catalog.products().length === 0) {
+    if (this.catalog.products().length === 0 || !settings) {
       return false;
     }
     this.cart.commit();
@@ -312,12 +317,16 @@ export class Payment implements OnInit {
   /**
    * El servidor cobra con sus precios: se muestran los mismos antes de que
    * el cliente confirme otra vez (nunca se cobra algo distinto a lo que vio).
+   * El domicilio se vuelve a cotizar aquí con las tarifas nuevas: el servidor
+   * no sabe el municipio y su respuesta es siempre la tarifa de Malambo.
    */
   private async applyServerPrices(prices: ServerPrices | null): Promise<void> {
-    await this.refreshCart();
-    if (prices && Number.isFinite(prices.shipping)) {
-      this.orderState.setShippingCost(prices.shipping);
+    if (!(await this.refreshCart())) {
+      this.error.set('Los precios cambiaron y no pudimos cargar los nuevos. Revisa tu conexión y toca de nuevo.');
+      return;
     }
+    const quote = this.shipping.requote(this.orderState.shippingPoint(), this.orderState.shippingTown());
+    this.orderState.setShipping(quote.cost, quote.label, quote.point, quote.town);
     const stillDiffers = !!prices && prices.subtotal !== this.orderState.subtotal();
     this.error.set(
       stillDiffers

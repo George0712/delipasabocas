@@ -116,14 +116,18 @@ export class ShippingService {
       // Sin ubicarla no se sabe si cae en la zona gratis: tarifa del municipio.
       return this.townQuote(written.label, null, null);
     }
-    return {
-      cost: this.config.malamboCost,
-      point: null,
-      distanceKm: null,
-      zone: 'unknown',
-      label: 'Zona por confirmar',
-      isEstimate: true,
-    };
+    return this.unknownQuote();
+  }
+
+  /**
+   * La misma cotización con las tarifas de ahora (cambiaron en Ajustes
+   * mientras el cliente pedía). No vuelve a buscar la dirección en el mapa.
+   */
+  requote(point: LatLng | null, town: string): ShippingQuote {
+    if (point) {
+      return this.quoteAt(point, town);
+    }
+    return town ? this.townQuote(town, null, null) : this.unknownQuote();
   }
 
   /** Cotiza con las coordenadas de una sugerencia elegida (sin geocodificar el texto). */
@@ -145,6 +149,7 @@ export class ShippingService {
       return {
         cost,
         point: spot,
+        town,
         distanceKm,
         zone: 'malambo',
         label: cost === 0 ? 'Gratis en Malambo' : 'Domicilio en Malambo',
@@ -158,7 +163,7 @@ export class ShippingService {
   private townQuote(town: string, point: LatLng | null, distanceKm: number | null): ShippingQuote {
     const { malamboCost, soledadCost, farCost } = this.config;
     const key = normalizeText(town);
-    const base = { point, distanceKm, isEstimate: true };
+    const base = { point, town, distanceKm, isEstimate: true };
     if (key.includes('malambo')) {
       return { ...base, cost: malamboCost, zone: 'malambo', label: 'Domicilio en Malambo' };
     }
@@ -339,10 +344,24 @@ export class ShippingService {
       .trim();
   }
 
+  /** Ni el mapa ni el texto dicen dónde es: tarifa de Malambo, por confirmar. */
+  private unknownQuote(): ShippingQuote {
+    return {
+      cost: this.config.malamboCost,
+      point: null,
+      town: '',
+      distanceKm: null,
+      zone: 'unknown',
+      label: 'Zona por confirmar',
+      isEstimate: true,
+    };
+  }
+
   private emptyQuote(): ShippingQuote {
     return {
       cost: 0,
       point: null,
+      town: '',
       distanceKm: null,
       zone: 'unknown',
       label: 'Ingresa la dirección',
