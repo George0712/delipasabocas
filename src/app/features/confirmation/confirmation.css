@@ -83,18 +83,18 @@
   --notch: 0.65rem;
   position: relative;
   margin-top: -3rem;
-  filter: drop-shadow(0 1px 1px rgba(40, 15, 10, 0.06)) drop-shadow(0 14px 20px rgba(40, 15, 10, 0.14));
+  filter: drop-shadow(0 14px 20px rgba(40, 15, 10, 0.14));
 }
 
 .app-done-stub,
 .app-done-facts {
   background: var(--app-surface);
-  -webkit-mask:
-    radial-gradient(circle at 0 var(--edge), transparent var(--notch), #000 calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% var(--edge), transparent var(--notch), #000 calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
-  mask:
-    radial-gradient(circle at 0 var(--edge), transparent var(--notch), #000 calc(var(--notch) + 0.5px)) left / 51% 100% no-repeat,
-    radial-gradient(circle at 100% var(--edge), transparent var(--notch), #000 calc(var(--notch) + 0.5px)) right / 51% 100% no-repeat;
+  --hole: transparent var(--notch), #000 calc(var(--notch) + 0.5px);
+  --cut:
+    radial-gradient(circle at 0 var(--edge), var(--hole)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% var(--edge), var(--hole)) right / 51% 100% no-repeat;
+  -webkit-mask: var(--cut);
+  mask: var(--cut);
 }
 
 .app-done-stub {
