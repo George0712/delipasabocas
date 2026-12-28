@@ -201,7 +201,7 @@ let lastMetrics: DashboardMetrics | null = null;
             <div class="adm-empty">
               <adm-icon name="chart" />
               <p class="adm-empty-title">No se pudieron cargar las ventas</p>
-              <p class="adm-empty-text">Revisa la conexión y desliza hacia abajo para actualizar.</p>
+              <p class="adm-empty-text">Revisa la conexión y actualiza la pantalla.</p>
             </div>
           </div>
         }

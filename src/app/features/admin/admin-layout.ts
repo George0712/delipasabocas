@@ -140,6 +140,7 @@ export class AdminLayout {
   });
 
   constructor() {
+    this.auth.leaving = false;
     this.orderNotify.ensureListening();
     this.push.start();
     this.updates.start();

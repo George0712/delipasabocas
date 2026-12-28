@@ -97,6 +97,9 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet()?.dismiss()"><adm-icon name="close" /></button>
             <h2 id="coupon-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar cupón' : 'Nuevo cupón' }}</h2>
             <button type="submit" class="adm-btn adm-btn-primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+            @if (error()) {
+              <p class="adm-form-error" role="alert">{{ error() }}</p>
+            }
           </div>
 
           <div class="adm-group">
@@ -152,9 +155,6 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             </label>
           </div>
 
-          @if (error()) {
-            <p class="adm-form-error" role="alert">{{ error() }}</p>
-          }
 
           @if (editingId()) {
             <div class="adm-group adm-section">

@@ -53,6 +53,9 @@ const MAX_SHIPPING = 100_000;
           <button type="submit" class="adm-btn adm-btn-primary" [disabled]="saving() || !changed()">
             {{ saving() ? 'Guardando…' : 'Guardar' }}
           </button>
+            @if (error()) {
+              <p class="adm-form-error" role="alert">{{ error() }}</p>
+            }
         </div>
 
         <label class="adm-group-title block" for="delivery-edit-address">Dirección con barrio y municipio</label>
@@ -125,9 +128,6 @@ const MAX_SHIPPING = 100_000;
           </div>
         </section>
 
-        @if (error()) {
-          <p class="adm-form-error" role="alert">{{ error() }}</p>
-        }
 
         <section class="adm-section">
           <div class="adm-group">

@@ -5,6 +5,7 @@ export type AdmIconName =
   | 'orders'
   | 'products'
   | 'campaigns'
+  | 'refresh'
   | 'search'
   | 'phone'
   | 'whatsapp'
@@ -46,6 +47,7 @@ export type AdmIconName =
           @case ('products') { <path d="M3.5 14.5h17a8.5 8.5 0 0 0-17 0Z" /><path d="M7.6 8.6l1.2 1.4M12 6.5v1.8M16.4 8.6l-1.2 1.4" /><path d="M3 18h18" /> }
           @case ('campaigns') { <path d="M20 12v8H4v-8" /><path d="M2.5 7.5h19v4.5h-19z" /><path d="M12 20V7.5" /><path d="M12 7.5H8a2.25 2.25 0 1 1 0-4.5c2.8 0 4 4.5 4 4.5Zm0 0h4a2.25 2.25 0 1 0 0-4.5c-2.8 0-4 4.5-4 4.5Z" /> }
           @case ('search') { <circle cx="11" cy="11" r="6.5" /><path d="m20 20-4.4-4.4" /> }
+          @case ('refresh') { <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3L19.5 9" /><path d="M19.5 4.5V9H15" /> }
           @case ('phone') { <path d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z" /> }
           @case ('map') { <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /> }
           @case ('clock') { <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /> }

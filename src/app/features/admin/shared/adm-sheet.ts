@@ -90,6 +90,8 @@ export class AdmSheet {
   private readonly id = ++sheetSeq;
   private closing = false;
   private historyEntry = false;
+  private popped = Promise.resolve();
+  private destroyed = false;
   private leaveTimer: ReturnType<typeof setTimeout> | null = null;
 
   // Estado del gesto.
@@ -149,6 +151,7 @@ export class AdmSheet {
     });
 
     destroyRef.onDestroy(() => {
+      this.destroyed = true;
       cleanups.forEach((fn) => fn());
       if (this.leaveTimer) {
         clearTimeout(this.leaveTimer);
@@ -225,7 +228,12 @@ export class AdmSheet {
       panel.style.opacity = '0';
     }
     backdrop.style.opacity = '0';
-    this.leaveTimer = setTimeout(() => this.zone.run(() => this.closed.emit()), ms);
+    // También espera al historial: si no, la entrada de una hoja que se abra
+    // enseguida sería la que se quita.
+    this.leaveTimer = setTimeout(
+      () => void this.popped.then(() => this.destroyed || this.zone.run(() => this.closed.emit())),
+      ms,
+    );
   }
 
   private snapBack(): void {
@@ -392,6 +400,14 @@ export class AdmSheet {
 
   private popHistoryEntry(): void {
     this.holdScroll();
+    this.popped = new Promise((resolve) => {
+      const done = (): void => {
+        window.removeEventListener('popstate', done);
+        resolve();
+      };
+      window.addEventListener('popstate', done);
+      setTimeout(done, 500);
+    });
     history.back();
   }
 

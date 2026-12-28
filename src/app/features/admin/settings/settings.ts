@@ -59,10 +59,11 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
           <button type="button" class="adm-btn" [disabled]="loading()" (click)="load()">Reintentar</button>
         }
       </div>
-    } @else if (success()) {
+    } @else if (success() && !form.dirty) {
       <p class="adm-alert adm-tone-success" role="status"><adm-icon name="check" /> {{ success() }}</p>
     }
 
+    <form [formGroup]="form" (ngSubmit)="save()">
     @if (!meta()) {
       <div class="adm-rise">
         <div class="adm-group adm-section">
@@ -85,7 +86,7 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
           <h2 class="adm-group-title">Lo que ven tus clientes</h2>
           <div class="adm-group">
             @for (section of sections; track section.id) {
-              <a routerLink="." [queryParams]="{ seccion: section.id }" class="adm-cell adm-cell-icon">
+              <a routerLink="." [queryParams]="{ seccion: section.id }" class="adm-cell adm-cell-icon" (click)="fromList = true">
                 <span class="adm-glyph" [class]="'adm-tone-' + section.tone"><adm-icon [name]="section.icon" /></span>
                 <span class="adm-cell-main">{{ section.label }}</span>
                 <adm-icon name="chevron" class="adm-chevron" />
@@ -116,7 +117,7 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
     } @else if (loading()) {
       <div class="adm-loading"><adm-spinner /></div>
     } @else {
-      <form [formGroup]="form" (ngSubmit)="save()" class="mt-5">
+      <div class="mt-5">
         @switch (meta()?.id) {
           @case ('contact') {
             <div formGroupName="contact" class="adm-group">
@@ -227,8 +228,9 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
         @if (form.dirty && form.invalid) {
           <p class="adm-form-error">Revisa los datos: falta alguno o no es válido.</p>
         }
-      </form>
+      </div>
     }
+    </form>
   `,
 })
 export class Settings implements OnInit {
@@ -305,13 +307,22 @@ export class Settings implements OnInit {
     )}.`;
   });
 
+  /** Si se llegó desde la lista o desde otra pantalla del panel (y no por enlace). */
+  protected fromList = false;
+  private readonly fromPanel = !!this.router.getCurrentNavigation()?.previousNavigation;
+
   ngOnInit(): void {
     void this.load();
   }
 
+  /** Lo pregunta la ruta antes de salir de Ajustes. */
+  canLeave(): boolean {
+    return !this.form.dirty || this.auth.leaving || confirm('Tienes cambios sin guardar. ¿Salir y descartarlos?');
+  }
+
   goBack(): void {
     // Abierta directo por enlace no hay a dónde volver en el historial.
-    if (history.state?.navigationId > 1) {
+    if (this.meta() ? this.fromList : this.fromPanel) {
       history.back();
     } else {
       void this.router.navigate([this.meta() ? '/admin/configuracion' : '/admin/dashboard'], { replaceUrl: true });
@@ -319,7 +330,8 @@ export class Settings implements OnInit {
   }
 
   async logout(): Promise<void> {
-    if (!confirm('¿Cerrar sesión? Este dispositivo dejará de recibir avisos de pedidos nuevos.')) {
+    const unsaved = this.form.dirty ? ' Los cambios sin guardar se pierden.' : '';
+    if (!confirm(`¿Cerrar sesión? Este dispositivo dejará de recibir avisos de pedidos nuevos.${unsaved}`)) {
       return;
     }
     this.auth.leaving = true;
@@ -391,6 +403,7 @@ export class Settings implements OnInit {
       );
     } finally {
       this.saving.set(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' }); // el resultado se lee arriba
     }
   }
 

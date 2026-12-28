@@ -137,6 +137,9 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
             <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.dismiss()"><adm-icon name="close" /></button>
             <h2 id="campaign-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar campaña' : 'Nueva campaña' }}</h2>
             <button type="submit" class="adm-btn adm-btn-primary" [disabled]="form.invalid || saving() || !!overlap()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+            @if (error()) {
+              <p class="adm-form-error" role="alert">{{ error() }}</p>
+            }
           </div>
 
           <!-- Vista previa de la portada en la tienda -->
@@ -253,9 +256,6 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
           </div>
           <p class="adm-group-foot">Se muestra solo en las fechas indicadas.</p>
 
-          @if (error()) {
-            <p class="adm-form-error" role="alert">{{ error() }}</p>
-          }
 
           @if (editingId()) {
             <div class="adm-group adm-section">

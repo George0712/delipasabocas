@@ -3,6 +3,7 @@ import { RouterLink } from '@angular/router';
 
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { AdmIcon } from './adm-icon';
+import { AdmRefresh } from './adm-refresh';
 
 /**
  * Cabecera de pantalla: título grande que, al bajar, se recoge en un chip
@@ -35,6 +36,12 @@ import { AdmIcon } from './adm-icon';
       }
       <span class="flex-1"></span>
       <ng-content />
+      @if (refresh.available) {
+        <!-- En el celular se desliza hacia abajo; con mouse hace falta un botón. -->
+        <button type="button" class="adm-round adm-bar-refresh" aria-label="Actualizar" title="Actualizar" [disabled]="refresh.refreshing()" (click)="refresh.run()">
+          <adm-icon name="refresh" />
+        </button>
+      }
       @if (!backLabel()) {
         <a routerLink="/admin/configuracion" class="adm-round adm-bar-settings" aria-label="Ajustes">
           <adm-icon name="gear" />
@@ -68,6 +75,7 @@ export class AdmBar {
   readonly back = output<void>();
 
   protected readonly store = inject(AdminOrdersStore);
+  protected readonly refresh = inject(AdmRefresh);
   protected readonly collapsed = signal(false);
 
   constructor() {

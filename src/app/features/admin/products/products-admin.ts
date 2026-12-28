@@ -123,6 +123,9 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
             <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.dismiss()"><adm-icon name="close" /></button>
             <h2 id="product-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar producto' : 'Nuevo producto' }}</h2>
             <button type="submit" class="adm-btn adm-btn-primary" [disabled]="form.invalid || saving() || !!photoError()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+            @if (error()) {
+              <p class="adm-form-error" role="alert">{{ error() }}</p>
+            }
           </div>
 
           <div class="adm-photo">
@@ -238,9 +241,6 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           </div>
           <p class="adm-group-foot">Con campaña, solo se vende mientras esté vigente y aparece en su sección especial.</p>
 
-          @if (error()) {
-            <p class="adm-form-error" role="alert">{{ error() }}</p>
-          }
 
           @if (editingId()) {
             <div class="adm-group adm-section">

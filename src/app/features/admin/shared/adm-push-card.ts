@@ -68,7 +68,7 @@ import { AdmIcon } from './adm-icon';
             <button type="button" class="adm-cell adm-cell-icon adm-cell-action !pl-[58px]" (click)="push.recheck()">Ya los permití</button>
           }
         </div>
-        <p class="adm-group-foot" role="status">{{ testResult() ?? description() }}</p>
+        <p class="adm-group-foot" role="status">{{ (push.state() === 'enabled' && testResult()) || description() }}</p>
         @if (push.error()) {
           <p class="adm-form-error" role="alert">{{ push.error() }}</p>
         }

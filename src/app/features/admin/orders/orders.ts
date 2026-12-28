@@ -219,7 +219,7 @@ interface Toast {
     }
 
     @if (opened(); as view) {
-      <adm-sheet #detail labelledBy="order-title" (closed)="onDetailClosed()">
+      <adm-sheet #detail labelledBy="order-title" (closed)="onClosed(openId)">
         <div class="adm-sheet-bar">
           <button type="button" class="adm-round" aria-label="Cerrar" (click)="detail.dismiss()"><adm-icon name="close" /></button>
           <span class="adm-sheet-title">#{{ view.number }}</span>
@@ -369,7 +369,7 @@ interface Toast {
     }
 
     @if (cancelling(); as view) {
-      <adm-sheet #sheet labelledBy="cancel-title" (closed)="cancelling.set(null)">
+      <adm-sheet #cancelSheet labelledBy="cancel-title" (closed)="onClosed(cancelling)">
         <div class="adm-ask">
           <h2 id="cancel-title">¿Cancelar el pedido de {{ view.order.customerName }}?</h2>
           <p>
@@ -384,11 +384,11 @@ interface Toast {
               type="button"
               class="adm-btn adm-btn-large adm-btn-danger"
               [disabled]="busyId() === view.order.id"
-              (click)="confirmCancel(view); sheet.dismiss()"
+              (click)="confirmCancel(view); cancelSheet.dismiss()"
             >
               Cancelar pedido
             </button>
-            <button type="button" class="adm-btn adm-btn-large" (click)="sheet.dismiss()">Volver</button>
+            <button type="button" class="adm-btn adm-btn-large" (click)="cancelSheet.dismiss()">Volver</button>
           </div>
         </div>
       </adm-sheet>
@@ -399,12 +399,12 @@ interface Toast {
         [view]="view"
         [saving]="busyId() === view.order.id"
         (save)="saveDelivery(view, $event)"
-        (closed)="editing.set(null)"
+        (closed)="onClosed(editing)"
       />
     }
 
     @if (settling(); as view) {
-      <adm-sheet #settleSheet labelledBy="settle-title" (closed)="settling.set(null)">
+      <adm-sheet #settleSheet labelledBy="settle-title" (closed)="onClosed(settling)">
         <div class="adm-ask">
           <h2 id="settle-title">
             ¿{{ view.balance > 0 ? 'Recibiste' : 'Devolviste' }} {{ (view.balance > 0 ? view.balance : -view.balance) | cop }}?
@@ -476,7 +476,10 @@ export class Orders {
   /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
   readonly settling = signal<OrderView | null>(null);
   private readonly detailSheet = viewChild<AdmSheet>('detail');
-  private afterDetail: (() => void) | null = null;
+  private readonly cancelSheet = viewChild<AdmSheet>('cancelSheet');
+  private readonly settleSheet = viewChild<AdmSheet>('settleSheet');
+  /** Lo que sigue cuando termine de cerrarse la hoja abierta. */
+  private afterClose: (() => void) | null = null;
   private readonly deliverySheet = viewChild(OrderDeliverySheet);
   readonly toast = signal<Toast | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
@@ -581,6 +584,13 @@ export class Orders {
         this.query.set(fromUrl);
       }
     });
+    // El pedido abierto ya no existe: su hoja se quitó sin cerrarse.
+    effect(() => {
+      if (this.openId() && !this.opened()) {
+        this.openId.set(null);
+        this.afterClose = null;
+      }
+    });
     // ?pedido=1234 (notificación o aviso): abre la pestaña del pedido y lo muestra.
     effect(() => {
       const wanted = this.params().get('pedido');
@@ -631,14 +641,24 @@ export class Orders {
 
   /** Pasa del pedido a otra hoja (corregir, cancelar, saldo) sin apilarlas. */
   switchTo(sheet: WritableSignal<OrderView | null>, view: OrderView): void {
-    this.afterDetail = () => sheet.set(view);
-    this.detailSheet()?.dismiss();
+    this.afterClosing(() => sheet.set(view));
   }
 
-  onDetailClosed(): void {
-    this.openId.set(null);
-    this.afterDetail?.();
-    this.afterDetail = null;
+  onClosed(sheet: { set(value: null): void }): void {
+    sheet.set(null);
+    const next = this.afterClose;
+    this.afterClose = null;
+    next?.();
+  }
+
+  private afterClosing(next: () => void): void {
+    const open = this.detailSheet() ?? this.deliverySheet() ?? this.cancelSheet() ?? this.settleSheet();
+    if (open) {
+      this.afterClose = next;
+      open.dismiss();
+    } else {
+      next();
+    }
   }
 
   async loadMoreHistory(): Promise<void> {
@@ -852,7 +872,9 @@ export class Orders {
     // Espera a que la pestaña pinte la tarjeta, la centra y abre el pedido.
     setTimeout(() => {
       document.getElementById(`pedido-${view.number}`)?.scrollIntoView({ behavior: 'instant', block: 'center' });
-      this.openId.set(view.order.id ?? null);
+      if (this.openId() !== view.order.id) {
+        this.afterClosing(() => this.openId.set(view.order.id ?? null));
+      }
     }, 120);
   }
 

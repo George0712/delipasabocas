@@ -50,7 +50,7 @@
   --adm-fill-strong: rgb(120 120 128 / 20%);
   --adm-segment: #ffffff;
   --adm-text: #000000;
-  --adm-text-2: rgb(60 60 67 / 68%);
+  --adm-text-2: rgb(60 60 67 / 78%);
   --adm-text-3: rgb(60 60 67 / 30%);
   --adm-line: rgb(60 60 67 / 29%);
   --adm-switch-off: #e9e9eb;
@@ -67,7 +67,7 @@
   --adm-gray: #8e8e93;
   /* Los mismos tonos cuando son letra: más oscuros para leerse sobre blanco. */
   --adm-green-ink: #1f7a37;
-  --adm-orange-ink: #b25000;
+  --adm-orange-ink: #9c4500;
   --adm-red-ink: #d70015;
   --adm-blue-ink: #0062cc;
   --adm-teal-ink: #0b6f82;
@@ -113,8 +113,13 @@
 }
 
 .admin-shell :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--adm-tint) 50%, transparent);
+  outline: 2px solid var(--adm-tint);
   outline-offset: 2px;
+}
+
+/* Dentro de una lista que recorta, el anillo va por dentro. */
+.admin-shell :is(.adm-cell, .adm-filter, .adm-oc-open, .adm-prod-open, .adm-campaign-cover, .adm-tab):focus-visible {
+  outline-offset: -3px;
 }
 
 /* ---------------------------------------------------------------------
@@ -444,7 +449,7 @@ html.adm-route::view-transition-new(adm-rail) {
   }
 
   .adm-dock,
-  .adm-bar .adm-bar-settings {
+  .adm-bar-tools .adm-bar-settings {
     display: none;
   }
 
@@ -601,6 +606,12 @@ adm-bar {
 .adm-round .adm-icon {
   height: 22px;
   width: 22px;
+}
+
+@media (max-width: 1023.98px) {
+  .adm-bar-tools .adm-bar-refresh {
+    display: none;
+  }
 }
 
 .adm-round svg {
@@ -994,7 +1005,7 @@ button.adm-cell:active,
 }
 
 .adm-btn-danger {
-  background: var(--adm-red);
+  background: #d70015;
   color: #fff;
 }
 
@@ -1161,10 +1172,7 @@ button.adm-cell:active,
 
 .adm-field::placeholder,
 .adm-search input::placeholder {
-  color: var(--adm-text-3);
-}
-
-.adm-search input::placeholder {
+  opacity: 1;
   color: var(--adm-text-2);
 }
 
@@ -1429,8 +1437,22 @@ html.adm-sheet-open {
   justify-self: start;
 }
 
-.adm-sheet-bar > :last-child {
+.adm-sheet-bar > :nth-child(3) {
   justify-self: end;
+}
+
+/* El error queda junto a «Guardar», a la vista aunque el formulario sea largo. */
+.adm-sheet-bar > .adm-form-error {
+  grid-column: 1 / -1;
+  /* Sin ancho propio: un texto largo ensancharía la columna del título. */
+  width: 0;
+  min-width: 100%;
+  margin: 4px 0 0;
+  text-align: center;
+}
+
+.adm-sheet-bar:has(.adm-form-error) {
+  background: var(--adm-bg);
 }
 
 .adm-sheet-title {
@@ -1502,7 +1524,7 @@ html.adm-sheet-open {
 }
 
 .adm-btn-whatsapp {
-  background: #1fa855;
+  background: #147d3f;
   color: #fff;
 }
 
