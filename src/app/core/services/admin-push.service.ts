@@ -167,7 +167,12 @@ export class AdminPushService {
     try {
       const registration = await navigator.serviceWorker.getRegistration();
       const current = await registration?.pushManager.getSubscription();
-      if (current) {
+      if (current && resync && (await usesOldKey(current))) {
+        // Se regeneraron las llaves del servidor: con la suscripción vieja diría
+        // «activos» sin que llegue nada.
+        await this.subscribe();
+        this.state.set('enabled');
+      } else if (current) {
         this.state.set('enabled');
         if (resync) {
           await this.save(current).catch((err) => console.warn('No se pudo actualizar la suscripción push', err));
@@ -267,6 +272,15 @@ async function fetchPublicKey(): Promise<string> {
     throw new PushSetupError('Faltan las llaves de notificaciones en el servidor (scripts/setup-push.mjs).');
   }
   return body.publicKey;
+}
+
+/** ¿Se creó con otras llaves? Sin poder consultarlas se deja como está. */
+async function usesOldKey(subscription: PushSubscription): Promise<boolean> {
+  try {
+    return !sameKey(subscription, urlBase64ToUint8Array(await fetchPublicKey()));
+  } catch {
+    return false;
+  }
 }
 
 class PushSetupError extends Error {}

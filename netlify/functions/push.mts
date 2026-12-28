@@ -92,7 +92,7 @@ async function send(jobId: string, token: string): Promise<Response> {
   const message = JSON.stringify({ type: 'delisana-push', kind: job.kind, ...job.payload });
   const topic = topicFor(job.payload.tag);
   const dead: string[] = [];
-  let sent = 0;
+  const delivered: string[] = [];
   let failed = 0;
 
   await Promise.all(
@@ -114,7 +114,7 @@ async function send(jobId: string, token: string): Promise<Response> {
             ...(topic ? { topic } : {}),
           },
         );
-        sent++;
+        delivered.push(sub.endpoint);
       } catch (err) {
         failed++;
         const status = err instanceof WebPushError ? err.statusCode : 0;
@@ -127,15 +127,30 @@ async function send(jobId: string, token: string): Promise<Response> {
     }),
   );
 
-  await rpc('finish_push_job', {
+  await finish({
     p_job: jobId,
     p_token: token,
-    p_sent: sent,
+    p_sent: delivered.length,
     p_failed: failed,
     p_dead: dead,
+    p_delivered: delivered,
   }).catch((err) => console.warn('No se pudo cerrar el trabajo de push', err));
 
-  return json({ ok: true, sent, failed, removed: dead.length });
+  return json({ ok: true, sent: delivered.length, failed, removed: dead.length });
+}
+
+/** Cierra el trabajo diciendo a qué celulares llegó, para reintentar solo los demás. */
+async function finish(args: Record<string, unknown>): Promise<void> {
+  try {
+    await rpc('finish_push_job', args);
+  } catch (err) {
+    // Falta la migración 20261231: se cierra como antes.
+    if (!(err instanceof Error) || !err.message.includes('PGRST202')) {
+      throw err;
+    }
+    const { p_delivered: _delivered, ...rest } = args;
+    await rpc('finish_push_job', rest);
+  }
 }
 
 async function rotate(body: Record<string, unknown>): Promise<Response> {

@@ -166,14 +166,32 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       if (!old || !fresh) {
         return;
       }
-      await fetch('/.netlify/functions/push', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ action: 'rotate', oldEndpoint: old.endpoint, subscription: fresh.toJSON() }),
-      });
+      await saveRotation({ action: 'rotate', oldEndpoint: old.endpoint, subscription: fresh.toJSON() });
     })(),
   );
 });
+
+/** Guarda la suscripción nueva; con mala señal lo intenta varias veces. Si no, se corrige al abrir el panel. */
+async function saveRotation(body) {
+  for (const wait of [0, 2000, 8000, 20000]) {
+    if (wait) {
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+    try {
+      const res = await fetch('/.netlify/functions/push', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      // Un 4xx no cambia repitiéndolo.
+      if (res.ok || (res.status >= 400 && res.status < 500 && res.status !== 429)) {
+        return;
+      }
+    } catch {
+      /* sin conexión: se intenta de nuevo */
+    }
+  }
+}
 
 function isAdminUrl(url) {
   try {
