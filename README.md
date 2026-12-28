@@ -6,7 +6,7 @@ Requisitos: Node.js 20+ y npm.
 
 1. Instalar dependencias:
   ```bash
-   npm install
+   npm ci
   ```
 2. Configurar Supabase: crea un proyecto en Supabase y ejecuta el script
   `supabase/schema.sql` en el SQL Editor. Luego coloca la URL y la anon key
@@ -21,8 +21,19 @@ Requisitos: Node.js 20+ y npm.
    npm run build
   ```
 
-> La app funciona sin Supabase configurado usando un catálogo de respaldo y
-> números de pedido locales, ideal para demostrar el flujo de extremo a extremo.
+> `npm start` lee la base real del negocio, pero no escribe en ella: crear un
+> pedido o cambiar algo del panel responde «Modo desarrollo». Para probar
+> pedidos, pon en `environment.development.ts` la URL de un Supabase local
+> (`localhost`), sin subir ese cambio.
+
+### Pruebas
+
+- `npm test`: reglas de la app (`tests/`).
+- `npm run test:sql`: crea una base desde cero con el esquema y las
+  migraciones, y corre `supabase/tests/`. Necesita `psql` y un Postgres en
+  este equipo (`PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD`).
+
+GitHub corre las dos y la compilación en cada PR.
 
 ---
 

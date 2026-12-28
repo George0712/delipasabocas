@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 
 import { environment } from '../../../environments/environment';
+import { devReadOnlyFetch, isLocalUrl } from './dev-read-only';
 
 /**
  * Punto único de acceso al cliente de Supabase.
@@ -23,6 +24,10 @@ export class SupabaseService {
           detectSessionInUrl: false,
           storage: localStorage,
         },
+        // En desarrollo la base real es de solo lectura.
+        ...(environment.production || isLocalUrl(environment.supabaseUrl)
+          ? {}
+          : { global: { fetch: devReadOnlyFetch } }),
       },
     );
   }
