@@ -37,6 +37,24 @@ export interface ConfirmedOrder {
   paymentMethod: PaymentMethod;
   /** Para saludar por el nombre en la confirmación. */
   customerName?: string;
+  /** Se guardó en un envío anterior con otro total que el que se veía al reenviar. */
+  totalDiffers?: boolean;
+}
+
+/** ¿El cliente pide lo mismo? Compara solo lo que él elige. */
+function isSameRequest(a: Order, b: Order): boolean {
+  const chosen = (o: Order) =>
+    JSON.stringify([
+      o.customerName,
+      o.customerPhone,
+      o.address,
+      o.notes ?? '',
+      o.deliveryDate,
+      o.deliveryTime,
+      o.paymentMethod,
+      o.items.map((item) => [item.productId, item.productName, item.quantity]),
+    ]);
+  return chosen(a) === chosen(b) && (!b.couponCode || b.couponCode === a.couponCode);
 }
 
 /**
@@ -57,7 +75,7 @@ export class OrderStateService {
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
   private readonly _coupon = signal<AppliedCoupon | null>(null);
   /** Pedido enviado del que todavía no se sabe si quedó guardado. */
-  private attempt: { id: string; content: string } | null = null;
+  private attempt: { id: string; order: Order } | null = null;
 
   /** Selección del catálogo (productId → cantidad); sobrevive al volver atrás. */
   private readonly _cart = signal<Record<string, number>>({});
@@ -152,16 +170,23 @@ export class OrderStateService {
   }
 
   /**
-   * Identificador del intento. Si se reenvía el mismo pedido es el mismo, y el
-   * servidor devuelve el que ya guardó; si el cliente cambió algo, es otro.
+   * Prepara el envío. Si el cliente no cambió nada desde un envío sin
+   * respuesta, repite aquel tal cual (mismo identificador): el servidor
+   * devuelve el que ya guardó. Lo que recalcula la tienda (domicilio, precios,
+   * cupón que ahora sale usado) no cuenta como cambio.
    */
-  startAttempt(order: Order): { id: string; retry: boolean } {
-    const content = JSON.stringify(order);
-    if (this.attempt?.content === content) {
-      return { id: this.attempt.id, retry: true };
+  startAttempt(order: Order): { id: string; order: Order; retry: boolean } {
+    const last = this.attempt;
+    if (last && isSameRequest(last.order, order)) {
+      return { ...last, retry: true };
     }
-    this.attempt = { id: crypto.randomUUID(), content };
-    return { id: this.attempt.id, retry: false };
+    this.attempt = { id: crypto.randomUUID(), order };
+    return { ...this.attempt, retry: false };
+  }
+
+  /** Hay un envío del que no se sabe si quedó guardado. */
+  hasOpenAttempt(): boolean {
+    return this.attempt !== null;
   }
 
   /** El servidor respondió (lo guardó o lo rechazó): el siguiente envío es nuevo. */
@@ -188,6 +213,7 @@ export class OrderStateService {
     this._shippingUnknown.set(false);
     this._shippingLabel.set('Según dirección');
     this._coupon.set(null);
+    this.attempt = null;
   }
 
   reset(): void {

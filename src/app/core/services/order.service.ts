@@ -188,9 +188,9 @@ export class OrderService {
     return result.data as string;
   }
 
-  /** Sin conexión, sin respuesta a tiempo o con el servidor caído. */
+  /** Sin conexión, sin respuesta a tiempo o con el servidor caído o saturado. */
   private isUnanswered(status: number): boolean {
-    return status === 0 || status >= 500;
+    return status === 0 || status === 408 || status === 429 || status >= 500;
   }
 
   private async sendOrder(order: Order, requestId: string) {

@@ -135,8 +135,13 @@ interface Step {
             }
           </section>
 
-          @if (payable()) {
-            <a routerLink="/confirmacion" [queryParams]="{ pedido: t.orderNumber }" class="app-btn-primary mt-4 w-full">Ver los datos para pagar</a>
+          @if (payable(); as pending) {
+            <a
+              routerLink="/confirmacion"
+              [queryParams]="{ pedido: t.orderNumber }"
+              class="mt-4 block w-full text-center"
+              [class]="pending.receiptSent ? 'app-btn-ghost' : 'app-btn-primary'"
+            >{{ pending.receiptSent ? 'Ver de nuevo los datos de pago' : 'Ver los datos para pagar' }}</a>
           }
 
           <!-- Recorrido -->
@@ -279,7 +284,7 @@ export class Tracking {
   /** Falta pagarlo y este celular sabe cuánto y por dónde. */
   readonly payable = computed(() => {
     const t = this.tracking();
-    return t?.status === 'pending_payment' && findPendingPayment(t.orderNumber) !== null;
+    return t?.status === 'pending_payment' ? findPendingPayment(t.orderNumber) : null;
   });
 
   readonly currentIndex = computed(() => {

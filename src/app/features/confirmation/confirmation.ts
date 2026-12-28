@@ -56,7 +56,11 @@ import { environment } from '../../../environments/environment';
             ¡Gracias por tu <em>pedido</em>!
           }
         </h1>
-        <p class="app-done-lead animate-fade-up">Ya quedó guardado. Ahora paga y envíanos el comprobante para empezar a prepararlo.</p>
+        <p class="app-done-lead animate-fade-up">{{
+          sent()
+            ? 'Ya quedó guardado. Apenas revisemos tu comprobante te avisamos por WhatsApp.'
+            : 'Ya quedó guardado. Ahora paga y envíanos el comprobante para empezar a prepararlo.'
+        }}</p>
       </header>
 
       <div class="app-container px-4 pb-12">
@@ -84,7 +88,7 @@ import { environment } from '../../../environments/environment';
         <ol class="app-done-steps">
           <li>
             <p class="app-done-step">Paga {{ order()?.total | cop }} por {{ method() }}</p>
-            <p class="app-done-note">Si ya pagaste, sigue al paso 2.</p>
+            <p class="app-done-note">Si ya pagaste, sigue al paso 2.@if (returning()) { Si te confirmamos otro valor por WhatsApp, paga ese.}@if (order()?.totalDiffers) { Este es el total con el que quedó guardado tu pedido.}</p>
             @if (business(); as account) {
               <div class="app-done-pay">
                 @if (order()?.paymentMethod === 'bancolombia') {
@@ -161,6 +165,11 @@ export class Confirmation implements OnInit {
     return number ? findPendingPayment(number) : (readPendingPayments()[0] ?? null);
   });
 
+  /** Volvió después: el valor es el de cuando pidió y el negocio pudo corregirlo. */
+  readonly returning = computed(() => !!this.pedido() || this.order() !== this.orderState.confirmedOrder());
+  /** Ya abrió WhatsApp para enviar el comprobante. */
+  readonly sent = signal(false);
+
   protected readonly nequiQrImage = environment.business.nequiQrImage;
   /** Datos de pago del negocio. Sin ellos no se muestra ninguna cuenta. */
   readonly business = signal<BusinessSettings | null>(null);
@@ -202,8 +211,9 @@ export class Confirmation implements OnInit {
       return;
     }
     rememberOrder(number);
+    this.sent.set(findPendingPayment(number)?.receiptSent === true);
     void this.loadBusiness();
-    if (this.order() !== this.orderState.confirmedOrder()) {
+    if (this.returning()) {
       void this.checkStillUnpaid(number);
     }
   }
@@ -232,6 +242,7 @@ export class Confirmation implements OnInit {
   }
 
   receiptSent(): void {
+    this.sent.set(true);
     const pending = findPendingPayment(this.order()?.orderNumber ?? '');
     if (pending) {
       savePendingPayment({ ...pending, receiptSent: true });

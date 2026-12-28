@@ -147,7 +147,7 @@ export class Payment implements OnInit {
     { id: 'bancolombia', label: 'Bancolombia' },
   ];
 
-  readonly selected = signal<PaymentMethod>('nequi');
+  readonly selected = this.orderState.paymentMethod;
   readonly submitting = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -159,7 +159,6 @@ export class Payment implements OnInit {
   }
 
   selectMethod(method: PaymentMethod): void {
-    this.selected.set(method);
     this.orderState.setPaymentMethod(method);
   }
 
@@ -177,17 +176,7 @@ export class Payment implements OnInit {
       this.router.navigate(['/']);
       return;
     }
-    if (!isDeliveryDateAllowed(delivery.deliveryDate)) {
-      // Se quedó en esta pantalla hasta después de medianoche: que elija otro día.
-      this.router.navigate(['/entrega']);
-      return;
-    }
-
-    this.submitting.set(true);
-    this.error.set(null);
-    const paymentMethod = this.selected();
-
-    const order: Order = {
+    const attempt = this.orderState.startAttempt({
       customerName: delivery.customerName,
       customerPhone: delivery.customerPhone,
       address: delivery.address,
@@ -199,14 +188,25 @@ export class Payment implements OnInit {
       total: this.orderState.total(),
       status: 'pending_payment',
       items: this.orderState.items(),
-      paymentMethod,
+      paymentMethod: this.selected(),
       shippingLabel: this.orderState.shippingLabel(),
       fried: this.orderState.items().some((item) => isFryServiceItem(item)),
       // Sin domicilio que regalar el cupón no se envía (no gasta un uso).
       couponCode: this.orderState.shippingDiscount() > 0 ? (this.orderState.coupon()?.code ?? null) : null,
       deliveryPoint: this.orderState.shippingPoint(),
-    };
-    const attempt = this.orderState.startAttempt(order);
+    });
+    const order = attempt.order;
+
+    if (!attempt.retry && !isDeliveryDateAllowed(order.deliveryDate)) {
+      // Se quedó en esta pantalla hasta después de medianoche: que elija otro
+      // día. Al reenviar no: el pedido pudo quedar guardado antes.
+      this.orderState.endAttempt();
+      this.router.navigate(['/entrega']);
+      return;
+    }
+
+    this.submitting.set(true);
+    this.error.set(null);
 
     // El cupón se confirma con el celular justo antes de pedir: así el
     // servidor sabe que este número puede usarlo. Al reenviar no: si el pedido
@@ -242,10 +242,14 @@ export class Payment implements OnInit {
         total: order.total,
         deliveryDate: order.deliveryDate,
         deliveryTime: order.deliveryTime,
-        paymentMethod,
+        paymentMethod: order.paymentMethod ?? this.selected(),
       };
       savePendingPayment(confirmed);
-      this.orderState.setConfirmedOrder({ ...confirmed, customerName: order.customerName });
+      this.orderState.setConfirmedOrder({
+        ...confirmed,
+        customerName: order.customerName,
+        totalDiffers: order.total !== this.orderState.total(),
+      });
       // Limpiar el pedido en curso para que el siguiente empiece en blanco.
       this.orderState.clearCart();
       this.router.navigate(['/confirmacion']);
@@ -267,12 +271,14 @@ export class Payment implements OnInit {
       } else if (err instanceof OrderRejectedError && err.reason === 'price_changed') {
         await this.applyServerPrices(err.serverPrices());
       } else if (err instanceof OrderRejectedError && err.reason === 'product_unavailable') {
-        await this.refreshCart();
+        const updated = await this.refreshCart();
         const gone = `“${err.detail ?? 'Un producto'}” ya no está disponible`;
         this.error.set(
-          this.orderState.hasItems()
-            ? `${gone} y lo quitamos de tu pedido. Revisa el total y confírmalo de nuevo.`
-            : `${gone} y era lo único de tu pedido. No se registró nada: elige otro del menú.`,
+          !updated
+            ? `${gone}. Revisa tu conexión y toca de nuevo para quitarlo de tu pedido.`
+            : this.orderState.hasItems()
+              ? `${gone} y lo quitamos de tu pedido. Revisa el total y confírmalo de nuevo.`
+              : `${gone} y era lo único de tu pedido. No se registró nada: elige otro del menú.`,
         );
       } else if (err instanceof OrderRejectedError && err.reason === 'too_many_pending') {
         this.error.set(
@@ -293,12 +299,14 @@ export class Payment implements OnInit {
   }
 
   /** Vuelve a armar el pedido con los precios y ajustes actuales del negocio. */
-  private async refreshCart(): Promise<void> {
+  private async refreshCart(): Promise<boolean> {
     await Promise.all([this.catalog.reload(), this.settingsService.refresh().catch(() => undefined)]);
     // Sin señal el catálogo llega vacío: no se borra el pedido por eso.
-    if (this.catalog.products().length > 0) {
-      this.cart.commit();
+    if (this.catalog.products().length === 0) {
+      return false;
     }
+    this.cart.commit();
+    return true;
   }
 
   /**
