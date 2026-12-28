@@ -88,6 +88,16 @@ export interface DeliveryChange {
   label: string;
 }
 
+/** No hubo respuesta: el pedido pudo quedar guardado o no. Reenviarlo no lo duplica. */
+export class OrderUnconfirmedError extends Error {
+  constructor() {
+    super('No se supo si el pedido quedó guardado.');
+  }
+}
+
+const CREATE_TIMEOUT_MS = 15000;
+const CREATE_RETRY_MS = 1500;
+
 const ORDER_REJECTIONS = [
   'delivery_date_too_soon',
   'coupon_invalid',
@@ -156,10 +166,37 @@ export class OrderService {
    * servidor). El número de pedido lo genera el servidor y es el mismo que
    * queda guardado, evitando cualquier inconsistencia entre lo que ve el
    * cliente y lo almacenado.
+   *
+   * `requestId` identifica el intento: si se pierde la respuesta se reenvía
+   * una vez, y el servidor devuelve el mismo pedido en lugar de crear otro.
    */
-  async createOrder(order: Order): Promise<string> {
-    const { data, error } = await this.supabase.client.rpc('create_order', {
+  async createOrder(order: Order, requestId: string): Promise<string> {
+    let result = await this.sendOrder(order, requestId);
+    if (this.isUnanswered(result.status)) {
+      await new Promise((resolve) => setTimeout(resolve, CREATE_RETRY_MS));
+      result = await this.sendOrder(order, requestId);
+    }
+    if (this.isUnanswered(result.status)) {
+      throw new OrderUnconfirmedError();
+    }
+    if (result.error) {
+      throw new OrderRejectedError(result.error.message, result.error.details ?? null);
+    }
+    if (!result.data) {
+      throw new Error('No se recibió el número de pedido del servidor.');
+    }
+    return result.data as string;
+  }
+
+  /** Sin conexión, sin respuesta a tiempo o con el servidor caído. */
+  private isUnanswered(status: number): boolean {
+    return status === 0 || status >= 500;
+  }
+
+  private async sendOrder(order: Order, requestId: string) {
+    return this.supabase.client.rpc('create_order', {
       p_order: {
+        request_id: requestId,
         customer_name: order.customerName,
         customer_phone: order.customerPhone,
         address: order.address,
@@ -185,16 +222,7 @@ export class OrderService {
         category: item.category ?? null,
       })),
       p_payment_method: order.paymentMethod ?? null,
-    });
-
-    if (error) {
-      throw new OrderRejectedError(error.message, error.details ?? null);
-    }
-    if (!data) {
-      throw new Error('No se recibió el número de pedido del servidor.');
-    }
-
-    return data as string;
+    }).abortSignal(AbortSignal.timeout(CREATE_TIMEOUT_MS));
   }
 
   /**

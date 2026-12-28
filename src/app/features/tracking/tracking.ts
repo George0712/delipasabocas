@@ -18,6 +18,7 @@ import { OrderService } from '../../core/services/order.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { formatFriendlyDate, formatStampCo, formatTime12 } from '../../shared/utils/format';
+import { findPendingPayment, forgetPendingPayment } from '../../shared/utils/pending-payments';
 import { readRecentOrders, rememberOrder } from '../../shared/utils/recent-orders';
 import { whatsappTrackingMessage } from '../../shared/utils/whatsapp-messages';
 
@@ -26,7 +27,7 @@ const STATUS_COPY: Record<OrderStatus, { step: string; title: string; lead: stri
   pending_payment: {
     step: 'Pedido recibido',
     title: 'Recibimos tu pedido',
-    lead: 'Estamos verificando tu pago. Te avisamos por WhatsApp apenas quede confirmado.',
+    lead: 'Falta confirmar tu pago. Si ya enviaste el comprobante, te avisamos por WhatsApp apenas lo revisemos.',
   },
   payment_validated: {
     step: 'Pago confirmado',
@@ -133,6 +134,10 @@ interface Step {
               </div>
             }
           </section>
+
+          @if (payable()) {
+            <a routerLink="/confirmacion" [queryParams]="{ pedido: t.orderNumber }" class="app-btn-primary mt-4 w-full">Ver los datos para pagar</a>
+          }
 
           <!-- Recorrido -->
           @if (t.status !== 'cancelled') {
@@ -271,6 +276,12 @@ export class Tracking {
     return t ? STATUS_COPY[t.status] : null;
   });
 
+  /** Falta pagarlo y este celular sabe cuánto y por dónde. */
+  readonly payable = computed(() => {
+    const t = this.tracking();
+    return t?.status === 'pending_payment' && findPendingPayment(t.orderNumber) !== null;
+  });
+
   readonly currentIndex = computed(() => {
     const t = this.tracking();
     return t ? ORDER_STATUS_FLOW.indexOf(t.status) : -1;
@@ -335,6 +346,13 @@ export class Tracking {
         this.stopPolling = this.orderLive.watchOrderTracking(number, () => {
           void this.refresh(number);
         });
+      }
+    });
+
+    effect(() => {
+      const t = this.tracking();
+      if (t && t.status !== 'pending_payment') {
+        forgetPendingPayment(t.orderNumber);
       }
     });
 

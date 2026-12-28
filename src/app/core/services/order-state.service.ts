@@ -1,6 +1,7 @@
 import { computed, Injectable, signal } from '@angular/core';
 
 import {
+  Order,
   OrderItem,
   PaymentMethod,
 } from '../models/order.model';
@@ -33,12 +34,9 @@ export interface ConfirmedOrder {
   total: number;
   deliveryDate: string;
   deliveryTime: string;
-  /** Para repetir los datos de pago en la confirmación. */
-  paymentMethod?: PaymentMethod;
+  paymentMethod: PaymentMethod;
   /** Para saludar por el nombre en la confirmación. */
   customerName?: string;
-  /** La cuenta o número que el cliente vio al pagar: la confirmación repite la misma. */
-  paymentAccount?: string;
 }
 
 /**
@@ -58,6 +56,8 @@ export class OrderStateService {
   private readonly _shippingPoint = signal<{ lat: number; lng: number } | null>(null);
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
   private readonly _coupon = signal<AppliedCoupon | null>(null);
+  /** Pedido enviado del que todavía no se sabe si quedó guardado. */
+  private attempt: { id: string; content: string } | null = null;
 
   /** Selección del catálogo (productId → cantidad); sobrevive al volver atrás. */
   private readonly _cart = signal<Record<string, number>>({});
@@ -149,6 +149,24 @@ export class OrderStateService {
 
   setPaymentMethod(method: PaymentMethod): void {
     this._paymentMethod.set(method);
+  }
+
+  /**
+   * Identificador del intento. Si se reenvía el mismo pedido es el mismo, y el
+   * servidor devuelve el que ya guardó; si el cliente cambió algo, es otro.
+   */
+  startAttempt(order: Order): { id: string; retry: boolean } {
+    const content = JSON.stringify(order);
+    if (this.attempt?.content === content) {
+      return { id: this.attempt.id, retry: true };
+    }
+    this.attempt = { id: crypto.randomUUID(), content };
+    return { id: this.attempt.id, retry: false };
+  }
+
+  /** El servidor respondió (lo guardó o lo rechazó): el siguiente envío es nuevo. */
+  endAttempt(): void {
+    this.attempt = null;
   }
 
   setConfirmedOrder(order: ConfirmedOrder): void {
