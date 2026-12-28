@@ -226,56 +226,9 @@ begin
 end $$;
 
 -- ---------------------------------------------------------------------
--- get_order_status: seguimiento público de un pedido por su número.
--- SECURITY DEFINER para exponer solo campos seguros + historial sin
--- abrir SELECT sobre toda la tabla orders al rol anónimo.
+-- get_order_status (seguimiento público de un pedido) se crea en
+-- migrations/20261228_seguimiento_sin_datos.sql.
 -- ---------------------------------------------------------------------
-create or replace function public.get_order_status(p_order_number text)
-returns json
-language sql
-security definer
-set search_path = public
-as $$
-  select json_build_object(
-    'order_number', o.order_number,
-    'status', o.status,
-    'customer_name', o.customer_name,
-    'address', o.address,
-    'delivery_date', o.delivery_date,
-    'delivery_time', o.delivery_time,
-    'subtotal', o.subtotal,
-    'shipping_cost', o.shipping_cost,
-    'total', o.total,
-    'created_at', o.created_at,
-    'history', coalesce((
-      select json_agg(
-        json_build_object('status', sh.status, 'created_at', sh.created_at)
-        order by sh.created_at
-      )
-      from status_history sh where sh.order_id = o.id
-    ), '[]'::json),
-    'items', coalesce((
-      select json_agg(
-        json_build_object(
-          'product_id', oi.product_id,
-          'product_name', oi.product_name,
-          'quantity', oi.quantity,
-          'unit_price', oi.unit_price,
-          'subtotal', oi.subtotal
-        )
-        order by oi.subtotal desc
-      )
-      from order_items oi
-      where oi.order_id = o.id
-    ), '[]'::json)
-  )
-  from orders o
-  where upper(o.order_number) = upper(p_order_number)
-  limit 1;
-$$;
-
-revoke all on function public.get_order_status(text) from public;
-grant execute on function public.get_order_status(text) to anon, authenticated;
 
 -- ---------------------------------------------------------------------
 -- create_order: crea el pedido + items + pago de forma ATÓMICA y genera
