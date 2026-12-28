@@ -257,11 +257,26 @@ export class OrderDeliverySheet implements OnInit {
       return;
     }
     this.cost.set(current);
+    // Al abrir, el mapa solo sugiere: no cambia lo que ya tenía el pedido.
+    void this.runQuote(false);
+    void this.markCurrentRate(current);
+  }
+
+  /** Marca la tarifa que ya tenía el pedido, con los valores de Ajustes. */
+  private async markCurrentRate(current: number): Promise<void> {
+    await this.settings.ready;
+    if (this.custom()) {
+      return;
+    }
+    const chosen = this.rateKey();
+    if (chosen) {
+      // La escogió antes de que cargaran los ajustes: vale el valor de ahora.
+      this.cost.set(this.rates().find((r) => r.key === chosen)?.cost ?? current);
+      return;
+    }
     const rate = this.rates().find((r) => r.cost === current);
     this.rateKey.set(rate?.key ?? null);
     this.custom.set(!rate);
-    // Al abrir, el mapa solo sugiere: no cambia lo que ya tenía el pedido.
-    void this.runQuote(false);
   }
 
   /** Valor del domicilio antes del cupón. */
@@ -368,6 +383,8 @@ export class OrderDeliverySheet implements OnInit {
     const address = this.address().trim();
     this.quoting.set(true);
     let quote: ShippingQuote | null = null;
+    // Con las tarifas de Ajustes, no con las de respaldo.
+    await this.settings.ready;
     try {
       quote = this.place
         ? this.shipping.estimateAt(this.place, this.place.city || undefined)

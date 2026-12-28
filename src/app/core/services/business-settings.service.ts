@@ -26,13 +26,16 @@ export class BusinessSettingsService {
   );
   readonly fryingConfig = signal<FryingConfig>(environment.business.frying);
 
+  /** Termina cuando acaba la primera carga, haya podido o no. */
+  readonly ready: Promise<void>;
+
   constructor() {
-    const load = () => void this.refresh().catch(() => undefined);
-    load();
+    const load = () => this.refresh().then(() => undefined, () => undefined);
+    this.ready = load();
     // Abrió la tienda sin señal: al volver, aparecen los botones de WhatsApp.
     window.addEventListener('online', () => {
       if (!this.whatsappNumber()) {
-        load();
+        void load();
       }
     });
   }
