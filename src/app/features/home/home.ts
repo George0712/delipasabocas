@@ -33,6 +33,7 @@ import {
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
+import { OrderService } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
 import { ProductCard } from '../../shared/components/product-card/product-card';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
@@ -45,6 +46,7 @@ import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal
 import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
 import { formatCop, formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
+import { forgetPendingPayment, PendingPayment, readPendingPayments } from '../../shared/utils/pending-payments';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
 import { environment } from '../../../environments/environment';
 
@@ -106,6 +108,19 @@ const HERO_VISIBLE_RATIO = 0.2;
       </header>
 
       <main class="app-container app-under-bar px-4 pb-40">
+        @if (unpaid(); as pending) {
+          <a routerLink="/confirmacion" [queryParams]="{ pedido: pending.orderNumber }" class="app-track-link !mb-3 !mt-2">
+            <span class="app-track-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h11v17l-2.75-1.8L12 20.5l-2.75-1.8-2.75 1.8v-17ZM9.5 8.5h5M9.5 12h5" /></svg>
+            </span>
+            <span class="min-w-0 flex-1">
+              <span class="app-text block text-[14px] font-semibold">Tienes un pedido por pagar</span>
+              <span class="app-text-muted block text-[12.5px]">#{{ pending.orderNumber }} · {{ pending.total | cop }}</span>
+            </span>
+            <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
+          </a>
+        }
+
         <!-- Banners de campaña o hero fotográfico -->
         @if (sections()[0]; as live) {
           <app-campaign-hero
@@ -569,6 +584,10 @@ export class Home implements OnInit {
   protected readonly catalog = inject(CatalogService);
   protected readonly cart = inject(CartService);
 
+  private readonly orderService = inject(OrderService);
+  /** Pedido de este celular que falta por pagar. */
+  readonly unpaid = signal<PendingPayment | null>(null);
+
   readonly party = this.categoryMeta('party');
   readonly breakfast = this.categoryMeta('breakfast');
   readonly sections = this.catalog.campaignSections;
@@ -681,6 +700,25 @@ export class Home implements OnInit {
 
   ngOnInit(): void {
     void this.catalog.load();
+    void this.checkUnpaid();
+  }
+
+  /** Se consulta antes de mostrarlo: pudo pagarse o cancelarse mientras tanto. */
+  private async checkUnpaid(): Promise<void> {
+    const pending = readPendingPayments().find((p) => !p.receiptSent);
+    if (!pending) {
+      return;
+    }
+    try {
+      const status = (await this.orderService.getStatusByNumber(pending.orderNumber))?.status;
+      if (status === 'pending_payment') {
+        this.unpaid.set(pending);
+      } else {
+        forgetPendingPayment(pending.orderNumber);
+      }
+    } catch {
+      /* Sin conexión: no se muestra. */
+    }
   }
 
   onScroll(): void {

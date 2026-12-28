@@ -76,45 +76,52 @@
   color: rgba(251, 238, 226, 0.75);
 }
 
-/* Tiquete que se monta sobre la cabecera */
+/* Tiquete que se monta sobre la cabecera. Son dos mitades con las esquinas
+   de la unión recortadas de verdad: por las muescas se ve lo que hay detrás.
+   La sombra va con filter para que siga ese contorno. */
 .app-done-ticket {
+  --notch: 0.65rem;
   position: relative;
   margin-top: -3rem;
-  border-radius: 1.5rem;
+  filter: drop-shadow(0 14px 20px rgba(40, 15, 10, 0.14));
+}
+
+.app-done-stub,
+.app-done-facts {
   background: var(--app-surface);
-  padding: 0.5rem 1.25rem 1.1rem;
-  box-shadow: 0 24px 48px -24px rgba(40, 15, 10, 0.45);
+  --hole: transparent var(--notch), #000 calc(var(--notch) + 0.5px);
+  --cut:
+    radial-gradient(circle at 0 var(--edge), var(--hole)) left / 51% 100% no-repeat,
+    radial-gradient(circle at 100% var(--edge), var(--hole)) right / 51% 100% no-repeat;
+  -webkit-mask: var(--cut);
+  mask: var(--cut);
 }
 
-.app-done-cut {
-  position: relative;
-  margin: 0.4rem -1.25rem 0.9rem;
-  border-top: 2px dashed var(--app-border);
-}
-
-.app-done-cut::before,
-.app-done-cut::after {
-  content: '';
-  position: absolute;
-  top: -0.7rem;
-  height: 1.3rem;
-  width: 1.3rem;
-  border-radius: 9999px;
-  background: var(--app-bg);
-}
-
-.app-done-cut::before {
-  left: -0.65rem;
-}
-
-.app-done-cut::after {
-  right: -0.65rem;
+.app-done-stub {
+  --edge: 100%;
+  border-radius: 1.5rem 1.5rem 0 0;
+  padding: 0.5rem 1.25rem 0.4rem;
 }
 
 .app-done-facts {
+  --edge: 0%;
+  position: relative;
   display: grid;
-  grid-template-columns: 1.5fr 1fr;
+  grid-template-columns: 1fr auto;
   gap: 1rem;
+  border-radius: 0 0 1.5rem 1.5rem;
+  padding: 1rem 1.25rem 1.1rem;
+}
+
+/* Línea de corte, de muesca a muesca */
+.app-done-facts::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  left: calc(var(--notch) + 0.45rem);
+  right: calc(var(--notch) + 0.45rem);
+  height: 2px;
+  background: repeating-linear-gradient(90deg, var(--app-border) 0 6px, transparent 6px 11px);
 }
 
 .app-done-facts dt {
@@ -136,6 +143,7 @@
 
 .app-done-chip {
   display: inline-block;
+  white-space: nowrap;
   border-radius: 9999px;
   background: #fff4dc;
   padding: 0.15rem 0.55rem;
@@ -205,6 +213,20 @@
   border: 1px solid var(--app-border);
   background: var(--app-surface);
   padding: 0.15rem 1rem;
+}
+
+.app-done-qr {
+  margin-top: 0.6rem;
+  border-radius: 1rem;
+  border: 1px solid var(--app-border);
+  padding: 0.85rem 1rem;
+}
+
+.app-done-qr summary {
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--app-primary);
 }
 
 /* Invitación a seguir la cuenta: discreta, después de los botones del pedido. */

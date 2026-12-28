@@ -103,6 +103,8 @@ export class CartService {
     }));
 
     if (!items.length) {
+      // Lo único que había se agotó: que no quede en el pedido.
+      this.orderState.setItems([]);
       return false;
     }
 

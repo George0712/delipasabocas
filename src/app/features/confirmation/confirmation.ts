@@ -4,27 +4,39 @@ import {
   Component,
   computed,
   inject,
+  input,
   OnInit,
+  signal,
 } from '@angular/core';
 import { Router } from '@angular/router';
 
-import { OrderStateService } from '../../core/services/order-state.service';
+import { BusinessSettings } from '../../core/models/business-settings.model';
+import { BusinessSettingsService } from '../../core/services/business-settings.service';
+import { ConfirmedOrder, OrderStateService } from '../../core/services/order-state.service';
+import { OrderService } from '../../core/services/order.service';
 import { CampaignSkinService } from '../../core/services/campaign-skin.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
 import { CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
 import { CopyField } from '../../shared/components/copy-field/copy-field';
+import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { formatFriendlyDate, formatTime12 } from '../../shared/utils/format';
 import { whatsappConfirmationReceiptMessage } from '../../shared/utils/whatsapp-messages';
 import { launchConfetti } from '../../shared/utils/confetti';
+import {
+  findPendingPayment,
+  forgetPendingPayment,
+  readPendingPayments,
+  savePendingPayment,
+} from '../../shared/utils/pending-payments';
 import { rememberOrder } from '../../shared/utils/recent-orders';
 import { environment } from '../../../environments/environment';
 
 @Component({
   selector: 'app-confirmation',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CampaignGarland, CampaignParticles, CopPipe, CopyField, WhatsappButton],
+  imports: [CampaignGarland, CampaignParticles, CopPipe, CopyField, QrImage, WhatsappButton],
   styleUrl: './confirmation.css',
   template: `
     <main class="app-shell app-page app-done">
@@ -44,14 +56,19 @@ import { environment } from '../../../environments/environment';
             ¡Gracias por tu <em>pedido</em>!
           }
         </h1>
-        <p class="app-done-lead animate-fade-up">Lo preparamos apenas confirmemos tu pago. Te escribimos por WhatsApp.</p>
+        <p class="app-done-lead animate-fade-up">{{
+          sent()
+            ? 'Ya quedó guardado. Apenas revisemos tu comprobante te avisamos por WhatsApp.'
+            : 'Ya quedó guardado. Ahora paga y envíanos el comprobante para empezar a prepararlo.'
+        }}</p>
       </header>
 
       <div class="app-container px-4 pb-12">
         <!-- Tiquete del pedido -->
         <section class="app-done-ticket animate-fade-up" aria-label="Resumen del pedido">
-          <app-copy-field label="Número de pedido" [value]="order()?.orderNumber ?? ''" [display]="'#' + (order()?.orderNumber ?? '')" />
-          <div class="app-done-cut" aria-hidden="true"></div>
+          <div class="app-done-stub">
+            <app-copy-field label="Número de pedido" [value]="order()?.orderNumber ?? ''" [display]="'#' + (order()?.orderNumber ?? '')" />
+          </div>
           <dl class="app-done-facts">
             <div>
               <dt>Entrega</dt>
@@ -61,7 +78,7 @@ import { environment } from '../../../environments/environment';
             <div>
               <dt>Total</dt>
               <dd>{{ order()?.total | cop }}</dd>
-              <dd class="app-done-sub"><span class="app-done-chip">Pago por verificar</span></dd>
+              <dd class="app-done-sub"><span class="app-done-chip">Pendiente de pago</span></dd>
             </div>
           </dl>
         </section>
@@ -71,20 +88,39 @@ import { environment } from '../../../environments/environment';
         <ol class="app-done-steps">
           <li>
             <p class="app-done-step">Paga {{ order()?.total | cop }} por {{ method() }}</p>
-            <p class="app-done-note">Si ya pagaste, sigue al paso 2.</p>
-            <div class="app-done-pay">
-              @if (order()?.paymentMethod === 'bancolombia') {
-                <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(account())" [display]="account()" />
-              } @else {
-                <app-copy-field label="Número Nequi" [value]="digits(account())" />
+            <p class="app-done-note">Si ya pagaste, sigue al paso 2.@if (returning()) { Si te confirmamos otro valor por WhatsApp, paga ese.}@if (order()?.totalDiffers) { Este es el total con el que quedó guardado tu pedido.}</p>
+            @if (business(); as account) {
+              <div class="app-done-pay">
+                @if (order()?.paymentMethod === 'bancolombia') {
+                  <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(account.bancolombiaAccount)" [display]="account.bancolombiaAccount" />
+                  <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ account.bancolombiaHolder }}</p>
+                } @else {
+                  <app-copy-field label="Número Nequi" [value]="digits(account.nequi)" />
+                }
+                <app-copy-field label="Valor a pagar" [value]="'' + (order()?.total ?? 0)" [display]="(order()?.total | cop) ?? ''" />
+              </div>
+              @if (order()?.paymentMethod === 'nequi') {
+                <details class="app-done-qr">
+                  <summary>¿Pagas desde otro celular? Ver código QR</summary>
+                  <app-qr-image class="mt-3 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
+                </details>
               }
-              <app-copy-field label="Valor a pagar" [value]="'' + (order()?.total ?? 0)" [display]="(order()?.total | cop) ?? ''" />
-            </div>
+            } @else if (businessFailed()) {
+              <div class="app-done-pay !p-4 text-center" role="alert">
+                <p class="app-text text-sm font-semibold">No pudimos cargar los datos de pago</p>
+                <p class="app-text-muted mt-1 text-xs">Tu pedido está guardado. Revisa tu conexión y vuelve a intentarlo.</p>
+                <button type="button" (click)="loadBusiness()" class="app-btn-soft mt-3 w-full">Reintentar</button>
+              </div>
+            } @else {
+              <div class="app-done-pay !py-8 text-center" role="status">
+                <p class="app-text-muted text-sm">Cargando los datos de pago…</p>
+              </div>
+            }
           </li>
           <li>
             <p class="app-done-step">Envíanos el comprobante</p>
             <p class="app-done-note">Así verificamos tu pago más rápido.</p>
-            <app-whatsapp-button class="mt-3 block" label="Enviar comprobante por WhatsApp" [fullWidth]="true" [message]="receiptMessage()" />
+            <app-whatsapp-button class="mt-3 block" label="Enviar comprobante por WhatsApp" [fullWidth]="true" [message]="receiptMessage()" (click)="receiptSent()" />
           </li>
           <li>
             <p class="app-done-step">Lo preparamos y te lo llevamos</p>
@@ -113,9 +149,31 @@ export class Confirmation implements OnInit {
   private readonly router = inject(Router);
   private readonly orderState = inject(OrderStateService);
 
-  readonly order = this.orderState.confirmedOrder;
-  /** La misma cuenta que el cliente vio al pagar. */
-  readonly account = computed(() => this.order()?.paymentAccount ?? '');
+  private readonly orderService = inject(OrderService);
+  private readonly settingsService = inject(BusinessSettingsService);
+
+  /** `?pedido=DPB-123456`: volver a los datos de pago de un pedido de este celular. */
+  readonly pedido = input<string>();
+
+  /** Recién confirmado o, si el celular cerró la tienda, el que quedó por pagar. */
+  readonly order = computed<ConfirmedOrder | null>(() => {
+    const number = this.pedido();
+    const fresh = this.orderState.confirmedOrder();
+    if (fresh && (!number || fresh.orderNumber === number)) {
+      return fresh;
+    }
+    return number ? findPendingPayment(number) : (readPendingPayments()[0] ?? null);
+  });
+
+  /** Volvió después: el valor es el de cuando pidió y el negocio pudo corregirlo. */
+  readonly returning = computed(() => !!this.pedido() || this.order() !== this.orderState.confirmedOrder());
+  /** Ya abrió WhatsApp para enviar el comprobante. */
+  readonly sent = signal(false);
+
+  protected readonly nequiQrImage = environment.business.nequiQrImage;
+  /** Datos de pago del negocio. Sin ellos no se muestra ninguna cuenta. */
+  readonly business = signal<BusinessSettings | null>(null);
+  readonly businessFailed = signal(false);
 
   readonly firstName = computed(() => this.order()?.customerName?.trim().split(/\s+/)[0] ?? '');
   readonly method = computed(() => (this.order()?.paymentMethod === 'bancolombia' ? 'Bancolombia' : 'Nequi'));
@@ -140,7 +198,7 @@ export class Confirmation implements OnInit {
 
   constructor() {
     afterNextRender(() => {
-      if (this.order()) {
+      if (this.orderState.confirmedOrder() && !this.pedido()) {
         launchConfetti();
       }
     });
@@ -153,6 +211,42 @@ export class Confirmation implements OnInit {
       return;
     }
     rememberOrder(number);
+    this.sent.set(findPendingPayment(number)?.receiptSent === true);
+    void this.loadBusiness();
+    if (this.returning()) {
+      void this.checkStillUnpaid(number);
+    }
+  }
+
+  async loadBusiness(): Promise<void> {
+    this.businessFailed.set(false);
+    try {
+      this.business.set(await this.settingsService.refresh());
+    } catch (err) {
+      console.error('No se pudieron cargar los datos de pago', err);
+      this.businessFailed.set(true);
+    }
+  }
+
+  /** Volvió después: si ya se pagó o se canceló, no se le pide pagar otra vez. */
+  private async checkStillUnpaid(number: string): Promise<void> {
+    try {
+      const status = (await this.orderService.getStatusByNumber(number))?.status;
+      if (status !== 'pending_payment') {
+        forgetPendingPayment(number);
+        this.router.navigate(['/seguimiento', number], { replaceUrl: true });
+      }
+    } catch {
+      /* Sin conexión: se queda con lo que guardó el celular. */
+    }
+  }
+
+  receiptSent(): void {
+    this.sent.set(true);
+    const pending = findPendingPayment(this.order()?.orderNumber ?? '');
+    if (pending) {
+      savePendingPayment({ ...pending, receiptSent: true });
+    }
   }
 
   digits(value: string): string {

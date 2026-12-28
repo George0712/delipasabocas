@@ -589,7 +589,8 @@ export class Delivery implements OnInit {
    */
   private async revalidateCoupon(): Promise<void> {
     const applied = this.orderState.coupon();
-    if (!applied) {
+    // Con un envío sin respuesta el cupón puede salir usado por ese mismo pedido.
+    if (!applied || this.orderState.hasOpenAttempt()) {
       return;
     }
     try {

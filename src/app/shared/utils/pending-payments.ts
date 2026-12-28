@@ -1,0 +1,64 @@
+import { PaymentMethod } from '../../core/models/order.model';
+
+/**
+ * Pedidos de este dispositivo que faltan por pagar. Al cambiar a la app del
+ * banco el celular puede cerrar la tienda: con esto el cliente vuelve y
+ * encuentra cuánto y por dónde pagar. No guarda datos personales; la cuenta
+ * tampoco, siempre se lee de Ajustes.
+ */
+export interface PendingPayment {
+  orderNumber: string;
+  total: number;
+  deliveryDate: string;
+  deliveryTime: string;
+  paymentMethod: PaymentMethod;
+  /** Ya abrió WhatsApp para enviar el comprobante: no se le insiste en el inicio. */
+  receiptSent?: boolean;
+}
+
+const KEY = 'delisana.pending-payments';
+const MAX = 3;
+
+function isPending(value: unknown): value is PendingPayment {
+  const v = value as Partial<PendingPayment> | null;
+  return (
+    typeof v?.orderNumber === 'string' &&
+    typeof v.total === 'number' &&
+    typeof v.deliveryDate === 'string' &&
+    typeof v.deliveryTime === 'string' &&
+    (v.paymentMethod === 'nequi' || v.paymentMethod === 'bancolombia')
+  );
+}
+
+function write(list: PendingPayment[]): void {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(list.slice(0, MAX)));
+  } catch {
+    /* Almacenamiento no disponible (modo privado): se omite. */
+  }
+}
+
+/** Del más reciente al más antiguo, sin los que ya pasaron su día de entrega. */
+export function readPendingPayments(): PendingPayment[] {
+  try {
+    const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
+    const now = new Date();
+    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+    return Array.isArray(raw) ? raw.filter(isPending).filter((p) => p.deliveryDate >= today) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function findPendingPayment(orderNumber: string): PendingPayment | null {
+  return readPendingPayments().find((p) => p.orderNumber === orderNumber) ?? null;
+}
+
+export function savePendingPayment(payment: PendingPayment): void {
+  write([payment, ...readPendingPayments().filter((p) => p.orderNumber !== payment.orderNumber)]);
+}
+
+/** El pedido se pagó, se canceló o ya no existe. */
+export function forgetPendingPayment(orderNumber: string): void {
+  write(readPendingPayments().filter((p) => p.orderNumber !== orderNumber));
+}

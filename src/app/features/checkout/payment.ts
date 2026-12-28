@@ -5,80 +5,48 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
-import { Router } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 
-import { environment } from '../../../environments/environment';
-import { BusinessSettings } from '../../core/models/business-settings.model';
 import { Order, PaymentMethod } from '../../core/models/order.model';
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CouponProblem } from '../../core/models/coupon.model';
 import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
-import { OrderRejectedError, OrderService, ServerPrices } from '../../core/services/order.service';
+import { OrderRejectedError, OrderService, OrderUnconfirmedError, ServerPrices } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
-import { CopyField } from '../../shared/components/copy-field/copy-field';
-import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
 import { isFryServiceItem } from '../../shared/utils/format';
+import { savePendingPayment } from '../../shared/utils/pending-payments';
 import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messages';
 
 @Component({
   selector: 'app-payment',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, CopyField, FlowHeader, QrImage, WhatsappButton],
+  imports: [CopPipe, FlowHeader, RouterLink, WhatsappButton],
   template: `
     <div class="app-shell app-page">
     <app-flow-header title="Pago" [step]="3" />
 
     <main class="app-container px-4 pb-56 pt-4">
-      <h2 class="app-heading mb-1 text-lg">Realiza tu pago</h2>
-      <p class="app-subheading mb-3">Copia los datos, paga desde tu app y vuelve para confirmar el pedido.</p>
+      <h2 class="app-heading mb-1 text-lg">¿Cómo vas a pagar?</h2>
+      <p class="app-subheading mb-3">Confirma tu pedido y enseguida te damos los datos para pagar.</p>
 
       <div class="grid grid-cols-2 gap-3" role="group" aria-label="Medio de pago">
         @for (method of methods; track method.id) {
-          <button type="button" (click)="selectMethod(method.id)" class="app-chip" [class.app-chip-active]="selected() === method.id" [attr.aria-pressed]="selected() === method.id">
+          <button type="button" [disabled]="submitting()" (click)="selectMethod(method.id)" class="app-chip" [class.app-chip-active]="selected() === method.id" [attr.aria-pressed]="selected() === method.id">
             {{ method.label }}
           </button>
         }
       </div>
 
-      @if (business(); as account) {
-        <div class="app-card mt-5 px-4 py-2">
-          @if (selected() === 'nequi') {
-            <app-copy-field label="Número Nequi" [value]="digits(account.nequi)" />
-          } @else {
-            <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(account.bancolombiaAccount)" [display]="account.bancolombiaAccount" />
-            <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ account.bancolombiaHolder }}</p>
-          }
-          <app-copy-field label="Valor a pagar" [value]="'' + orderState.total()" [display]="(orderState.total() | cop) ?? ''" />
-        </div>
-
-        @if (selected() === 'nequi') {
-          <details class="app-pay-qr mt-3">
-            <summary>¿Pagas desde otro celular? Ver código QR</summary>
-            <app-qr-image class="mt-3 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
-          </details>
-        }
-      } @else if (businessFailed()) {
-        <div class="app-card mt-5 p-4 text-center" role="alert">
-          <p class="app-text text-sm font-semibold">No pudimos cargar los datos de pago</p>
-          <p class="app-text-muted mt-1 text-xs">Revisa tu conexión y vuelve a intentarlo.</p>
-          <button type="button" (click)="loadBusiness()" class="app-btn-soft mt-3 w-full">Reintentar</button>
-        </div>
-      } @else {
-        <div class="app-card mt-5 px-4 py-8 text-center" role="status">
-          <p class="app-text-muted text-sm">Cargando los datos de pago…</p>
-        </div>
-      }
-
       <ol class="app-pay-steps mt-6">
-        <li><span>Paga <b class="app-text">{{ orderState.total() | cop }}</b> desde tu app de {{ selected() === 'nequi' ? 'Nequi' : 'Bancolombia' }}.</span></li>
-        <li><span>Vuelve y toca <b class="app-text">Realizar pedido</b>.</span></li>
-        <li><span>Envíanos el comprobante por WhatsApp desde la confirmación.</span></li>
+        <li><span>Toca <b class="app-text">Confirmar pedido</b> y queda guardado con su número.</span></li>
+        <li><span>Paga <b class="app-text">{{ orderState.total() | cop }}</b> por {{ selected() === 'nequi' ? 'Nequi' : 'Bancolombia' }} con los datos que te mostramos.</span></li>
+        <li><span>Envíanos el comprobante por WhatsApp y empezamos a prepararlo.</span></li>
       </ol>
     </main>
 
@@ -109,9 +77,13 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
         <span>Total</span>
         <span class="tabular-nums">{{ orderState.total() | cop }}</span>
       </div>
-      <button type="button" [disabled]="submitting() || !business()" (click)="placeOrder()" class="app-btn-primary w-full">
-        {{ submitting() ? 'Enviando...' : 'Realizar pedido' }}
-      </button>
+      @if (orderState.hasItems()) {
+        <button type="button" [disabled]="submitting()" (click)="placeOrder()" class="app-btn-primary w-full">
+          {{ submitting() ? 'Enviando...' : 'Confirmar pedido' }}
+        </button>
+      } @else {
+        <a routerLink="/" class="app-btn-primary w-full">Volver al menú</a>
+      }
       @if (error()) {
         <p class="text-center text-xs text-red-600" role="alert">{{ error() }}</p>
       }
@@ -121,17 +93,6 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
     </div>
   `,
   styles: `
-    .app-pay-qr {
-      border-radius: 1rem;
-      border: 1px solid var(--app-border);
-      padding: 0.85rem 1rem;
-    }
-    .app-pay-qr summary {
-      cursor: pointer;
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--app-primary);
-    }
     .app-pay-steps {
       display: grid;
       gap: 0.6rem;
@@ -181,16 +142,12 @@ export class Payment implements OnInit {
   private readonly router = inject(Router);
   protected readonly orderState = inject(OrderStateService);
 
-  readonly nequiQrImage = environment.business.nequiQrImage;
-  /** Datos de pago del negocio. Sin ellos no se muestra ninguna cuenta. */
-  readonly business = signal<BusinessSettings | null>(null);
-  readonly businessFailed = signal(false);
   readonly methods: { id: PaymentMethod; label: string }[] = [
     { id: 'nequi', label: 'Nequi' },
     { id: 'bancolombia', label: 'Bancolombia' },
   ];
 
-  readonly selected = signal<PaymentMethod>('nequi');
+  readonly selected = this.orderState.paymentMethod;
   readonly submitting = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -199,29 +156,10 @@ export class Payment implements OnInit {
       this.router.navigate(['/']);
       return;
     }
-
-    void this.loadBusiness();
-  }
-
-  /** Siempre se leen al entrar: la cuenta pudo cambiar con la tienda abierta. */
-  async loadBusiness(): Promise<void> {
-    this.businessFailed.set(false);
-    try {
-      this.business.set(await this.settingsService.refresh());
-    } catch (err) {
-      console.error('No se pudieron cargar los datos de pago', err);
-      this.businessFailed.set(true);
-    }
   }
 
   selectMethod(method: PaymentMethod): void {
-    this.selected.set(method);
     this.orderState.setPaymentMethod(method);
-  }
-
-  /** Solo los dígitos: así los piden Nequi y Bancolombia al pegar. */
-  digits(value: string): string {
-    return value.replace(/\D/g, '');
   }
 
   supportMessage(): string {
@@ -234,44 +172,11 @@ export class Payment implements OnInit {
 
   async placeOrder(): Promise<void> {
     const delivery = this.orderState.delivery();
-    const business = this.business();
     if (!delivery) {
       this.router.navigate(['/']);
       return;
     }
-    if (!business) {
-      return;
-    }
-    if (!isDeliveryDateAllowed(delivery.deliveryDate)) {
-      // Se quedó en esta pantalla hasta después de medianoche: que elija otro día.
-      this.router.navigate(['/entrega']);
-      return;
-    }
-
-    this.submitting.set(true);
-    this.error.set(null);
-
-    // El cupón se confirma con el celular justo antes de pedir: así el
-    // servidor sabe que este número puede usarlo.
-    const coupon = this.orderState.shippingDiscount() > 0 ? this.orderState.coupon() : null;
-    if (coupon) {
-      try {
-        const check = await this.coupons.check(coupon.code, this.orderState.subtotal(), delivery.customerPhone);
-        if (!check.valid) {
-          this.orderState.setCoupon(null);
-          this.error.set(
-            `${couponProblemMessage(check.reason, check.minSubtotal)} Quitamos el cupón: revisa el total y vuelve a intentarlo.`,
-          );
-          this.submitting.set(false);
-          return;
-        }
-      } catch (err) {
-        // Sin conexión: el pedido de abajo fallará con su propio mensaje.
-        console.warn('No se pudo confirmar el cupón', err);
-      }
-    }
-
-    const order: Order = {
+    const attempt = this.orderState.startAttempt({
       customerName: delivery.customerName,
       customerPhone: delivery.customerPhone,
       address: delivery.address,
@@ -289,27 +194,72 @@ export class Payment implements OnInit {
       // Sin domicilio que regalar el cupón no se envía (no gasta un uso).
       couponCode: this.orderState.shippingDiscount() > 0 ? (this.orderState.coupon()?.code ?? null) : null,
       deliveryPoint: this.orderState.shippingPoint(),
-    };
+    });
+    const order = attempt.order;
+
+    if (!attempt.retry && !isDeliveryDateAllowed(order.deliveryDate)) {
+      // Se quedó en esta pantalla hasta después de medianoche: que elija otro
+      // día. Al reenviar no: el pedido pudo quedar guardado antes.
+      this.orderState.endAttempt();
+      this.router.navigate(['/entrega']);
+      return;
+    }
+
+    this.submitting.set(true);
+    this.error.set(null);
+
+    // El cupón se confirma con el celular justo antes de pedir: así el
+    // servidor sabe que este número puede usarlo. Al reenviar no: si el pedido
+    // quedó guardado, el cupón ya sale como usado.
+    const coupon = this.orderState.shippingDiscount() > 0 ? this.orderState.coupon() : null;
+    if (coupon && !attempt.retry) {
+      try {
+        const check = await this.coupons.check(coupon.code, this.orderState.subtotal(), delivery.customerPhone);
+        if (!check.valid) {
+          this.orderState.setCoupon(null);
+          this.orderState.endAttempt();
+          this.error.set(
+            `${couponProblemMessage(check.reason, check.minSubtotal)} Quitamos el cupón: revisa el total y vuelve a intentarlo.`,
+          );
+          this.submitting.set(false);
+          return;
+        }
+      } catch (err) {
+        console.warn('No se pudo confirmar el cupón', err);
+        this.orderState.endAttempt();
+        this.error.set('No pudimos confirmar tu cupón y no se registró nada. Revisa tu conexión e inténtalo de nuevo.');
+        this.submitting.set(false);
+        return;
+      }
+    }
 
     try {
       // El servidor crea el pedido de forma atómica y devuelve el número
       // real (el mismo que queda guardado). No se generan números locales.
-      const orderNumber = await this.orderService.createOrder(order);
-      this.orderState.setConfirmedOrder({
+      const orderNumber = await this.orderService.createOrder(order, attempt.id);
+      const confirmed = {
         orderNumber,
         total: order.total,
         deliveryDate: order.deliveryDate,
         deliveryTime: order.deliveryTime,
-        paymentMethod: order.paymentMethod,
+        paymentMethod: order.paymentMethod ?? this.selected(),
+      };
+      savePendingPayment(confirmed);
+      this.orderState.setConfirmedOrder({
+        ...confirmed,
         customerName: order.customerName,
-        paymentAccount:
-          order.paymentMethod === 'bancolombia' ? business.bancolombiaAccount : business.nequi,
+        totalDiffers: order.total !== this.orderState.total(),
       });
       // Limpiar el pedido en curso para que el siguiente empiece en blanco.
       this.orderState.clearCart();
       this.router.navigate(['/confirmacion']);
     } catch (err) {
       console.error('No se pudo registrar el pedido:', err);
+      if (err instanceof OrderUnconfirmedError) {
+        this.error.set('No pudimos confirmar si tu pedido quedó guardado. Revisa tu conexión y toca de nuevo: no se duplica.');
+        return;
+      }
+      this.orderState.endAttempt();
       if (err instanceof OrderRejectedError && err.reason === 'delivery_date_too_soon') {
         this.router.navigate(['/entrega']);
       } else if (err instanceof OrderRejectedError && err.reason === 'coupon_invalid') {
@@ -321,13 +271,14 @@ export class Payment implements OnInit {
       } else if (err instanceof OrderRejectedError && err.reason === 'price_changed') {
         await this.applyServerPrices(err.serverPrices());
       } else if (err instanceof OrderRejectedError && err.reason === 'product_unavailable') {
-        await this.refreshCart();
-        if (!this.orderState.hasItems()) {
-          this.router.navigate(['/']);
-          return;
-        }
+        const updated = await this.refreshCart();
+        const gone = `“${err.detail ?? 'Un producto'}” ya no está disponible`;
         this.error.set(
-          `“${err.detail ?? 'Un producto'}” ya no está disponible y lo quitamos de tu pedido. Revisa el total y confírmalo de nuevo.`,
+          !updated
+            ? `${gone}. Revisa tu conexión y toca de nuevo para quitarlo de tu pedido.`
+            : this.orderState.hasItems()
+              ? `${gone} y lo quitamos de tu pedido. Revisa el total y confírmalo de nuevo.`
+              : `${gone} y era lo único de tu pedido. No se registró nada: elige otro del menú.`,
         );
       } else if (err instanceof OrderRejectedError && err.reason === 'too_many_pending') {
         this.error.set(
@@ -339,7 +290,7 @@ export class Payment implements OnInit {
         this.error.set('Revisa los datos de tu pedido e inténtalo de nuevo.');
       } else {
         this.error.set(
-          'No pudimos registrar tu pedido. Verifica tu conexión e inténtalo de nuevo.',
+          'No pudimos registrar tu pedido. Inténtalo de nuevo o escríbenos por WhatsApp.',
         );
       }
     } finally {
@@ -348,9 +299,14 @@ export class Payment implements OnInit {
   }
 
   /** Vuelve a armar el pedido con los precios y ajustes actuales del negocio. */
-  private async refreshCart(): Promise<void> {
+  private async refreshCart(): Promise<boolean> {
     await Promise.all([this.catalog.reload(), this.settingsService.refresh().catch(() => undefined)]);
+    // Sin señal el catálogo llega vacío: no se borra el pedido por eso.
+    if (this.catalog.products().length === 0) {
+      return false;
+    }
     this.cart.commit();
+    return true;
   }
 
   /**
