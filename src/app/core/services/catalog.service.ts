@@ -125,7 +125,8 @@ export class CatalogService {
     ]);
     // Sin productos se muestra "Muy pronto" por línea: nunca un catálogo de ejemplo.
     this._products.set(products ?? (keep ? this._products() : []));
-    this._campaigns.set(campaigns ?? (keep ? this._campaigns() : []));
+    // Sin las campañas, sus combos desaparecerían del pedido que se está armando.
+    this._campaigns.set(campaigns ?? this._campaigns());
     this._failed.set(products === null && this._products().length === 0);
     this.incomplete = products === null || campaigns === null;
     this._today.set(todayIso());

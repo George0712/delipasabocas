@@ -38,6 +38,8 @@ export class AdminOrdersStore {
   private inFlight: Promise<void> | null = null;
   /** Llegó un cambio mientras se cargaba: hay que cargar otra vez al terminar. */
   private reloadQueued = false;
+  /** El tiempo real estuvo caído: los pedidos nuevos de la próxima carga no han sonado. */
+  private announceNew = false;
   private lastLoad = 0;
   /** Hace cuánto se cambió el estado de un pedido (o 0); ver isBusy. */
   private lastWriteAt = 0;
@@ -95,7 +97,10 @@ export class AdminOrdersStore {
   /** Empieza a escuchar cambios en vivo y carga la lista si hace falta. */
   start(): void {
     if (!this.stopLive) {
-      const stopChanges = this.notify.onChange(() => void this.load(true));
+      const stopChanges = this.notify.onChange((change) => {
+        this.announceNew ||= change.eventType === 'RESYNC';
+        void this.load(true);
+      });
       document.addEventListener('visibilitychange', this.onVisible);
       window.addEventListener('online', this.onOnline);
       this.stopLive = () => {
@@ -115,6 +120,7 @@ export class AdminOrdersStore {
     this.generation += 1;
     this.inFlight = null;
     this.reloadQueued = false;
+    this.announceNew = false;
     this.lastLoad = 0;
     this.orders.set([]);
     this.loaded.set(false);
@@ -149,6 +155,7 @@ export class AdminOrdersStore {
         }
         const ids = new Set(page.orders.map((o) => o.id));
         this.extras = this.extras.filter((o) => !ids.has(o.id));
+        this.announceMissed(page.orders);
         this.orders.set([...page.orders, ...this.extras]);
         this.historyCounts.set(page.historyCounts);
         this.historyLoaded.set(page.historyLoaded);
@@ -181,6 +188,28 @@ export class AdminOrdersStore {
       });
     this.inFlight = request;
     return request;
+  }
+
+  /** Avisa (sonido y aviso en pantalla) de los pedidos que el tiempo real no trajo. */
+  private announceMissed(fresh: Order[]): void {
+    if (!this.announceNew) {
+      return;
+    }
+    this.announceNew = false;
+    if (!this.loaded()) {
+      return;
+    }
+    const known = new Set(this.orders().map((o) => o.id));
+    for (const order of fresh) {
+      if (order.id && order.status === 'pending_payment' && !known.has(order.id)) {
+        this.notify.showFromPush({
+          id: order.id,
+          orderNumber: order.orderNumber ?? '',
+          customerName: order.customerName,
+          total: order.total,
+        });
+      }
+    }
   }
 
   /** Trae otra tanda del historial. */

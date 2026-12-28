@@ -72,7 +72,14 @@ export class AuthService {
   }
 
   async signOut(): Promise<void> {
-    await this.supabase.client.auth.signOut();
+    const { error } = await this.supabase.client.auth.signOut();
+    if (error) {
+      // Sin señal supabase-js conserva la sesión guardada y el panel se
+      // volvería a abrir solo: se borra de este dispositivo.
+      Object.keys(localStorage)
+        .filter((key) => /^sb-.+-auth-token$/.test(key))
+        .forEach((key) => localStorage.removeItem(key));
+    }
     this._session.set(null);
     this.adminCheck = null;
   }

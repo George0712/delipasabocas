@@ -44,7 +44,7 @@ export class OrderLiveService {
             resync();
           }
           down = false;
-        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
           down = true;
         }
       });
