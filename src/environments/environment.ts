@@ -2,15 +2,12 @@ export const environment = {
   production: true,
   supabaseUrl: 'https://ugeywpbymtwojvrcjcdz.supabase.co',
   supabaseAnonKey: 'sb_publishable_miOKonGtvzkYmaL4jtWqOA_Xjo1kDZW',
-  whatsappNumber: '573184305407',
   /** Perfil de Instagram: botón «Síguenos» en el inicio y en la confirmación. */
   instagramUrl: 'https://www.instagram.com/delisana.pasabocas',
+  /** Nequi, Bancolombia y WhatsApp no van aquí: solo salen de Ajustes (business_settings). */
   business: {
     name: 'DelisAna',
     city: 'Malambo, Atlántico',
-    nequi: '3184305407',
-    bancolombiaAccount: '123 456 78910',
-    bancolombiaHolder: 'Deli Pasabocas',
     /** Ruta del QR de Nequi en /public (usa PNG recortado solo al código). */
     nequiQrImage: '/nequi-qr2.jpeg',
     /** Picadas fritas (fiestas): valor por cada 100 und o fracción. */

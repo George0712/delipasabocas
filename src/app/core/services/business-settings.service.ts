@@ -12,37 +12,42 @@ import { SupabaseService } from './supabase.service';
 
 const TABLE = 'business_settings';
 const ROW_ID = 1;
+/** Tope con sus reintentos: con mala señal, mejor avisar que dejar al cliente esperando. */
+const TIMEOUT_MS = 8000;
 
 @Injectable({ providedIn: 'root' })
 export class BusinessSettingsService {
   private readonly supabase = inject(SupabaseService);
 
-  readonly whatsappNumber = signal(environment.whatsappNumber);
+  /** Vacío hasta que cargan los ajustes: nunca un número de respaldo. */
+  readonly whatsappNumber = signal('');
   readonly shippingConfig = signal<ShippingConfig>(
     environment.business.shipping,
   );
   readonly fryingConfig = signal<FryingConfig>(environment.business.frying);
 
   constructor() {
-    void this.get()
-      .then((settings) => this.applyToCache(settings))
-      .catch(() => undefined);
+    const load = () => void this.refresh().catch(() => undefined);
+    load();
+    // Abrió la tienda sin señal: al volver, aparecen los botones de WhatsApp.
+    window.addEventListener('online', () => {
+      if (!this.whatsappNumber()) {
+        load();
+      }
+    });
   }
 
-  /** Vuelve a leer los ajustes (por ejemplo, el valor de freír cambió). */
-  async refresh(): Promise<void> {
-    this.applyToCache(await this.get());
-  }
-
-  private fallback(): BusinessSettings {
-    return {
-      nequi: environment.business.nequi,
-      bancolombiaAccount: environment.business.bancolombiaAccount,
-      bancolombiaHolder: environment.business.bancolombiaHolder,
-      whatsappNumber: environment.whatsappNumber,
-      shipping: environment.business.shipping,
-      frying: environment.business.frying,
-    };
+  /**
+   * Vuelve a leer los ajustes y los devuelve. Si no se pueden leer, falla:
+   * quien muestre datos de pago debe avisar, no inventar otros.
+   */
+  async refresh(): Promise<BusinessSettings> {
+    const settings = await this.get();
+    if (!settings) {
+      throw new Error('El negocio todavía no tiene ajustes guardados.');
+    }
+    this.applyToCache(settings);
+    return settings;
   }
 
   private applyToCache(settings: BusinessSettings): void {
@@ -55,20 +60,19 @@ export class BusinessSettingsService {
     return value.replace(/\D/g, '');
   }
 
-  async get(): Promise<BusinessSettings> {
+  /** Los ajustes guardados, o `null` si todavía no hay. */
+  async get(): Promise<BusinessSettings | null> {
     const { data, error } = await this.supabase.client
       .from(TABLE)
       .select('*')
       .eq('id', ROW_ID)
+      .abortSignal(AbortSignal.timeout(TIMEOUT_MS))
       .maybeSingle();
 
     if (error) {
       throw new Error(error.message);
     }
-    if (!data) {
-      return this.fallback();
-    }
-    return mapBusinessSettingsRow(data as BusinessSettingsRow);
+    return data ? mapBusinessSettingsRow(data as BusinessSettingsRow) : null;
   }
 
   async save(settings: BusinessSettings): Promise<BusinessSettings> {
