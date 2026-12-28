@@ -64,7 +64,6 @@ export interface BusinessSettingsRow {
   shipping_soledad_cost?: number | null;
   shipping_far_cost?: number | null;
   fry_price_per_100?: number | null;
-  fry_min_units?: number | null;
   updated_at?: string;
 }
 

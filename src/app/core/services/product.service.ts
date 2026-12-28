@@ -33,14 +33,6 @@ export class ProductService {
     return (data as ProductRow[]).map(mapProductRow);
   }
 
-  async getAvailableTrays(): Promise<Product[]> {
-    return this.getAvailable('tray');
-  }
-
-  async getAvailableCombos(): Promise<Product[]> {
-    return this.getAvailable('combo');
-  }
-
   async getAll(kind?: ProductKind): Promise<Product[]> {
     let query = this.supabase.client
       .from(this.table)

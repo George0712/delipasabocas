@@ -102,7 +102,7 @@ export class CampaignService {
     return mapCampaignRow(data as CampaignRow);
   }
 
-  /** Borra la campaña; sus combos quedan sin campaña (on delete set null). */
+  /** Borra una campaña pausada o finalizada; la base oculta sus combos (20261217). */
   async remove(id: string): Promise<void> {
     const { error } = await this.supabase.client.from(TABLE).delete().eq('id', id);
     if (error) {

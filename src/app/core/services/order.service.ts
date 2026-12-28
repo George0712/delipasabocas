@@ -309,11 +309,7 @@ export class OrderService {
       }
       return;
     }
-    // PGRST202: aún no se corrió la migración 20261213; se usa el camino anterior.
-    if (error.code !== 'PGRST202') {
-      throw new Error(error.message);
-    }
-    await this.updateStatusLegacy(orderId, status, from);
+    throw new Error(error.message);
   }
 
   /**
@@ -344,33 +340,6 @@ export class OrderService {
     }
     if (data !== true) {
       throw new OrderChangedError();
-    }
-  }
-
-  private async updateStatusLegacy(orderId: string, status: OrderStatus, from?: OrderStatus): Promise<void> {
-    let query = this.supabase.client.from('orders').update({ status }).eq('id', orderId);
-    if (from) {
-      query = query.eq('status', from);
-    }
-    const { data, error } = await query.select('id');
-
-    if (error) {
-      throw new Error(error.message);
-    }
-    if (!data || data.length === 0) {
-      throw new OrderChangedError();
-    }
-
-    await this.supabase.client
-      .from('status_history')
-      .insert({ order_id: orderId, status });
-
-    // Avanzar a "Pago validado" deja el pago verificado.
-    if (status === 'payment_validated') {
-      await this.supabase.client
-        .from('payments')
-        .update({ validated: true, validated_at: new Date().toISOString() })
-        .eq('order_id', orderId);
     }
   }
 

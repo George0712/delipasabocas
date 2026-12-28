@@ -151,13 +151,15 @@ Servicios utilizados:
 
 ## Hosting
 
-Frontend:
+Frontend y función de avisos push:
 
-- Cloudflare Pages
+- Netlify (sitio `delisana`). Fusionar un PR no publica: se hace desde `main`
+  actualizado con `npm run deploy`.
 
 Backend:
 
-- Supabase
+- Supabase. Los cambios de la base están en `supabase/migrations/` y se
+  corren a mano, en orden, en el SQL Editor.
 
 ## Control de versiones
 
