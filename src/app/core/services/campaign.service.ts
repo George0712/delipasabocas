@@ -28,6 +28,9 @@ function campaignError(error: { code?: string; message: string }): Error {
   return error.code === EXCLUSION_VIOLATION ? new CampaignOverlapError() : new Error(error.message);
 }
 
+/** Con mala señal la tienda no espera sin fin (igual que los productos). */
+const STOREFRONT_TIMEOUT_MS = 12_000;
+
 @Injectable({ providedIn: 'root' })
 export class CampaignService {
   private readonly supabase = inject(SupabaseService);
@@ -45,7 +48,8 @@ export class CampaignService {
       .eq('active', true)
       .gte('ends_on', today)
       .lte('starts_on', addDaysIso(today, MAX_TEASER_DAYS))
-      .order('starts_on', { ascending: true });
+      .order('starts_on', { ascending: true })
+      .abortSignal(AbortSignal.timeout(STOREFRONT_TIMEOUT_MS));
 
     if (error) {
       throw new Error(error.message);

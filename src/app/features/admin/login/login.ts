@@ -1,8 +1,10 @@
 import {
   ChangeDetectionStrategy,
   Component,
+  effect,
   inject,
   signal,
+  untracked,
 } from '@angular/core';
 import {
   FormBuilder,
@@ -12,8 +14,14 @@ import {
 import { ActivatedRoute, Router } from '@angular/router';
 
 import { adminReturnUrl } from '../../../core/guards/admin-guest.guard';
-import { AuthService } from '../../../core/services/auth.service';
+import { AuthService, SignInError, SignInProblem } from '../../../core/services/auth.service';
 import { AdminThemeService } from '../../../core/services/admin-theme.service';
+
+const SIGN_IN_PROBLEMS: Record<SignInProblem, string> = {
+  credentials: 'Correo o contraseña incorrectos. Inténtalo de nuevo.',
+  too_many: 'Demasiados intentos seguidos. Espera unos minutos e inténtalo de nuevo.',
+  connection: 'No pudimos conectarnos. Revisa tu internet e inténtalo de nuevo.',
+};
 
 @Component({
   selector: 'app-login',
@@ -70,6 +78,8 @@ import { AdminThemeService } from '../../../core/services/admin-theme.service';
 
           @if (error()) {
             <p class="adm-alert adm-alert-error" role="alert">{{ error() }}</p>
+          } @else if (sessionEnded) {
+            <p class="adm-alert adm-alert-error" role="status">Tu sesión terminó. Ingresa de nuevo para seguir viendo los pedidos.</p>
           }
 
           <button
@@ -106,11 +116,26 @@ export class Login {
   readonly theme = inject(AdminThemeService);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  /** El panel lo trajo aquí porque la sesión venció. */
+  readonly sessionEnded = this.route.snapshot.queryParamMap.get('sesion') === 'terminada';
 
   readonly form = this.fb.nonNullable.group({
     email: ['', [Validators.required, Validators.email]],
     password: ['', [Validators.required, Validators.minLength(6)]],
   });
+
+  constructor() {
+    // Se abrió sin señal con la sesión guardada: al recuperarla, entra solo.
+    effect(() => {
+      if (this.auth.session() && !untracked(this.loading)) {
+        void this.auth.isAdmin().then((admin) => admin && !this.loading() && this.enter());
+      }
+    });
+  }
+
+  private enter(): void {
+    void this.router.navigateByUrl(adminReturnUrl(this.route.snapshot.queryParamMap.get('volver')));
+  }
 
   async submit(): Promise<void> {
     if (this.form.invalid) {
@@ -130,9 +155,9 @@ export class Login {
         this.error.set('Esta cuenta no tiene permisos de administrador.');
         return;
       }
-      void this.router.navigateByUrl(adminReturnUrl(this.route.snapshot.queryParamMap.get('volver')));
-    } catch {
-      this.error.set('Credenciales incorrectas. Inténtalo de nuevo.');
+      this.enter();
+    } catch (err) {
+      this.error.set(SIGN_IN_PROBLEMS[err instanceof SignInError ? err.problem : 'connection']);
     } finally {
       this.loading.set(false);
     }

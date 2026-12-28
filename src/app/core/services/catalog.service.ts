@@ -34,6 +34,11 @@ export class CatalogService {
   private readonly _today = signal(todayIso());
 
   readonly loaded = this._loaded.asReadonly();
+  /** No se pudo traer el menú: no es lo mismo que no tener productos. */
+  private readonly _failed = signal(false);
+  readonly failed = this._failed.asReadonly();
+  /** Falta algo por traer (el menú o las campañas): se reintenta solo. */
+  private incomplete = false;
 
   /** Campañas vigentes hoy (con la regla de una a la vez, como mucho una). */
   readonly liveCampaigns = computed(() =>
@@ -71,9 +76,25 @@ export class CatalogService {
   constructor() {
     // Con campaña vigente, toda la tienda toma su personalidad.
     inject(CampaignSkinService).follow(this.liveCampaigns);
+    // Se abrió la tienda sin señal: al volver, se carga sola.
+    const retry = () => {
+      if (this.incomplete && document.visibilityState === 'visible') {
+        void this.load();
+      }
+    };
+    window.addEventListener('online', retry);
+    document.addEventListener('visibilitychange', retry);
   }
 
+  /** Carga una vez por sesión; si la vez anterior falló, vuelve a intentarlo. */
   load(): Promise<void> {
+    if (this.incomplete) {
+      this.incomplete = false;
+      if (this._failed()) {
+        this._loaded.set(false);
+      }
+      this.loadPromise = this.fetch(true);
+    }
     this.loadPromise ??= this.fetch();
     return this.loadPromise;
   }
@@ -96,15 +117,23 @@ export class CatalogService {
     };
   }
 
-  private async fetch(): Promise<void> {
+  /** `keep`: si el menú ya estaba y ahora falla, se deja el que había. */
+  private async fetch(keep = false): Promise<void> {
     const [products, campaigns] = await Promise.all([
-      this.productService.getAvailable().catch(() => [] as Product[]),
-      this.campaignService.getForStorefront().catch(() => [] as Campaign[]),
+      this.productService.getAvailable().catch((err) => this.unavailable('el menú', err)),
+      this.campaignService.getForStorefront().catch((err) => this.unavailable('las campañas', err)),
     ]);
     // Sin productos se muestra "Muy pronto" por línea: nunca un catálogo de ejemplo.
-    this._products.set(products);
-    this._campaigns.set(campaigns);
+    this._products.set(products ?? (keep ? this._products() : []));
+    this._campaigns.set(campaigns ?? (keep ? this._campaigns() : []));
+    this._failed.set(products === null && this._products().length === 0);
+    this.incomplete = products === null || campaigns === null;
     this._today.set(todayIso());
     this._loaded.set(true);
+  }
+
+  private unavailable(what: string, err: unknown): null {
+    console.error(`No se pudo cargar ${what}`, err);
+    return null;
   }
 }

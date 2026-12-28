@@ -6,6 +6,23 @@ import { SupabaseService } from './supabase.service';
 /** Cada cuánto se vuelve a confirmar con el servidor que el usuario es admin. */
 const ADMIN_CHECK_TTL_MS = 10 * 60_000;
 
+/** Por qué no se pudo ingresar: la clave, muchos intentos o la conexión. */
+export type SignInProblem = 'credentials' | 'too_many' | 'connection';
+
+export class SignInError extends Error {
+  constructor(
+    readonly problem: SignInProblem,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/** Sin respuesta o con el servidor caído: no dice nada sobre el usuario. */
+function isUnreachable(status: number | undefined): boolean {
+  return !status || status >= 500;
+}
+
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly supabase = inject(SupabaseService);
@@ -48,7 +65,8 @@ export class AuthService {
       password,
     });
     if (error) {
-      throw new Error(error.message);
+      const problem = isUnreachable(error.status) ? 'connection' : error.status === 429 ? 'too_many' : 'credentials';
+      throw new SignInError(problem, error.message);
     }
     this._session.set(data.session);
   }
@@ -57,6 +75,27 @@ export class AuthService {
     await this.supabase.client.auth.signOut();
     this._session.set(null);
     this.adminCheck = null;
+  }
+
+  /**
+   * El servidor respondió sin reconocer al administrador. Confirma si la
+   * sesión de verdad terminó (entonces la cierra en este dispositivo y
+   * devuelve true) o si solo falló la renovación por mala señal.
+   */
+  async confirmSessionLost(): Promise<boolean> {
+    this.adminCheck = null;
+    const { data } = await this.supabase.client.auth.getSession();
+    if (!data.session) {
+      // Si de verdad venció, supabase-js ya avisó con SIGNED_OUT.
+      return this._session() === null;
+    }
+    const { data: admin, error } = await this.supabase.client.rpc('is_admin');
+    if (error || admin === true) {
+      return false;
+    }
+    await this.supabase.client.auth.signOut({ scope: 'local' });
+    this._session.set(null);
+    return true;
   }
 
   /**
@@ -76,11 +115,12 @@ export class AuthService {
     if (cached && cached.userId === userId && Date.now() - cached.at < ADMIN_CHECK_TTL_MS) {
       return true;
     }
-    const { data, error } = await this.supabase.client.rpc('is_admin');
+    const { data, error, status } = await this.supabase.client.rpc('is_admin');
     if (error) {
-      // Sin señal no se saca al admin ya confirmado de este usuario: el
-      // servidor igual rechaza cualquier dato si dejó de serlo.
-      return cached?.userId === userId;
+      // Sin señal no se manda al login a quien tiene su sesión guardada: el
+      // panel avisa que no pudo cargar y el servidor igual rechaza cualquier
+      // dato si dejó de ser administrador.
+      return isUnreachable(status) || cached?.userId === userId;
     }
     const isAdmin = data === true;
     this.adminCheck = isAdmin ? { userId, at: Date.now() } : null;

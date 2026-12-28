@@ -8,6 +8,9 @@ import {
 } from '../models/product.model';
 import { SupabaseService } from './supabase.service';
 
+/** Con mala señal, mejor avisar que dejar la tienda cargando sin fin. */
+const STOREFRONT_TIMEOUT_MS = 12_000;
+
 @Injectable({ providedIn: 'root' })
 export class ProductService {
   private readonly supabase = inject(SupabaseService);
@@ -25,7 +28,7 @@ export class ProductService {
       query = query.eq('kind', kind);
     }
 
-    const { data, error } = await query;
+    const { data, error } = await query.abortSignal(AbortSignal.timeout(STOREFRONT_TIMEOUT_MS));
 
     if (error) {
       throw new Error(error.message);
