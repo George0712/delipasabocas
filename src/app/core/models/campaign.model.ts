@@ -1,3 +1,8 @@
+import { addDaysIso, businessTodayIso as todayIso } from '../../shared/utils/delivery-dates';
+
+// «Hoy» es el de Colombia, como en el servidor, sin importar el teléfono.
+export { addDaysIso, todayIso };
+
 /**
  * Campañas para fechas especiales (Día de la Madre, Navidad, Amor y
  * Amistad...). Mientras están vigentes muestran un banner y una sección
@@ -316,10 +321,9 @@ export function splitHeadline(text: string): [string, string] {
   return cut > 0 ? [trimmed.slice(0, cut), trimmed.slice(cut + 1)] : ['', trimmed];
 }
 
-/** Momento exacto (hora local) en que empieza el día YYYY-MM-DD. */
+/** Momento exacto en que empieza en Colombia el día YYYY-MM-DD. */
 export function startOfDayIso(iso: string): Date {
-  const [y, m, d] = iso.split('-').map(Number);
-  return new Date(y, m - 1, d);
+  return new Date(`${iso}T00:00:00-05:00`);
 }
 
 export interface Countdown {
@@ -393,26 +397,12 @@ export function mapCampaignRow(row: CampaignRow): Campaign {
   };
 }
 
-/** Fecha local de hoy en formato YYYY-MM-DD. */
-export function todayIso(date = new Date()): string {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
 export function clampTeaserDays(days: number): number {
   const value = Math.round(Number(days));
   if (!Number.isFinite(value)) {
     return DEFAULT_TEASER_DAYS;
   }
   return Math.min(MAX_TEASER_DAYS, Math.max(0, value));
-}
-
-/** Suma días a una fecha YYYY-MM-DD (sin saltos por zona horaria). */
-export function addDaysIso(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return todayIso(new Date(y, m - 1, d + days));
 }
 
 /** Días entre dos fechas YYYY-MM-DD (b − a). */

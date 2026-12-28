@@ -5,6 +5,7 @@ import {
   ORDER_STATUS_FLOW,
   PaymentMethod,
 } from '../../../core/models/order.model';
+import { addDaysIso, businessTodayIso as todayIso } from '../../../shared/utils/delivery-dates';
 import {
   formatCop,
   formatFriendlyDate,
@@ -103,16 +104,7 @@ export function nextStatusOf(status: OrderStatus): OrderStatus | null {
   return idx === -1 || idx >= ORDER_STATUS_FLOW.length - 1 ? null : ORDER_STATUS_FLOW[idx + 1];
 }
 
-export function todayIso(now = new Date()): string {
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${now.getFullYear()}-${m}-${d}`;
-}
-
-export function addDaysIso(iso: string, days: number): string {
-  const [y, m, d] = iso.split('-').map(Number);
-  return todayIso(new Date(y, m - 1, d + days));
-}
+export { addDaysIso, todayIso };
 
 /** Solo dígitos y sin el indicativo 57 (los clientes lo escriben de varias formas). */
 export function nationalPhone(raw: string): string {
