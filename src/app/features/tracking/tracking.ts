@@ -16,7 +16,6 @@ import { ORDER_STATUS_FLOW, OrderStatus, OrderTracking } from '../../core/models
 import { OrderLiveService } from '../../core/services/order-live.service';
 import { OrderService } from '../../core/services/order.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
-import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { formatFriendlyDate, formatStampCo, formatTime12 } from '../../shared/utils/format';
 import { readRecentOrders, rememberOrder } from '../../shared/utils/recent-orders';
@@ -78,7 +77,7 @@ interface Step {
 @Component({
   selector: 'app-tracking',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CampaignGarland, CopPipe, RouterLink, WhatsappButton],
+  imports: [CampaignGarland, RouterLink, WhatsappButton],
   template: `
     <div class="app-shell app-page">
       <header class="app-flow-header">
@@ -161,58 +160,7 @@ interface Step {
             </ol>
           }
 
-          <!-- Entrega -->
-          <h2 class="app-form-title">Entrega</h2>
-          <div class="app-fieldset">
-            <div class="app-field app-field-static">
-              <span class="app-field-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="3.6" /><path d="M5 20c.9-3.6 3.6-5.6 7-5.6s6.1 2 7 5.6" /></svg>
-              </span>
-              <span class="app-field-main">
-                <span class="app-field-label">Recibe</span>
-                <span class="app-field-value">{{ t.customerName }}</span>
-              </span>
-            </div>
-            <div class="app-field app-field-static app-field-top">
-              <span class="app-field-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></svg>
-              </span>
-              <span class="app-field-main">
-                <span class="app-field-label">Dirección</span>
-                <span class="app-field-text">{{ t.address }}</span>
-              </span>
-            </div>
-            <div class="app-field app-field-static">
-              <span class="app-field-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M3.5 10h17M8 3v4M16 3v4" /></svg>
-              </span>
-              <span class="app-field-main">
-                <span class="app-field-label">Fecha y hora</span>
-                <span class="app-field-value">{{ deliveryDay() }} · {{ deliveryHour() }}</span>
-              </span>
-            </div>
-          </div>
-
-          <!-- Detalle -->
-          @if (t.items.length > 0) {
-            <h2 class="app-form-title">Tu pedido</h2>
-            <div class="app-fieldset">
-              <ul class="app-receipt">
-                @for (item of t.items; track $index) {
-                  <li>
-                    <span class="app-receipt-qty">{{ item.quantity }}</span>
-                    <span class="app-receipt-name">{{ item.productName }}</span>
-                    <span class="app-receipt-amount">{{ item.subtotal | cop }}</span>
-                  </li>
-                }
-              </ul>
-              <dl class="app-receipt-totals">
-                <div><dt>Subtotal</dt><dd>{{ t.subtotal | cop }}</dd></div>
-                <div><dt>Domicilio</dt><dd>{{ t.shippingCost > 0 ? (t.shippingCost | cop) : 'Gratis' }}</dd></div>
-                <div class="app-receipt-grand"><dt>Total</dt><dd>{{ t.total | cop }}</dd></div>
-              </dl>
-            </div>
-          }
+          <p class="app-track-hint">Por seguridad, aquí no mostramos la dirección ni los productos. Si necesitas revisarlos, escríbenos.</p>
 
           <!-- Ayuda -->
           <div class="app-track-help">
