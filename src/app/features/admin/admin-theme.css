@@ -794,6 +794,7 @@ button.adm-cell:active,
 
 .adm-cell-main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   flex: 1;
   gap: 2px;
@@ -1657,6 +1658,7 @@ html.adm-sheet-open {
 
 .adm-columns {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   column-gap: 24px;
 }
 
@@ -1782,6 +1784,7 @@ html.adm-sheet-open {
 
 .adm-orders {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 12px;
 }
 
@@ -2113,6 +2116,7 @@ html.adm-sheet-open {
 
 .adm-campaigns {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 }
 

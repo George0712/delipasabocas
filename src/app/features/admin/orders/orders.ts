@@ -1,10 +1,12 @@
 import {
+  afterNextRender,
   ChangeDetectionStrategy,
   Component,
   computed,
   DestroyRef,
   effect,
   inject,
+  Injector,
   signal,
   untracked,
   viewChild,
@@ -475,6 +477,7 @@ export class Orders {
   readonly editing = signal<OrderView | null>(null);
   /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
   readonly settling = signal<OrderView | null>(null);
+  private readonly injector = inject(Injector);
   private readonly detailSheet = viewChild<AdmSheet>('detail');
   private readonly cancelSheet = viewChild<AdmSheet>('cancelSheet');
   private readonly settleSheet = viewChild<AdmSheet>('settleSheet');
@@ -648,7 +651,10 @@ export class Orders {
     sheet.set(null);
     const next = this.afterClose;
     this.afterClose = null;
-    next?.();
+    if (next) {
+      // Cuando ya se quitó: si no, otro pedido reutilizaría esta misma hoja, ya cerrada.
+      afterNextRender({ write: next }, { injector: this.injector });
+    }
   }
 
   private afterClosing(next: () => void): void {
