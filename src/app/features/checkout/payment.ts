@@ -304,16 +304,18 @@ export class Payment implements OnInit, OnDestroy {
     if (attempt.previous) {
       try {
         const saved = await this.orderService.findByRequest(attempt.id);
-        if (saved && !(attempt.changed && (await this.alreadyHandled(saved)))) {
-          this.confirm(attempt.id, saved, attempt.previous, {
+        const elsewhere = attempt.remembered === true;
+        if (saved && !((attempt.changed || elsewhere) && (await this.alreadyHandled(saved)))) {
+          const extra = {
             keptPrevious: attempt.changed,
             totalDiffers: !attempt.changed && attempt.previous.total !== order.total,
             recovered: true,
-          });
+          };
+          this.confirm(attempt.id, saved, attempt.previous, extra, elsewhere);
           return;
         }
-        if (saved) {
-          // Aquel ya se pagó o se canceló: este es otro pedido.
+        if (saved || elsewhere) {
+          // Aquel ya se pagó o se canceló, o era de otra pestaña y no se guardó: este es otro pedido.
           this.orderState.endAttempt(attempt.id);
           attempt = this.orderState.startAttempt(order);
         }
@@ -437,6 +439,7 @@ export class Payment implements OnInit, OnDestroy {
     orderNumber: string,
     order: Order,
     extra: Pick<ConfirmedOrder, 'totalDiffers' | 'keptPrevious' | 'recovered'>,
+    elsewhere = false,
   ): void {
     const confirmed = {
       orderNumber,
@@ -449,7 +452,9 @@ export class Payment implements OnInit, OnDestroy {
     };
     savePendingPayment(confirmed);
     this.orderState.setConfirmedOrder({ ...confirmed, customerName: order.customerName, ...extra });
-    this.orderState.clearCart(attemptId);
+    // Si se envió desde otra pestaña, lo de esta que no iba en él sigue en el carrito.
+    const ordered = Object.fromEntries(order.items.map((item) => [item.productId ?? '', item.quantity]));
+    this.orderState.clearCart(attemptId, elsewhere ? ordered : undefined);
     this.router.navigate(['/confirmacion']);
   }
 

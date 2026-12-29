@@ -141,8 +141,8 @@ export function readOpenOrder(now = Date.now()): { id: string; order: Order } | 
   }
 }
 
-export function writeOpenOrder(id: string, order: Order, now = Date.now()): void {
-  const anonymous: Order = {
+export function anonymousOrder(order: Order): Order {
+  return {
     ...order,
     customerName: '',
     customerPhone: '',
@@ -151,8 +151,11 @@ export function writeOpenOrder(id: string, order: Order, now = Date.now()): void
     deliveryPoint: null,
     couponCode: null,
   };
+}
+
+export function writeOpenOrder(id: string, order: Order, now = Date.now()): void {
   try {
-    localStorage.setItem(OPEN_KEY, JSON.stringify({ version: VERSION, savedAt: now, id, order: anonymous }));
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ version: VERSION, savedAt: now, id, order: anonymousOrder(order) }));
   } catch {
     /* Almacenamiento no disponible (modo privado): se omite. */
   }
