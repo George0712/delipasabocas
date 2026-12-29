@@ -7,6 +7,7 @@ import {
 } from '../models/order.model';
 import { ShippingQuote } from '../models/shipping.model';
 import {
+  anonymousOrder,
   CART_KEY,
   forgetOpenOrder,
   forgetOrderDraft,
@@ -340,14 +341,25 @@ export class OrderStateService {
    * aquel todavía viene en camino. `changed` dice si lo cambió el cliente; si
    * no, solo lo recalculó la tienda (domicilio, precios o cupón) y nunca se
    * manda un total distinto al que está viendo.
+   *
+   * `remembered`: el anterior salió de otra pestaña. Solo sirve para preguntar
+   * por él: con su identificador, dos pedidos distintos se confundirían.
    */
-  startAttempt(order: Order): { id: string; order: Order; retry: boolean; previous: Order | null; changed: boolean } {
+  startAttempt(order: Order): {
+    id: string;
+    order: Order;
+    retry: boolean;
+    previous: Order | null;
+    changed: boolean;
+    remembered?: boolean;
+  } {
     const last = this.attempt;
     if (!last) {
       // Cerró la pestaña (o tiene otra) sin saber si aquel envío quedó guardado.
       const open = readOpenOrder();
       if (open) {
-        return { id: open.id, order, retry: false, previous: open.order, changed: true };
+        const changed = !isSameRequest(open.order, anonymousOrder(order));
+        return { id: open.id, order, retry: false, previous: open.order, changed, remembered: true };
       }
       return { id: crypto.randomUUID(), order, retry: false, previous: null, changed: false };
     }
@@ -388,13 +400,13 @@ export class OrderStateService {
    * crear el pedido, pero conserva `confirmedOrder` para la pantalla de
    * confirmación.
    */
-  clearCart(id = this.attempt?.id): void {
+  clearCart(id = this.attempt?.id, ordered = this._cart()): void {
     if (id) {
       forgetOpenOrder(id);
     }
     // Lo que otra pestaña agregó después no era de este pedido: es del siguiente.
     const saved = readSavedCart();
-    const rest = withoutOrdered(saved?.cart ?? {}, this._cart());
+    const rest = withoutOrdered(saved?.cart ?? {}, ordered);
     const names = Object.fromEntries(Object.entries(saved?.names ?? {}).filter(([name]) => rest[name]));
     writeSavedCart(rest, names);
     this._items.set([]);

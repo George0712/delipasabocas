@@ -120,10 +120,14 @@ test('si cierra la pestaña sin saber si el pedido quedó guardado, no crea otro
   const back = new OrderStateService();
   const again = back.startAttempt(order);
   // Mismo identificador, y antes de mandarlo se pregunta por el anterior.
-  assert.deepEqual([again.id, again.retry, again.previous?.total], [sent.id, false, 104000]);
+  assert.deepEqual([again.id, again.retry, again.changed, again.previous?.total], [sent.id, false, false, 104000]);
+  assert.equal(again.remembered, true);
+  assert.equal(back.startAttempt({ ...order, items: [{ ...item, quantity: 5 }] }).changed, true);
 
-  // Ya se supo: el siguiente es otro pedido.
-  back.clearCart(again.id);
+  // Ya se supo: lo que no iba en él sigue en el carrito y el siguiente es otro pedido.
+  back.setQuantity('p2', 3);
+  back.clearCart(again.id, { p1: 2 });
+  assert.deepEqual(back.cart(), { p2: 3 });
   assert.notEqual(back.startAttempt(order).id, sent.id);
   // Lo mismo si el servidor lo rechazó.
   back.markSent('otro', order);
