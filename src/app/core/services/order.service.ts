@@ -90,6 +90,20 @@ export class MissingMigrationError extends Error {
   }
 }
 
+/** Columnas del pedido y su valor, como están en la base. */
+type OrderColumns = Record<string, string | number | null>;
+
+/** Solo las filas que tienen esos valores. */
+function where<Q extends { filter(column: string, operator: string, value: unknown): unknown }>(
+  query: Q,
+  columns: OrderColumns,
+): Q {
+  return Object.entries(columns).reduce(
+    (q, [column, value]) => q.filter(column, value === null ? 'is' : 'eq', value) as Q,
+    query,
+  );
+}
+
 /** Corrección de la entrega de un pedido. `shipping` es el valor antes del cupón. */
 export interface DeliveryChange {
   address: string;
@@ -368,6 +382,45 @@ export class OrderService {
       return;
     }
     throw new Error(error.message);
+  }
+
+  /**
+   * Deshace un cambio de estado: el pedido vuelve a como estaba en `before`,
+   * solo si nadie lo ha movido desde entonces.
+   */
+  async undoStatus(before: Order, applied: OrderStatus): Promise<void> {
+    await this.patchOrder(before, { status: applied, total: before.total }, { status: before.status });
+    if (applied === 'payment_validated' && !before.paymentValidated) {
+      const { error } = await this.supabase.client
+        .from('payments')
+        .update({ validated: false, validated_at: null })
+        .eq('order_id', before.id);
+      if (error) {
+        throw new Error(error.message);
+      }
+    }
+  }
+
+  /**
+   * Cambia columnas del pedido solo si sigue como se veía en pantalla (`seen`).
+   * Si ya quedó así (se guardó, pero se perdió la respuesta), repetirlo no es un error.
+   */
+  private async patchOrder(order: Order, seen: OrderColumns, changes: OrderColumns): Promise<void> {
+    const orders = () => this.supabase.client.from('orders');
+    const saved = await where(orders().update(changes).eq('id', order.id), seen).select('id');
+    if (saved.error) {
+      throw new Error(saved.error.message);
+    }
+    if (saved.data.length > 0) {
+      return;
+    }
+    const current = await where(orders().select('id').eq('id', order.id), { ...seen, ...changes });
+    if (current.error) {
+      throw new Error(current.error.message);
+    }
+    if (current.data.length === 0) {
+      throw new OrderChangedError();
+    }
   }
 
   /**

@@ -1638,6 +1638,21 @@ html.adm-sheet-open {
   color: var(--adm-text-2);
 }
 
+/* Con «Deshacer», el aviso al cliente baja a su propia fila. */
+.adm-toast-undo {
+  flex-wrap: wrap;
+}
+
+.adm-toast-undo .adm-btn,
+.adm-toast-undo .adm-toast-close {
+  height: 44px;
+}
+
+.adm-toast-undo .adm-btn-whatsapp {
+  order: 1;
+  flex: 1 0 100%;
+}
+
 @keyframes adm-toast-in {
   from {
     opacity: 0;

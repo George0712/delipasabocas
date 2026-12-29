@@ -73,6 +73,8 @@ interface Toast {
   text: string;
   whatsappHref: string | null;
   error?: boolean;
+  /** Botón «Deshacer». */
+  undo?: () => void;
 }
 
 /**
@@ -427,14 +429,17 @@ interface Toast {
     }
 
     @if (toast(); as t) {
-      <div class="adm-toast adm-float-bottom" role="status" aria-live="polite">
+      <div class="adm-toast adm-float-bottom" [class.adm-toast-undo]="t.undo" role="status" aria-live="polite">
         <p class="adm-toast-text">
           <strong>{{ t.title }}</strong>
           {{ t.text }}
         </p>
+        @if (t.undo) {
+          <button type="button" class="adm-btn" (click)="t.undo()">Deshacer</button>
+        }
         @if (t.whatsappHref) {
           <a class="adm-btn adm-btn-whatsapp" [href]="t.whatsappHref" target="_blank" rel="noopener" (click)="dismissToast()">
-            <adm-icon name="whatsapp" /> Avisar
+            <adm-icon name="whatsapp" /> {{ t.undo ? 'Avisar al cliente' : 'Avisar' }}
           </a>
         }
         <button type="button" class="adm-toast-close" (click)="dismissToast()" aria-label="Cerrar aviso">
@@ -747,7 +752,7 @@ export class Orders {
         error: true,
       });
     } finally {
-      this.busyId.set(null);
+      this.release(view.order.id);
     }
   }
 
@@ -767,10 +772,13 @@ export class Orders {
       const updated: Order = { ...view.order, status };
       const fresh = toOrderView(updated);
       const message = customerMessage(fresh, status, updated.total);
+      // Cancelar ya se confirmó en su hoja y no se reactiva: no lleva «Deshacer».
+      const undoable = status !== 'cancelled';
       this.showToast({
-        title: ORDER_STATUS_LABELS[status],
-        text: `¿Le avisas a ${view.firstName || 'el cliente'}?`,
+        title: undoable ? `Marcado como ${ORDER_STATUS_LABELS[status]}` : ORDER_STATUS_LABELS[status],
+        text: undoable ? view.order.customerName : `¿Le avisas a ${view.firstName || 'el cliente'}?`,
         whatsappHref: whatsappLink(nationalPhone(updated.customerPhone), message),
+        undo: undoable ? () => void this.undoStatus(view, status) : undefined,
       });
       if ('vibrate' in navigator) {
         navigator.vibrate(30);
@@ -787,6 +795,44 @@ export class Orders {
         error: true,
       });
     } finally {
+      this.release(view.order.id);
+    }
+  }
+
+  /** Devuelve el pedido a como estaba antes de marcarlo como `applied`. */
+  private async undoStatus(view: OrderView, applied: OrderStatus): Promise<void> {
+    if (!view.order.id || this.busyId() === view.order.id) {
+      return;
+    }
+    this.dismissToast();
+    this.busyId.set(view.order.id);
+    try {
+      await this.store.undoStatus(view.order, applied);
+      this.showToast({
+        title: 'Cambio deshecho',
+        text: `${view.order.customerName} vuelve a «${ORDER_STATUS_LABELS[view.order.status]}».`,
+        whatsappHref: null,
+      });
+    } catch (err) {
+      console.error('No se pudo deshacer el cambio de estado', err);
+      const changed = err instanceof OrderChangedError;
+      this.showToast({
+        title: changed ? `El pedido #${view.number} ya había cambiado` : 'No se pudo deshacer',
+        text: changed
+          ? 'Se actualizó desde otro dispositivo. Ya cargamos su estado actual.'
+          : 'Revisa la conexión e inténtalo de nuevo.',
+        whatsappHref: null,
+        error: true,
+        undo: changed ? undefined : () => void this.undoStatus(view, applied),
+      });
+    } finally {
+      this.release(view.order.id);
+    }
+  }
+
+  /** Termina de guardar un pedido; si mientras tanto se movió otro, ese sigue bloqueado. */
+  private release(id: string): void {
+    if (this.busyId() === id) {
       this.busyId.set(null);
     }
   }
