@@ -30,6 +30,17 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
 const UNCONFIRMED_MESSAGE =
   'No pudimos confirmar si tu pedido quedó guardado. Revisa tu conexión y toca de nuevo: no se duplica.';
 
+/** Los datos de entrega como se envían. */
+function normalized(info: DeliveryInfo): DeliveryInfo {
+  return {
+    ...info,
+    customerName: info.customerName.trim(),
+    customerPhone: colombianMobile(info.customerPhone) ?? info.customerPhone.trim(),
+    address: info.address.trim(),
+    notes: info.notes.trim(),
+  };
+}
+
 @Component({
   selector: 'app-payment',
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -166,6 +177,12 @@ export class Payment implements OnInit, OnDestroy {
       this.router.navigate(['/']);
       return;
     }
+    if (!this.orderState.sending && this.deliveryChanged()) {
+      // Cambió la entrega y llegó aquí con «Adelante», sin continuar: el
+      // domicilio ya es de la dirección nueva y el pedido saldría con la vieja.
+      this.router.navigate(['/entrega']);
+      return;
+    }
     if (this.orderState.sending) {
       // Volvió atrás y entró otra vez con el envío en curso: se espera su respuesta.
       void this.waitFor(this.orderState.sending);
@@ -236,25 +253,27 @@ export class Payment implements OnInit, OnDestroy {
     };
   }
 
+  /** Lo escrito en «Entrega», haya continuado o no. */
+  private writtenDelivery(): DeliveryInfo | null {
+    const now = this.orderState.deliveryDraft();
+    return now && normalized(now);
+  }
+
+  private deliveryChanged(): boolean {
+    const written = this.writtenDelivery();
+    const current = this.orderState.delivery();
+    return (
+      !!written && !!current && !isSameRequest(this.currentOrder(written), this.currentOrder(normalized(current)))
+    );
+  }
+
   /** Mientras se enviaba, ¿salió de aquí y cambió algo? */
   private changedSince(sent: Order, selection: string): boolean {
-    const now = this.orderState.deliveryDraft();
+    const now = this.writtenDelivery();
     if (!this.left || !now) {
       return false;
     }
-    if (selection !== this.orderState.selectionKey()) {
-      return true;
-    }
-    return !isSameRequest(
-      sent,
-      this.currentOrder({
-        ...now,
-        customerName: now.customerName.trim(),
-        customerPhone: colombianMobile(now.customerPhone) ?? now.customerPhone.trim(),
-        address: now.address.trim(),
-        notes: now.notes.trim(),
-      }),
-    );
+    return selection !== this.orderState.selectionKey() || !isSameRequest(sent, this.currentOrder(now));
   }
 
   private async send(): Promise<void> {
@@ -263,17 +282,28 @@ export class Payment implements OnInit, OnDestroy {
       this.router.navigate(['/']);
       return;
     }
-    const attempt = this.orderState.startAttempt(this.currentOrder(delivery));
+    let attempt = this.orderState.startAttempt(this.currentOrder(delivery));
     const order = attempt.order;
+    // Antes de cualquier espera: desde aquí, lo que toque en el menú es un cambio.
+    const selection = this.orderState.selectionKey();
 
     // Cambió algo desde un envío sin respuesta: primero se pregunta si aquel
     // quedó guardado. Si sí, ese es su pedido; mandar otro lo duplicaría.
     if (attempt.previous) {
       try {
         const saved = await this.orderService.findByRequest(attempt.id);
-        if (saved) {
-          this.confirm(saved, attempt.previous, { keptPrevious: true });
+        if (saved && !(attempt.changed && (await this.alreadyHandled(saved)))) {
+          this.confirm(saved, attempt.previous, {
+            keptPrevious: attempt.changed,
+            totalDiffers: !attempt.changed && attempt.previous.total !== order.total,
+            recovered: true,
+          });
           return;
+        }
+        if (saved) {
+          // Aquel ya se pagó o se canceló: este es otro pedido.
+          this.orderState.endAttempt();
+          attempt = this.orderState.startAttempt(order);
         }
       } catch (err) {
         console.error('No se pudo saber si el envío anterior quedó guardado:', err);
@@ -314,12 +344,12 @@ export class Payment implements OnInit, OnDestroy {
       // El servidor crea el pedido de forma atómica y devuelve el número
       // real (el mismo que queda guardado). No se generan números locales.
       this.orderState.markSent(attempt.id, order);
-      const selection = this.orderState.selectionKey();
       const orderNumber = await this.orderService.createOrder(order, attempt.id);
       const keptPrevious = this.changedSince(order, selection);
       this.confirm(orderNumber, order, {
         keptPrevious,
         totalDiffers: !keptPrevious && order.total !== this.orderState.total(),
+        recovered: attempt.retry,
       });
     } catch (err) {
       console.error('No se pudo registrar el pedido:', err);
@@ -368,11 +398,21 @@ export class Payment implements OnInit, OnDestroy {
     }
   }
 
+  /** ¿El negocio ya lo atendió o lo canceló? Si no se sabe, no: mandar otro lo duplicaría. */
+  private async alreadyHandled(orderNumber: string): Promise<boolean> {
+    try {
+      const status = (await this.orderService.getStatusByNumber(orderNumber))?.status;
+      return !!status && status !== 'pending_payment';
+    } catch {
+      return false;
+    }
+  }
+
   /** El pedido quedó guardado: se muestra y el siguiente empieza en blanco. */
   private confirm(
     orderNumber: string,
     order: Order,
-    extra: Pick<ConfirmedOrder, 'totalDiffers' | 'keptPrevious'>,
+    extra: Pick<ConfirmedOrder, 'totalDiffers' | 'keptPrevious' | 'recovered'>,
   ): void {
     const confirmed = {
       orderNumber,

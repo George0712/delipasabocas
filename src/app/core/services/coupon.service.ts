@@ -12,6 +12,8 @@ import { formatCop } from '../../shared/utils/format';
 import { SupabaseService } from './supabase.service';
 
 const TABLE = 'coupons';
+/** Se espera con el botón bloqueado: sin respuesta, que pueda reintentar. */
+const CHECK_TIMEOUT_MS = 8000;
 
 export interface CouponInput {
   id?: string | null;
@@ -27,18 +29,20 @@ export interface CouponInput {
 export class CouponService {
   private readonly supabase = inject(SupabaseService);
 
-  /** Valida un código para un pedido de este valor (sin domicilio). */
   /**
+   * Valida un código para un pedido de este valor (sin domicilio).
    * Con el celular el servidor revisa que no haya usado ya el cupón y lo deja
    * validado para crear el pedido con ese número.
    */
   async check(code: string, subtotal: number, phone?: string | null): Promise<CouponCheck> {
     const digits = (phone ?? '').replace(/\D/g, '');
-    const { data, error } = await this.supabase.client.rpc('check_coupon', {
-      p_code: normalizeCouponCode(code),
-      p_subtotal: subtotal,
-      p_phone: digits.length >= 7 ? digits : null,
-    });
+    const { data, error } = await this.supabase.client
+      .rpc('check_coupon', {
+        p_code: normalizeCouponCode(code),
+        p_subtotal: subtotal,
+        p_phone: digits.length >= 7 ? digits : null,
+      })
+      .abortSignal(AbortSignal.timeout(CHECK_TIMEOUT_MS));
     if (error) {
       throw new Error(error.message);
     }

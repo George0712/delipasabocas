@@ -43,6 +43,8 @@ export interface ConfirmedOrder {
   totalDiffers?: boolean;
   /** Ya estaba guardado de un envío anterior a los últimos cambios del cliente. */
   keptPrevious?: boolean;
+  /** Viene de un envío anterior sin respuesta: el negocio pudo atenderlo mientras tanto. */
+  recovered?: boolean;
   /** No se supo la zona: el negocio confirma el valor del domicilio. */
   shippingToConfirm?: boolean;
 }
@@ -61,6 +63,11 @@ export function isSameRequest(a: Order, b: Order): boolean {
       o.items.map((item) => [item.productId, item.productName, item.quantity]),
     ]);
   return chosen(a) === chosen(b) && (!b.couponCode || b.couponCode === a.couponCode);
+}
+
+/** ¿Se cobra lo mismo y por los mismos conceptos? */
+function chargesTheSame(a: Order, b: Order): boolean {
+  return a.subtotal === b.subtotal && a.shippingCost === b.shippingCost && a.total === b.total && a.couponCode === b.couponCode;
 }
 
 /**
@@ -242,20 +249,24 @@ export class OrderStateService {
   /**
    * Prepara el envío. Si el cliente no cambió nada desde un envío sin
    * respuesta, repite aquel tal cual (mismo identificador): el servidor
-   * devuelve el que ya guardó. Lo que recalcula la tienda (domicilio, precios,
-   * cupón que ahora sale usado) no cuenta como cambio.
+   * devuelve el que ya guardó.
    *
-   * Si sí cambió algo, `previous` es el envío anterior: antes de mandar este
-   * hay que saber si aquel quedó guardado. Lleva el mismo identificador, por
-   * si aquel todavía viene en camino.
+   * Si cambió algo, `previous` es el envío anterior: antes de mandar este hay
+   * que saber si aquel quedó guardado. Lleva el mismo identificador, por si
+   * aquel todavía viene en camino. `changed` dice si lo cambió el cliente; si
+   * no, solo lo recalculó la tienda (domicilio, precios o cupón) y nunca se
+   * manda un total distinto al que está viendo.
    */
-  startAttempt(order: Order): { id: string; order: Order; retry: boolean; previous: Order | null } {
+  startAttempt(order: Order): { id: string; order: Order; retry: boolean; previous: Order | null; changed: boolean } {
     const last = this.attempt;
-    if (last) {
-      const same = isSameRequest(last.order, order);
-      return same ? { ...last, retry: true, previous: null } : { id: last.id, order, retry: false, previous: last.order };
+    if (!last) {
+      return { id: crypto.randomUUID(), order, retry: false, previous: null, changed: false };
     }
-    return { id: crypto.randomUUID(), order, retry: false, previous: null };
+    const changed = !isSameRequest(last.order, order);
+    if (!changed && chargesTheSame(last.order, order)) {
+      return { ...last, retry: true, previous: null, changed };
+    }
+    return { id: last.id, order, retry: false, previous: last.order, changed };
   }
 
   /** El pedido sale hacia el servidor: desde aquí pudo quedar guardado. */

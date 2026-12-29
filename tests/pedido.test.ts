@@ -55,7 +55,7 @@ test('si el celular recarga la página, el pedido y el envío abierto siguen ah�
   assert.deepEqual([after.shippingCost(), after.shippingTown(), after.shippingUnknown()], [4000, 'Malambo', false]);
   assert.equal(after.coupon()?.code, 'HOLA');
   // Volver a tocar «Confirmar» repite el mismo envío.
-  assert.deepEqual(after.startAttempt(order), { id: sent.id, order, retry: true, previous: null });
+  assert.deepEqual(after.startAttempt(order), { id: sent.id, order, retry: true, previous: null, changed: false });
 
   after.clearCart();
   assert.equal(new OrderStateService().hasItems(), false);
@@ -66,6 +66,9 @@ test('un pedido a medias de ayer o ilegible no se retoma', () => {
   new OrderStateService().setItems([item]);
   assert.ok(readOrderDraft());
   assert.equal(readOrderDraft(Date.now() + 25 * 60 * 60 * 1000), null);
+  // Trae nombre, celular y dirección: tampoco se queda guardado.
+  assert.equal(store.size, 0);
+  new OrderStateService().setItems([item]);
   store.forEach((_, key) => store.set(key, '{"version":1'));
   assert.equal(new OrderStateService().hasItems(), false);
 });
@@ -82,7 +85,7 @@ test('cambiar algo tras un envío sin respuesta no crea otro identificador', () 
   assert.equal(state.startAttempt(changed).previous, order);
 
   state.markSent(second.id, changed);
-  assert.deepEqual(state.startAttempt(changed), { id: first.id, order: changed, retry: true, previous: null });
+  assert.deepEqual(state.startAttempt(changed), { id: first.id, order: changed, retry: true, previous: null, changed: false });
 
   state.endAttempt();
   assert.notEqual(state.startAttempt(order).id, first.id);

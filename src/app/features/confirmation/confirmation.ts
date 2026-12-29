@@ -237,7 +237,7 @@ export class Confirmation implements OnInit {
     rememberOrder(number);
     this.sent.set(findPendingPayment(number)?.receiptSent === true);
     void this.loadBusiness();
-    if (this.returning()) {
+    if (this.returning() || this.order()?.recovered) {
       void this.checkStillUnpaid(number);
     }
   }

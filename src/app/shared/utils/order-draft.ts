@@ -44,6 +44,8 @@ export function readOrderDraft(now = Date.now()): OrderDraft | null {
       !raw.cart ||
       !raw.shipping
     ) {
+      // Trae datos personales: lo que ya no sirve no se deja en la pestaña.
+      forgetOrderDraft();
       return null;
     }
     return raw as OrderDraft;

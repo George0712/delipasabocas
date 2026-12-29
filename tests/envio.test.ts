@@ -60,20 +60,37 @@ class Server {
   /** Qué le pasa a cada petición: llega y se pierde la respuesta, o no llega. */
   network: ('ok' | 'lost-answer' | 'lost' | Promise<unknown>)[] = [];
   rejection: string | null = null;
-  coupon: 'ok' | 'lost' | 'hangs' = 'ok';
+  coupon: 'ok' | 'lost' | 'hangs' | Promise<unknown> = 'ok';
+  /** Estado que el negocio le puso a los pedidos; `null` si no se puede consultar. */
+  status: string | null = 'pending_payment';
+  /** Consultas que no se quedan esperando para siempre. */
+  readonly limited: string[] = [];
   private readonly couponPhones = new Set<string>();
 
   readonly client = {
     rpc: (name: string, args: Sent) => {
-      const run = (name === 'check_coupon' ? this.checkCoupon(args) : this.createOrder(args)) as Promise<Answer> & {
-        abortSignal?: () => Promise<Answer>;
-      };
-      run.abortSignal = () => run;
+      const answer =
+        name === 'check_coupon'
+          ? this.checkCoupon(args)
+          : name === 'get_order_status'
+            ? this.orderStatus(String(args['p_order_number']))
+            : this.createOrder(args);
+      const run = answer as Promise<Answer> & { abortSignal?: (signal: AbortSignal) => Promise<Answer> };
+      run.abortSignal = (signal) => (this.limited.push(name), assert.ok(signal), run);
       return run;
     },
   };
 
+  private async orderStatus(number: string): Promise<Answer> {
+    return this.status && this.saved.some((o) => o.number === number)
+      ? { data: { order_number: number, status: this.status }, error: null, status: 200 }
+      : LOST;
+  }
+
   private async checkCoupon(args: Sent): Promise<Answer> {
+    if (typeof this.coupon !== 'string') {
+      await this.coupon;
+    }
     if (this.coupon === 'hangs') {
       return new Promise(() => undefined);
     }
@@ -341,6 +358,92 @@ test('un fallo del cupón no suelta el envío anterior: si llega tarde, no se du
   await screen.placeOrder();
   assert.match(screen.error() ?? '', /cupón/);
   assert.equal(state.hasOpenAttempt(), true);
+});
+
+test('nunca se guarda un total distinto al que se ve: cambió el domicilio sin tocar nada', async () => {
+  for (const arrived of [false, true]) {
+    const server = new Server();
+    server.network = arrived ? ['lost-answer', 'lost'] : ['lost', 'lost'];
+    const { state, payment } = open(server);
+    fill(state);
+    await payment().placeOrder();
+    // Volvió la señal y ahora sí se ubicó la dirección.
+    state.setShipping({ cost: 0, label: 'Domicilio gratis', zone: 'free' });
+    assert.equal(state.total(), 50000);
+    await payment().placeOrder();
+
+    // Si no había llegado, vale lo que ve; si ya estaba guardado, se le dice con qué total quedó.
+    const shown = state.confirmedOrder();
+    const total = arrived ? 54000 : 50000;
+    assert.deepEqual(server.saved.map((o) => o['total']), [total]);
+    assert.deepEqual([shown?.total, shown?.totalDiffers, shown?.keptPrevious], [total, arrived, false]);
+  }
+});
+
+test('quitar el cupón tras un envío que no llegó: no se gasta y se cobra el domicilio', async () => {
+  const server = new Server();
+  server.network = ['lost', 'lost'];
+  const { state, payment } = open(server);
+  fill(state);
+  state.setCoupon({ code: 'HOLA22' });
+  await payment().placeOrder();
+  state.setCoupon(null);
+  await payment().placeOrder();
+  assert.deepEqual(server.saved.map((o) => [o['coupon_code'], o['total']]), [[null, 54000]]);
+  assert.equal(state.confirmedOrder()?.total, 54000);
+});
+
+test('el envío anterior ya se pagó o se canceló: lo nuevo es otro pedido', async () => {
+  const again = async (status: string | null, touch: (state: OrderStateService) => void) => {
+    const server = new Server();
+    server.network = ['lost-answer', 'lost'];
+    const { state, payment } = open(server);
+    fill(state);
+    await payment().placeOrder();
+    server.status = status;
+    touch(state);
+    await payment().placeOrder();
+    const ids = new Set(server.saved.map((o) => o['request_id']));
+    assert.equal(ids.size, server.saved.length);
+    return [server.saved.map((o) => o['delivery_time']), state.confirmedOrder()?.deliveryTime, state.confirmedOrder()?.recovered];
+  };
+  assert.deepEqual(await again('confirmed', change), [['15:00', '18:00'], '18:00', false]);
+  assert.deepEqual(await again('cancelled', change), [['15:00', '18:00'], '18:00', false]);
+  // Sin pagar, o sin poder saberlo, mandar otro lo duplicaría.
+  assert.deepEqual(await again('pending_payment', change), [['15:00'], '15:00', true]);
+  assert.deepEqual(await again(null, change), [['15:00'], '15:00', true]);
+  // El mismo pedido no se repite aunque ya esté pagado: la confirmación consulta su estado.
+  assert.deepEqual(await again('confirmed', () => undefined), [['15:00'], '15:00', true]);
+});
+
+test('lo que agregue mientras se valida el cupón cuenta como cambio', async () => {
+  const server = new Server();
+  let arrive!: () => void;
+  server.coupon = new Promise<void>((resolve) => (arrive = resolve));
+  const { state, payment } = open(server);
+  fill(state);
+  state.setCoupon({ code: 'HOLA22' });
+  const screen = payment();
+  const sending = screen.placeOrder();
+  screen.ngOnDestroy();
+  state.setQuantity('p1', 3);
+  arrive();
+  await sending;
+  assert.equal(state.confirmedOrder()?.keptPrevious, true);
+  // Y si el cupón no responde, se deja de esperar.
+  assert.ok(server.limited.includes('check_coupon'));
+});
+
+test('cambió la entrega y volvió con «Adelante» sin continuar: no se envía la dirección vieja', () => {
+  const { state, payment, visited } = open(new Server());
+  fill(state);
+  // Espacios o el celular con +57 no son un cambio.
+  state.setDeliveryDraft({ ...delivery, customerName: 'Ana Prueba ', customerPhone: '+57 300 111 2222' });
+  payment();
+  assert.deepEqual(visited, []);
+  state.setDeliveryDraft({ ...delivery, address: 'Calle 9 # 8-7' });
+  payment();
+  assert.deepEqual(visited, ['/entrega']);
 });
 
 test('sin las campañas no se quitan sus combos del pedido', async () => {
