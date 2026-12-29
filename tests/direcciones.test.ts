@@ -169,6 +169,25 @@ test('un barrio de otro municipio no sale gratis porque el cruce exista en Malam
   assert.ok(index.some((e) => e.city === 'Soledad' && namesOtherTownBarrio(e.title)));
 });
 
+test('un barrio de otro municipio no cuenta si solo es una referencia', async () => {
+  const quote = await quoteWith(downtown);
+  for (const address of [
+    'Calle 10 # 9-39 diagonal a la tienda La Chinita', 'Calle 7 # 12-33 al lado de Riomar pescaderia', 'cll 4 # 3-2 no me quejo', 'Calle 10 #9-39, frente a Riomar',
+    'Calle 10 #9-39, a dos cuadras de la panadería Rebolo', 'Calle 10 #9-39 cerca de La Chinita',
+  ]) {
+    assert.equal(namesOtherTownBarrio(address), false, address);
+  }
+  assert.equal((await quote('Calle 10 # 9-39 diagonal a la tienda La Chinita')).cost, 0);
+  // Donde va el barrio, o si no está claro, cuenta.
+  for (const address of [
+    'Calle 10 #5-20 Rebolo', 'Calle 10 #5-20 local 3 Rebolo', 'Calle 10 #5-20 esquina Rebolo', 'Calle 10 #5-20 frente al parque, La Chinita', 'Calle 10 No. 5-20 Rebolo',
+    'Calle 10 #5-20 Rebolo, frente a la tienda Rebolo', 'Calle 10 #5-20 Rebolo frente a la tienda Rebolo', 'Calle 10 #5-20 frente al parque de Rebolo', 'Calle 10 #5-20 tienda azul en Rebolo',
+    'Calle 10 #5-20 frente al parque barrio Rebolo', 'Calle 10 #5-20 casa azul Riomar', 'Cra 14 #9-20 barrio la chinita, casa 2', 'Rebolo, Calle 10 #5-20',
+  ]) {
+    assert.equal(namesOtherTownBarrio(address), true, address);
+  }
+});
+
 test('ninguna sugerencia que no sea un barrio, una vereda o un municipio pide más datos', () => {
   const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/^(el|la|los|las) /, '');
   const zones = new Set(data.zonas.map(([zone, town]) => `${plain(zone)}|${data.municipios[town]}`));

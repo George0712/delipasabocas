@@ -353,10 +353,27 @@ export function onlyNamesPlace(index: AddressIndex, text: string): boolean {
     && (places[0].place === 'centro' || barriosOf(index).some((barrio) => barrio.isZone && barrio.key === places[0].place && barrio.town.includes(town))));
 }
 
-/** ¿Nombra un barrio que solo hay en Barranquilla o Soledad? "Calle 10 #5-20, Rebolo". */
+/**
+ * Justo antes de un nombre: es una referencia o un negocio, no el barrio ("al
+ * lado de Riomar", "tienda La Chinita"). Parques, colegios o estaciones no
+ * están: suelen llevar el nombre del barrio donde quedan.
+ */
+const REFERENCE_BEFORE = new RegExp(
+  ' (?:(?:lado|frente|enfrente|diagonal|cerca|cercano|detras|atras|junto|contiguo|vuelta|cuadras?|metros|pasos|antes|despues|pasando)(?: (?:a|al|de|del|el|la|los|las))*'
+  + '|(?:tienda|negocio|almacen|minimercado|supermercado|granero|fruteria|pescaderia|panaderia|carniceria|drogueria|farmacia|ferreteria|papeleria|peluqueria|barberia|restaurante|asadero|estadero|billares|bar|hotel|taller)(?: (?:el|la|los|las))?'
+  + '|no) $',
+);
+
+/**
+ * ¿Dice que queda en un barrio que solo hay en Barranquilla o Soledad?
+ * "Calle 10 #5-20, Rebolo". En una referencia no cuenta; ante la duda, sí.
+ */
 export function namesOtherTownBarrio(text: string): boolean {
-  const plain = normalizeAddress(text);
-  return OTHER_TOWN_BARRIOS.some((barrio) => containsPhrase(plain, barrio));
+  return text.split(',').some((part) => {
+    const plain = ` ${normalizeAddress(part.replace(/[^\p{L}\p{N}\p{M}]+/gu, ' '))} `;
+    return OTHER_TOWN_BARRIOS.some((barrio) =>
+      plain.split(` ${barrio} `).slice(0, -1).some((before) => !REFERENCE_BEFORE.test(` ${before} `)));
+  });
 }
 
 /** ¿Es solo la vía, sin casa ni barrio? "Calle 10, Malambo": tiene tramos dentro y fuera de la zona gratis. */
