@@ -74,6 +74,24 @@
   color: var(--app-primary);
 }
 
+.app-topbar-whatsapp {
+  position: relative;
+  width: 2.55rem;
+  justify-content: center;
+  padding: 0;
+}
+
+/* Se toca en un poco más de lo que se ve. */
+.app-topbar-whatsapp::after {
+  content: '';
+  position: absolute;
+  inset: -0.3rem;
+}
+
+.app-topbar-whatsapp svg {
+  color: #1fa855;
+}
+
 .app-topbar-action:active {
   transform: scale(0.94);
 }

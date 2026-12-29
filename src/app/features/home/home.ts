@@ -84,12 +84,14 @@ const HERO_VISIBLE_RATIO = 0.2;
             <span class="app-brand-name font-brand">DelisAna</span>
             <span class="app-brand-place">
               <svg viewBox="0 0 24 24" class="h-3 w-3" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-6.5-5.8-6.5-11a6.5 6.5 0 0 1 13 0c0 5.2-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /></svg>
-              Malambo y alrededores
+              <span class="whitespace-nowrap">Malambo<span class="max-[359px]:hidden"> y alrededores</span></span>
             </span>
           </a>
+          <!-- En la barra y no flotando: abajo tapaba los «+» de los productos. -->
+          <app-whatsapp-button class="ml-auto mr-2 shrink-0" variant="bar" [message]="whatsappMessage()" />
           <a routerLink="/seguimiento" class="app-topbar-action" aria-label="Rastrear un pedido con su número">
             <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="18" r="2.2" /><path d="M8.2 18H15a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h4" stroke-dasharray="2.2 2.6" /><path d="M18 9.5s-3-2.7-3-5a3 3 0 0 1 6 0c0 2.3-3 5-3 5Z" /><circle cx="18" cy="4.6" r=".9" fill="currentColor" stroke="none" /></svg>
-            <span>Rastrear pedido</span>
+            <span class="whitespace-nowrap">Rastrear<span class="max-[389px]:hidden"> pedido</span></span>
           </a>
         </div>
 
@@ -432,14 +434,6 @@ const HERO_VISIBLE_RATIO = 0.2;
           <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8" /></svg>
         </a>
       </main>
-
-      <!-- WhatsApp flotante (sube cuando aparece el carrito) -->
-      <app-whatsapp-button
-        class="app-fab"
-        [style.bottom]="hasItems() || clearedSelection() ?'calc(6rem + env(safe-area-inset-bottom))' : 'calc(1rem + env(safe-area-inset-bottom))'"
-        variant="icon"
-        [message]="whatsappMessage()"
-      />
 
       <!-- Región siempre presente: así el lector de pantalla anuncia el cambio -->
       <p class="sr-only" aria-live="polite">{{ clearedSelection() && !hasItems() ? 'Vaciaste tu pedido' : '' }}</p>
