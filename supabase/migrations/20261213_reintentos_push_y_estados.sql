@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Reintento de avisos push y cambio de estado de pedidos en un solo paso.
 -- Correr después de 20261212_precios_y_limites.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- 1. Avisos que no llegaron se reintentan solos (pg_cron, cada minuto):
 --    - el envío no arrancó (la función no respondió o faltaban llaves);
@@ -22,6 +22,14 @@
 --    paso siguiente o cancelar, y solo si el pedido sigue en el estado que
 --    se veía en pantalla.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- 1. Reintento de avisos

@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Precios calculados en el servidor y límites contra el abuso.
 -- Correr después de 20261211_endurecer_pedidos_y_push.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- 1. create_order ya no confía en los valores del navegador:
 --    - cada producto se cobra con su precio actual (products.price);
@@ -26,6 +26,14 @@
 --    - los códigos nuevos o cambiados tienen al menos 6 caracteres (los
 --      que ya existen siguen funcionando).
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- Registro de intentos para los límites

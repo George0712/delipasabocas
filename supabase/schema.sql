@@ -38,7 +38,7 @@ end$$;
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
   full_name text,
-  role text default 'admin',
+  role text, -- 'admin' da acceso al panel; se asigna a mano
   created_at timestamptz default now()
 );
 

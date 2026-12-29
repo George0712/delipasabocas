@@ -256,7 +256,8 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     amountPaid: 0,
     nextStatus: nextStatusOf(order.status),
   };
-  view.balance = order.status === 'cancelled' ? 0 : (order.balanceDue ?? 0);
+  // De un pedido cancelado ya no se cobra nada, pero sí queda lo que hay que devolver.
+  view.balance = order.status === 'cancelled' ? Math.min(0, order.balanceDue ?? 0) : (order.balanceDue ?? 0);
   view.amountPaid = view.paid ? order.total - (order.balanceDue ?? 0) : 0;
   view.whatsappHref = whatsappLink(
     phone,

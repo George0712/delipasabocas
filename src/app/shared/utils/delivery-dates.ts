@@ -34,6 +34,11 @@ export function addDaysIso(iso: string, days: number): string {
   return localIso(new Date(y, m - 1, d + days));
 }
 
+/** Último día que se puede agendar: el servidor no acepta más de un año. */
+export function latestDeliveryIso(now = new Date()): string {
+  return addDaysIso(businessTodayIso(now), 365);
+}
+
 /** Primer día que se puede agendar (mañana en Colombia). */
 export function earliestDeliveryIso(now = new Date()): string {
   return addDaysIso(businessTodayIso(now), MIN_LEAD_DAYS);

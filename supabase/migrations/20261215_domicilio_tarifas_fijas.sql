@@ -16,11 +16,20 @@
 -- solo sea gratis dentro de la zona y que fuera de ella se cobre una de
 -- las tarifas.
 --
--- Se puede correr más de una vez. Las columnas viejas del cobro por km
+-- Solo se puede repetir mientras no se haya corrido una posterior (vuelve a
+-- dejar el radio en 2,5 km). Las columnas viejas del cobro por km
 -- (shipping_reference_cost, shipping_per_km, shipping_max_cost,
 -- shipping_round_to) quedan sin uso.
 -- Prueba: supabase/tests/20261215_domicilio_tarifas_fijas.test.sql
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 alter table public.business_settings
   add column if not exists shipping_malambo_cost numeric not null default 4000,

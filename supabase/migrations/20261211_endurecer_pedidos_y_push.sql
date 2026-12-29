@@ -1,6 +1,6 @@
 -- =====================================================================
 -- Endurece pedidos y avisos push (revisión del 6 de diciembre de 2026).
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- 1. Los pedidos solo entran por create_order. Quedaban permisos de
 --    inserción directa para anon (schema.sql) con los que se podía crear un
@@ -13,6 +13,14 @@
 --    conocido (Google, Mozilla, Apple, Microsoft).
 -- 5. Cancelar un pedido devuelve el uso de su cupón de domicilio gratis.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 -- 1. Sin inserción directa de anon -----------------------------------
 drop policy if exists "public_insert_orders" on public.orders;

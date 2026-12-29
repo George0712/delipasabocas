@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Aviso «Próximamente» de campañas y una sola campaña activa a la vez.
 -- Correr después de 20261213_reintentos_push_y_estados.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 -- Prueba: supabase/tests/20261214_campanas_anuncio_una_a_la_vez.test.sql
 --
 -- 1. campaigns.teaser_days: cuántos días antes de empezar se anuncia la
@@ -14,6 +14,14 @@
 --    Si ya hay campañas activas que se cruzan, la migración se detiene y
 --    dice cuáles: pausa una (o cambia sus fechas) y vuelve a correrla.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- 1. Días de aviso

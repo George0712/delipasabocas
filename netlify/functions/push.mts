@@ -164,6 +164,7 @@ async function rotate(body: Record<string, unknown>): Promise<Response> {
     p_endpoint: sub.endpoint,
     p_p256dh: sub.keys.p256dh,
     p_auth: sub.keys.auth,
+    p_old_auth: String(body['oldAuth'] ?? ''),
   });
   return json({ ok: true });
 }

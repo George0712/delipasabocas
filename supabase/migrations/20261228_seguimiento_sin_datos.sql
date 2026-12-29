@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Seguimiento de pedidos: solo el estado, el recorrido y la entrega.
 -- Correr después de 20261223_corregir_domicilio.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- El número de un pedido es corto y cualquiera puede consultarlo, así que
 -- esta función no devuelve nada del cliente ni de lo que pidió: ni nombre,
@@ -9,6 +9,14 @@
 -- aquí, ni siquiera detrás de un dato corto como los últimos dígitos del
 -- celular: por la API se pueden probar todos.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 create or replace function public.get_order_status(p_order_number text)
 returns json
 language sql
