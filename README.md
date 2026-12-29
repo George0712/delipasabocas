@@ -37,6 +37,14 @@ GitHub corre las dos y la compilación en cada PR.
 
 ---
 
+## Calles y barrios del buscador de direcciones
+
+Las sugerencias al escribir la dirección salen de `public/direcciones.json`, armado con datos de OpenStreetMap (© sus colaboradores, licencia ODbL). Para traer calles nuevas:
+
+```bash
+npm run direcciones
+```
+
 ## Descripción General
 
 DelisAna es una plataforma web de pedidos diseñada para facilitar la compra de bandejas de empanadas, deditos de queso y futuros productos para eventos y celebraciones.

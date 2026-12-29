@@ -5,7 +5,8 @@ import {
   ShippingQuote,
   ShippingZone,
 } from '../models/shipping.model';
-import { photonPoint, placeAfterComma, streetName, withTimeout } from './address-search.service';
+import { placeAfterComma, streetName } from '../../shared/utils/address-index';
+import { AddressSearchService, withTimeout } from './address-search.service';
 import { BusinessSettingsService } from './business-settings.service';
 
 interface NominatimPlace {
@@ -73,6 +74,8 @@ interface CityHint {
   distanceKm: number;
   zone: ShippingZone;
   label: string;
+  /** También es nombre de barrios y colegios: solo vale escrito tras la coma. */
+  afterComma?: boolean;
 }
 
 /** Recorrido aproximado en moto desde el punto de producción en Malambo (si no se ubica la dirección). */
@@ -90,11 +93,21 @@ const CITY_HINTS: CityHint[] = [
   },
   { keys: ['puerto colombia'], distanceKm: 32, zone: 'far', label: 'Puerto Colombia' },
   { keys: ['tubara', 'tubará'], distanceKm: 35, zone: 'far', label: 'Tubará' },
+  { keys: ['santo tomas'], distanceKm: 24, zone: 'far', label: 'Santo Tomás', afterComma: true },
+  { keys: ['polonuevo'], distanceKm: 25, zone: 'far', label: 'Polonuevo', afterComma: true },
+  { keys: ['baranoa'], distanceKm: 26, zone: 'far', label: 'Baranoa', afterComma: true },
 ];
+
+function namesTown(hint: CityHint, address: string): boolean {
+  const comma = address.indexOf(',');
+  const text = !hint.afterComma ? address : comma < 0 ? '' : address.slice(comma);
+  return hint.keys.some((key) => text.includes(key));
+}
 
 @Injectable({ providedIn: 'root' })
 export class ShippingService {
   private readonly settings = inject(BusinessSettingsService);
+  private readonly addresses = inject(AddressSearchService);
 
   private get config(): ShippingConfig {
     return this.settings.shippingConfig();
@@ -178,9 +191,7 @@ export class ShippingService {
   }
 
   private matchCityHint(address: string): CityHint | null {
-    const matches = CITY_HINTS.filter((hint) =>
-      hint.keys.some((key) => address.includes(key)),
-    );
+    const matches = CITY_HINTS.filter((hint) => namesTown(hint, address));
 
     if (matches.length === 0) {
       return null;
@@ -198,9 +209,7 @@ export class ShippingService {
    * (Calle 10 #9-39 → Calle 10 con Carrera 9) y el barrio para elegir.
    */
   private async locate(address: string, normalized: string): Promise<{ point: LatLng; town: string | null } | null> {
-    const otherCity = CITY_HINTS.find(
-      (hint) => hint.zone !== 'malambo' && hint.keys.some((key) => normalized.includes(key)),
-    );
+    const otherCity = CITY_HINTS.find((hint) => hint.zone !== 'malambo' && namesTown(hint, normalized));
     const town = otherCity?.label ?? 'Malambo';
 
     const barrio = placeAfterComma(address).words;
@@ -212,15 +221,14 @@ export class ShippingService {
       }
     }
 
-    const origin = this.config.origin;
     const street = streetName(address);
     const townKey = normalizeText(town);
     // Sin cruce en el mapa, la vía dentro del barrio escrito o el barrio mismo
     // ubican bastante bien ("Calle 10 #24-32, Caracolí").
     if (barrio.length > 0) {
       const spot =
-        (street && (await photonPoint(`${street} ${barrio.join(' ')}`, origin, { words: barrio, street }))) ||
-        (await photonPoint(`${barrio.join(' ')} ${townKey}`, origin, { words: barrio })) ||
+        (street && (await this.addresses.point({ words: barrio, street, town: townKey }))) ||
+        (await this.addresses.point({ words: barrio, town: townKey })) ||
         (await this.geocode(`${barrio.join(' ')}, ${town}, Atlántico, Colombia`));
       if (spot) {
         return { point: spot, town };
@@ -230,13 +238,6 @@ export class ShippingService {
     const inTown = await this.geocode(`${address}, ${town}, Atlántico, Colombia`);
     if (inTown) {
       return { point: inTown, town };
-    }
-    // Si Nominatim no responde, al menos la vía en el municipio (Photon).
-    if (street) {
-      const onStreet = await photonPoint(`${street} ${townKey}`, origin, { words: [], street, town: townKey });
-      if (onStreet) {
-        return { point: onStreet, town };
-      }
     }
     if (otherCity) {
       return null;
