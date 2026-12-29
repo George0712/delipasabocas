@@ -94,3 +94,45 @@ test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni
   await campaigns.save();
   assert.equal(base.tables['campaigns'].length, 1);
 });
+
+test('«Guardar» dice qué falta, y cerrar con cambios pregunta antes', async () => {
+  const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
+  const a = await openScreen(base, ProductsAdmin);
+  a.openCreate();
+  assert.equal(a.problem(), null);
+  assert.equal(a.canClose(), true);
+  await a.save();
+  assert.equal(a.problem(), 'Completa el nombre y el precio.');
+  a.form.patchValue({ name: 'Bandeja 100' });
+  assert.equal(a.problem(), 'Completa el precio.');
+  assert.equal(a.isMissing('price'), true);
+  answerWith('Cancelar');
+  assert.equal(await a.canClose(), false);
+  assert.equal(asked[0].title, '¿Descartar los cambios?');
+  assert.deepEqual(base.writes, []);
+  // Un combo que pasa a bandeja no se queda trabado por un campo que ya no se ve.
+  a.form.patchValue({ kind: 'combo', trayCount: 0, price: 90000 });
+  assert.equal(a.problem(), 'Completa las bandejas que incluye.');
+  a.form.patchValue({ kind: 'tray' });
+  await a.save();
+  assert.equal(base.tables['products'].length, 2);
+
+  const coupons = await openScreen(base, CouponsAdmin);
+  coupons.openCreate();
+  await coupons.save();
+  assert.match(coupons.error() ?? '', /^Escribe el código/);
+  coupons.form.patchValue({ code: 'ANA' });
+  await coupons.save();
+  assert.deepEqual([coupons.wrong(), coupons.error()], ['code', 'El código lleva de 6 a 30 letras, números o guiones.']);
+  answerWith('Descartar');
+  assert.equal(await coupons.canClose(), true);
+  assert.equal(base.tables['coupons'].length, 0);
+});
+
+test('un producto no se guarda con el nombre en blanco', async () => {
+  const { base, a } = await twoPhones();
+  a.openCreate();
+  a.form.patchValue({ name: '   ', price: 20000 });
+  await a.save();
+  assert.deepEqual(base.writes, []);
+});

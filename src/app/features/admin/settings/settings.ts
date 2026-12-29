@@ -30,7 +30,7 @@ import {
 } from '../../../shared/utils/delivery-dates';
 import { formatCop, formatFriendlyDate } from '../../../shared/utils/format';
 import { colombianMobile } from '../../../shared/utils/phone';
-import { admAsk } from '../shared/adm-ask';
+import { admAsk, DISCARD_QUESTION } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmMoney } from '../shared/adm-money';
@@ -504,7 +504,7 @@ export class Settings implements OnInit {
     return (
       !this.form.dirty ||
       this.auth.leaving ||
-      admAsk({ title: '¿Descartar los cambios?', text: 'Todavía no los has guardado.', ok: 'Descartar', danger: true })
+      admAsk(DISCARD_QUESTION)
     );
   }
 

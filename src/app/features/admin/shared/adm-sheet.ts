@@ -53,6 +53,13 @@ function releaseVelocity(samples: Sample[], now: number): number {
   return first && last.t > first.t ? (last.y - first.y) / (last.t - first.t) : 0;
 }
 
+/** Lleva a un campo de la hoja abierta, a la vista y con el teclado listo. */
+export function focusSheetField(control: string): void {
+  const field = document.querySelector<HTMLElement>(`adm-sheet [formControlName="${control}"]`);
+  field?.focus({ preventScroll: true });
+  field?.scrollIntoView({ block: 'center' });
+}
+
 /**
  * Hoja inferior del panel con gestos nativos: se arrastra desde la manija o
  * desde el contenido cuando está arriba del todo, sigue el dedo con
@@ -60,14 +67,15 @@ function releaseVelocity(samples: Sample[], now: number): number {
  * Escape o con el botón "atrás" del celular. En pantallas anchas es un modal.
  *
  * El padre la muestra con @if y la quita en (closed), que llega después de la
- * animación de salida. Para cerrarla desde un botón: dismiss().
+ * animación de salida. Para cerrarla desde un botón: dismiss(), o
+ * requestClose() si puede haber algo sin guardar (`canClose`).
  */
 @Component({
   selector: 'adm-sheet',
   changeDetection: ChangeDetectionStrategy.OnPush,
   template: `
     <div class="adm-modal-overlay" role="dialog" aria-modal="true" [attr.aria-labelledby]="labelledBy() || null">
-      <div #backdrop class="adm-modal-backdrop" (click)="dismiss()" aria-hidden="true"></div>
+      <div #backdrop class="adm-modal-backdrop" (click)="requestClose()" aria-hidden="true"></div>
       <div #panel class="adm-sheet" tabindex="-1">
         <div class="adm-sheet-grip" data-sheet-grip aria-hidden="true"><span></span></div>
         <div #body class="adm-sheet-body">
@@ -79,6 +87,8 @@ function releaseVelocity(samples: Sample[], now: number): number {
 })
 export class AdmSheet {
   readonly labelledBy = input<string>();
+  /** Se mira cuando la persona la cierra (✕, fondo, arrastre, «atrás»); con `false` sigue abierta. */
+  readonly canClose = input<() => true | Promise<boolean>>();
   readonly closed = output<void>();
 
   private readonly zone = inject(NgZone);
@@ -89,6 +99,7 @@ export class AdmSheet {
 
   private readonly id = ++sheetSeq;
   private closing = false;
+  private asking = false;
   private historyEntry = false;
   private popped = Promise.resolve();
   private destroyed = false;
@@ -139,7 +150,8 @@ export class AdmSheet {
         listen(backdrop, 'touchmove', (e: TouchEvent) => e.preventDefault(), { passive: false });
         listen(document, 'keydown', (e: KeyboardEvent) => {
           if (e.key === 'Escape' && this.isTopmost()) {
-            this.zone.run(() => this.dismiss());
+            e.preventDefault(); // si no, la misma tecla cierra la pregunta apenas sale
+            this.zone.run(() => this.requestClose());
           }
         });
         listen(window, 'popstate', () => this.onPopState());
@@ -169,6 +181,28 @@ export class AdmSheet {
         this.popHistoryEntry();
       }
     });
+  }
+
+  /** La cierra la persona: antes, `canClose` puede preguntar. */
+  requestClose(leftHistory = false): void {
+    const answer = this.closing || this.asking ? false : (this.canClose()?.() ?? true);
+    if (answer === true) {
+      this.dismiss();
+      return;
+    }
+    if (leftHistory && !this.closing) {
+      // «Atrás» ya quitó su entrada: vuelve a ponerla mientras sigue abierta.
+      this.pushHistoryEntry();
+    }
+    if (answer) {
+      this.asking = true;
+      void answer.then((close) => {
+        this.asking = false;
+        if (close && !this.destroyed) {
+          this.dismiss();
+        }
+      });
+    }
   }
 
   /** Cierra con animación y luego emite (closed). */
@@ -360,10 +394,11 @@ export class AdmSheet {
     const shouldClose =
       this.offset > height * CLOSE_RATIO || (velocity > FLING_VELOCITY && this.offset > 24);
 
-    if (shouldClose) {
-      this.zone.run(() => this.dismiss());
-    } else {
+    if (!shouldClose || this.canClose()) {
       this.snapBack();
+    }
+    if (shouldClose) {
+      this.zone.run(() => this.requestClose());
     }
   }
 
@@ -436,7 +471,7 @@ export class AdmSheet {
       // El usuario pulsó "atrás": la entrada ya salió del historial.
       this.holdScroll();
       this.historyEntry = false;
-      this.zone.run(() => this.dismiss());
+      this.zone.run(() => this.requestClose(true));
     }
   }
 

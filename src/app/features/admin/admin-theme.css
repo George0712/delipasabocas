@@ -1177,6 +1177,11 @@ button.adm-cell:active,
   flex: none;
 }
 
+/* Falta o no es válido. */
+.adm-cell-missing .adm-field-label {
+  color: var(--adm-red-ink);
+}
+
 .adm-field {
   min-width: 0;
   flex: 1;

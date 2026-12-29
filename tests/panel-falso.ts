@@ -29,7 +29,7 @@ function element(tag: string) {
     setAttribute: () => undefined,
     addEventListener: (type: string, fn: () => void) => void (type === 'click' && el.clicks.push(fn)),
     append: (...nodes: ReturnType<typeof element>[]) => void el.children.push(...nodes),
-    close: () => undefined, remove: () => undefined, focus: () => undefined,
+    close: () => undefined, remove: () => undefined, focus: () => undefined, scrollIntoView: () => undefined,
     showModal: () => {
       const part = (name: string) => el.children.find((c) => c.tag === name)?.textContent ?? '';
       const buttons = el.children.flatMap((c) => c.children);

@@ -9,6 +9,14 @@ export interface AdmQuestion {
   danger?: boolean;
 }
 
+/** Al salir de un formulario con cambios. */
+export const DISCARD_QUESTION: AdmQuestion = {
+  title: '¿Descartar los cambios?',
+  text: 'Todavía no los has guardado.',
+  ok: 'Descartar',
+  danger: true,
+};
+
 const LEAVE_MS = 180;
 
 let dismissCurrent: (() => void) | undefined;

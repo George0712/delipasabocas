@@ -28,18 +28,22 @@ import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { formatCop } from '../../../shared/utils/format';
 import { AppImg } from '../../../shared/components/app-img/app-img';
 import { productPhotoUrl } from '../../../shared/data/stock-photos';
-import { admAsk } from '../shared/adm-ask';
+import { admAsk, DISCARD_QUESTION } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmMoney } from '../shared/adm-money';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
-import { AdmSheet } from '../shared/adm-sheet';
+import { AdmSheet, focusSheetField } from '../shared/adm-sheet';
 import { FieldText, ownChanges } from '../shared/own-changes';
 
 type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 
 /** Lo que se cambia en la hoja. Sin `stock`: la tienda no lo usa y al editar se conserva lo que haya guardado. */
 type ProductFields = Omit<Product, 'id' | 'stock' | 'deleted' | 'createdAt' | 'updatedAt'>;
+
+/** En el orden en que salen en la hoja. */
+const REQUIRED_FIELDS = ['name', 'trayCount', 'price', 'units'] as const;
+type RequiredField = (typeof REQUIRED_FIELDS)[number];
 
 /** Ya no está en la base: lo eliminaron mientras se editaba. */
 class ProductGoneError extends Error {}
@@ -129,14 +133,14 @@ class ProductGoneError extends Error {}
     }
 
     @if (showForm()) {
-      <adm-sheet #sheet labelledBy="product-form-title" (closed)="closeForm()">
+      <adm-sheet #sheet labelledBy="product-form-title" [canClose]="canClose" (closed)="closeForm()">
         <form [formGroup]="form" (ngSubmit)="save()">
           <div class="adm-sheet-bar">
-            <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.dismiss()"><adm-icon name="close" /></button>
+            <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.requestClose()"><adm-icon name="close" /></button>
             <h2 id="product-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar producto' : 'Nuevo producto' }}</h2>
-            <button type="submit" class="adm-btn adm-btn-primary" [disabled]="form.invalid || saving() || !!photoError()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
-            @if (error()) {
-              <p class="adm-form-error" role="alert">{{ error() }}</p>
+            <button type="submit" class="adm-btn adm-btn-primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+            @if (problem(); as text) {
+              <p class="adm-form-error" role="alert">{{ text }}</p>
             }
           </div>
 
@@ -168,7 +172,7 @@ class ProductGoneError extends Error {}
           </div>
 
           <div class="adm-group">
-            <label class="adm-cell">
+            <label class="adm-cell" [class.adm-cell-missing]="isMissing('name')">
               <span class="adm-field-label">Nombre</span>
               <input type="text" formControlName="name" placeholder="Bandeja 25" class="adm-field" />
             </label>
@@ -198,7 +202,7 @@ class ProductGoneError extends Error {}
               <adm-icon name="updown" />
             </label>
             @if (form.controls.kind.value === 'combo') {
-              <label class="adm-cell">
+              <label class="adm-cell" [class.adm-cell-missing]="isMissing('trayCount')">
               <span class="adm-field-label">Bandejas que incluye</span>
               <input type="number" inputmode="numeric" formControlName="trayCount" min="1" class="adm-field" />
             </label>
@@ -211,7 +215,7 @@ class ProductGoneError extends Error {}
           </p>
 
           <div class="adm-group adm-section">
-            <label class="adm-cell">
+            <label class="adm-cell" [class.adm-cell-missing]="isMissing('price')">
               <span class="adm-field-label">Precio</span>
               <input admMoney formControlName="price" placeholder="$ 25.000" class="adm-field" />
             </label>
@@ -221,14 +225,12 @@ class ProductGoneError extends Error {}
               <input admMoney formControlName="referencePrice" placeholder="Opcional" class="adm-field" />
             </label>
             }
-            <label class="adm-cell">
+            <label class="adm-cell" [class.adm-cell-missing]="isMissing('units')">
               <span class="adm-field-label">Unidades</span>
               <input type="number" inputmode="numeric" formControlName="units" min="1" placeholder="25" class="adm-field" />
             </label>
           </div>
-          @if (form.controls.price.touched && form.controls.price.invalid) {
-            <p class="adm-form-error">Escribe el precio (desde $1).</p>
-          } @else if (form.controls.kind.value === 'combo') {
+          @if (form.controls.kind.value === 'combo') {
             <p class="adm-group-foot">El precio sin combo se muestra tachado para que se vea el ahorro.</p>
           }
 
@@ -298,6 +300,8 @@ export class ProductsAdmin implements OnInit {
   readonly loadFailed = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  /** Ya tocó «Guardar»: se señala lo que falta. */
+  private readonly tried = signal(false);
   readonly notice = signal<string | null>(null);
   readonly showForm = signal(false);
   private readonly sheet = viewChild(AdmSheet);
@@ -343,7 +347,7 @@ export class ProductsAdmin implements OnInit {
     category: this.fb.nonNullable.control<ProductCategory>('party'),
     units: this.fb.nonNullable.control(25, [Validators.required, Validators.min(1)]),
     campaignId: this.fb.nonNullable.control(''),
-    name: this.fb.nonNullable.control('', Validators.required),
+    name: this.fb.nonNullable.control('', [Validators.required, Validators.pattern(/\S/)]),
     description: this.fb.nonNullable.control(''),
     // Desde $1: el servidor cobra este precio tal cual (un producto a $0 saldría gratis).
     price: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
@@ -385,6 +389,40 @@ export class ProductsAdmin implements OnInit {
     }
   }
 
+  isMissing(field: RequiredField): boolean {
+    return this.tried() && this.missing().includes(field);
+  }
+
+  private missing(): RequiredField[] {
+    return REQUIRED_FIELDS.filter(
+      (field) => this.form.controls[field].invalid && (field !== 'trayCount' || this.form.controls.kind.value === 'combo'),
+    );
+  }
+
+  problem(): string | null {
+    const missing = this.tried() ? this.missing().map((field) => this.fieldTexts[field].label) : [];
+    if (missing.length > 0) {
+      return `Completa ${new Intl.ListFormat('es').format(missing)}.`;
+    }
+    return this.tried() && this.photoError() ? 'Cambia la foto o quítala para poder guardar.' : this.error();
+  }
+
+  /** Lo que tenía la hoja al abrirla, para saber si hay algo sin guardar. */
+  private opened = '';
+
+  readonly canClose = (): true | Promise<boolean> =>
+    this.saving() || this.sheetState() === this.opened || admAsk(DISCARD_QUESTION);
+
+  private sheetState(): string {
+    return JSON.stringify([this.form.getRawValue(), this.keptPhoto(), this.filePreview()]);
+  }
+
+  private showSheet(): void {
+    this.tried.set(false);
+    this.opened = this.sheetState();
+    this.showForm.set(true);
+  }
+
   retry(): void {
     void this.load();
   }
@@ -407,7 +445,7 @@ export class ProductsAdmin implements OnInit {
       trayCount: 1,
       available: true,
     });
-    this.showForm.set(true);
+    this.showSheet();
   }
 
   openEdit(product: Product): void {
@@ -417,7 +455,7 @@ export class ProductsAdmin implements OnInit {
     const value = this.formValue(product);
     this.form.reset(value);
     this.seen = this.fieldsOf(value, product.imageUrl);
-    this.showForm.set(true);
+    this.showSheet();
   }
 
   private formValue(product: Product): ReturnType<typeof this.form.getRawValue> {
@@ -438,8 +476,8 @@ export class ProductsAdmin implements OnInit {
   /** Lo que se guarda con esos valores en la hoja. */
   private fieldsOf(v: ReturnType<typeof this.form.getRawValue>, imageUrl: string | null): ProductFields {
     return {
-      name: v.name,
-      description: v.description,
+      name: v.name.trim(),
+      description: v.description.trim(),
       price: Number(v.price),
       imageUrl,
       available: v.available,
@@ -538,7 +576,15 @@ export class ProductsAdmin implements OnInit {
   }
 
   async save(): Promise<void> {
-    if (this.form.invalid || this.photoError()) {
+    if (this.saving()) {
+      return;
+    }
+    this.tried.set(true);
+    const [missing] = this.missing();
+    if (missing || this.photoError()) {
+      if (missing) {
+        focusSheetField(missing);
+      }
       return;
     }
     this.saving.set(true);
