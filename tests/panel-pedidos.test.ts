@@ -8,6 +8,7 @@ import { Order } from '../src/app/core/models/order.model';
 import { OrderChangedError, OrderService } from '../src/app/core/services/order.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { groupByStage, matchingOrders, searchText } from '../src/app/features/admin/orders/order-stages';
+import { kitchenDetail, kitchenList, kitchenText, unitsLabel } from '../src/app/features/admin/shared/kitchen-list';
 import { deliveryChangeMessage, rescheduleMessage, toOrderView } from '../src/app/features/admin/shared/order-view';
 import { DELIVERY_SLOTS } from '../src/app/shared/utils/delivery-slots';
 
@@ -162,4 +163,46 @@ test('el aviso al cliente dice la fecha nueva', () => {
   assert.match(rescheduleMessage(moved), /^¡Hola Ana! Tu pedido #DPB-100005 quedó para el sábado 10 de enero a las 3:00 p\. m\./);
   assert.match(deliveryChangeMessage(moved, 0, true), /Calle 1 # 2-3\. La entrega queda para el sábado 10 de enero a las 3:00 p\. m\./);
   assert.doesNotMatch(deliveryChangeMessage(moved, 0), /La entrega queda/);
+});
+
+test('la lista de cocina suma por producto y separa lo que está por pagar', () => {
+  const items = (quantity: number, productName = 'Combo 50', category = 'party') =>
+    [{ productId: 'p', productName, quantity, units: 50, unitPrice: 1, subtotal: 1, category }] as unknown as Order['items'];
+  const views = [
+    view('1', 'Ana Prueba', 'preparing', { items: items(2), fried: true, deliveryTime: '16:00', notes: 'Sin\npicante' }),
+    view('2', 'Luis Prueba', 'payment_validated', { items: items(1), fried: true, deliveryTime: '09:00' }),
+    view('3', 'Eva Prueba', 'payment_validated', { items: items(1), fried: false }),
+    view('4', 'Paz Prueba', 'pending_payment', { items: items(8), fried: true }),
+    // No se cocinan: ya salió, cancelado y de otro día.
+    view('5', 'Sol Prueba', 'on_the_way', { items: items(9) }),
+    view('6', 'Mar Prueba', 'cancelled', { items: items(9) }),
+    view('7', 'Gil Prueba', 'preparing', { items: items(9), deliveryDate: '2099-01-11' }),
+  ];
+  const list = kitchenList(views, '2099-01-10');
+  const lines = (part: typeof list.confirmed) => part.map((l) => `${l.quantity} ${l.name} ${kitchenDetail(l)}`);
+  assert.deepEqual(lines(list.confirmed), ['3 Combo 50 150 unidades · fritos', '1 Combo 50 50 unidades · congelados']);
+  assert.deepEqual(lines(list.unpaid), ['8 Combo 50 400 unidades · fritos']);
+  assert.deepEqual(list.orders.map((v) => v.order.id), ['2', '3', '4', '1']);
+  assert.equal(unitsLabel(list.units), '200 confirmadas · 400 por pagar');
+  assert.equal(unitsLabel({ confirmed: 0, unpaid: 50 }), '50 por pagar');
+  assert.equal(
+    kitchenText(list),
+    [
+      'Para preparar: Sábado 10 de enero',
+      '',
+      'CONFIRMADO: 200 unidades',
+      '• 3× Combo 50 (150 unidades · fritos)',
+      '• 1× Combo 50 (50 unidades · congelados)',
+      '',
+      'POR PAGAR: 400 unidades',
+      '• 8× Combo 50 (400 unidades · fritos)',
+      '',
+      'PEDIDOS',
+      '• 9:00 a. m., Luis Prueba: 1× Combo 50, fritos',
+      '• 3:00 p. m., Eva Prueba: 1× Combo 50',
+      '• 3:00 p. m., Paz Prueba (por pagar): 8× Combo 50, fritos',
+      '• 4:00 p. m., Ana Prueba: 2× Combo 50, fritos',
+      '  Nota: Sin picante',
+    ].join('\n'),
+  );
 });

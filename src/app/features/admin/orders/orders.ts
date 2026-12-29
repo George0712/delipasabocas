@@ -29,6 +29,7 @@ import {
   customerMessage,
   dayGroupLabel,
   deliveryChangeMessage,
+  itemsLine,
   nationalPhone,
   OrderView,
   rescheduleMessage,
@@ -601,10 +602,7 @@ export class Orders {
     this.updateParams({ q: value.trim() ? value : null });
   }
 
-  /** "2× Combo 50 · 1× Bandeja de queso". */
-  itemsLine(view: OrderView): string {
-    return view.lines.map(({ item }) => `${item.quantity}× ${item.productName}`).join(' · ');
-  }
+  readonly itemsLine = itemsLine;
 
   /** El grupo ya dice el día, salvo en los atrasados y al buscar. */
   timeLine(view: OrderView): string {

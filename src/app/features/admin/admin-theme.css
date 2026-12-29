@@ -2076,6 +2076,14 @@ html.adm-sheet-open {
   font-variant-numeric: tabular-nums;
 }
 
+/* Lista de cocina: la cantidad se lee de lejos. */
+.adm-kitchen-qty {
+  min-width: 40px;
+  font: 700 26px/1.1 var(--adm-font-round);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
 /* Deslizar para pasar al siguiente estado. */
 .adm-slider-track {
   background: var(--adm-fill);

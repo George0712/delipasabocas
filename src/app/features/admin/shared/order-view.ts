@@ -277,6 +277,11 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
   return view;
 }
 
+/** "2× Combo 50 · 1× Bandeja de queso". */
+export function itemsLine(view: OrderView): string {
+  return view.lines.map(({ item }) => `${item.quantity}× ${item.productName}`).join(' · ');
+}
+
 /** "hoy a las 3:00 p. m." · "mañana" · "el lunes 8 de diciembre a las 7:30 a. m.". */
 export function deliveryPhrase(dateIso: string, timeLabel: string, today = todayIso()): string {
   if (!dateIso) {
