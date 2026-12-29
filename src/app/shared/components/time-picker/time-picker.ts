@@ -8,6 +8,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
+import { DialogFocus } from '../../directives/dialog-focus';
 import { formatTime12 } from '../../utils/format';
 
 interface TimeSlot {
@@ -29,6 +30,7 @@ const SLOT_STEP_MINUTES = 30;
 @Component({
   selector: 'app-time-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DialogFocus],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -39,6 +41,7 @@ const SLOT_STEP_MINUTES = 30;
   host: { '(document:keydown.escape)': 'close()' },
   template: `
     <button
+      #field
       type="button"
       class="app-field app-field-button"
       [class.app-field-invalid]="invalid()"
@@ -59,7 +62,7 @@ const SLOT_STEP_MINUTES = 30;
 
     @if (open()) {
       <div class="app-modal-overlay" (click)="close()"></div>
-      <div class="app-picker-sheet" role="dialog" aria-modal="true" aria-label="Elegir hora de entrega">
+      <div class="app-picker-sheet" appDialogFocus [appDialogFocusReturn]="field" role="dialog" aria-modal="true" aria-label="Elegir hora de entrega">
         <div class="app-sheet-handle"></div>
         <div class="px-5 pb-3 pt-4">
           <p class="app-eyebrow">Hora aproximada</p>

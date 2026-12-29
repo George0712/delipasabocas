@@ -39,6 +39,7 @@ import { ProductCard } from '../../shared/components/product-card/product-card';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
+import { DialogFocus } from '../../shared/directives/dialog-focus';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { CampaignArt, CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
@@ -59,6 +60,7 @@ const HERO_VISIBLE_RATIO = 0.2;
   changeDetection: ChangeDetectionStrategy.OnPush,
   styleUrls: ['./home.css', './order-sheet.css', './home-bits.css'],
   imports: [
+    DialogFocus,
     CopPipe,
     NgTemplateOutlet,
     RouterLink,
@@ -478,6 +480,7 @@ const HERO_VISIBLE_RATIO = 0.2;
       <div class="app-sheet-overlay" [class.app-sheet-overlay-open]="sheetOpen()" (click)="closeSheet()" aria-hidden="true"></div>
       <section
         class="app-sheet"
+        [appDialogFocus]="sheetOpen()"
         [class.app-sheet-open]="sheetOpen()"
         [class.app-sheet-dragging]="dragOffset() > 0"
         [style.transform]="dragOffset() > 0 ? 'translateY(' + dragOffset() + 'px)' : null"

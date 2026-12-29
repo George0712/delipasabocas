@@ -9,6 +9,7 @@ import {
 } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
+import { DialogFocus } from '../../directives/dialog-focus';
 import { businessTodayIso } from '../../utils/delivery-dates';
 import { formatFriendlyDate } from '../../utils/format';
 
@@ -29,6 +30,7 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
 @Component({
   selector: 'app-date-picker',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DialogFocus],
   providers: [
     {
       provide: NG_VALUE_ACCESSOR,
@@ -39,6 +41,7 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
   host: { '(document:keydown.escape)': 'close()' },
   template: `
     <button
+      #field
       type="button"
       class="app-field app-field-button"
       [class.app-field-invalid]="invalid()"
@@ -59,7 +62,7 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
 
     @if (open()) {
       <div class="app-modal-overlay" (click)="close()"></div>
-      <div class="app-picker-sheet" role="dialog" aria-modal="true" aria-label="Elegir fecha de entrega">
+      <div class="app-picker-sheet" appDialogFocus [appDialogFocusReturn]="field" role="dialog" aria-modal="true" aria-label="Elegir fecha de entrega">
         <div class="app-sheet-handle"></div>
         <div class="flex items-center justify-between px-5 pb-4 pt-4">
           <div>
