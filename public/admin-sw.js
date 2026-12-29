@@ -9,6 +9,27 @@
  *   aviso; no se duplica con una notificación del sistema.
  * - Tocar la notificación abre el panel en la tarjeta de ese pedido.
  */
+
+/**
+ * Netlify añade un comentario suyo a index.html. Angular compara la huella del archivo con la del
+ * compilado y, si no coincide, deja de usar su caché: el panel instalado ya no abre sin conexión y
+ * descarga todo cada vez. Se quita antes de que lo vea; va antes de importScripts porque Angular
+ * usa `self.fetch`.
+ */
+const NETLIFY_COMMENT = /\n?<!--(?:(?!-->)[\s\S])*hosted on Netlify[\s\S]*?-->/;
+const siteFetch = self.fetch.bind(self);
+self.fetch = async (input, init) => {
+  const response = await siteFetch(input, init);
+  const url = new URL(typeof input === 'string' ? input : input.url, self.location.href);
+  if (!response.ok || url.origin !== self.location.origin || url.pathname !== '/index.html') {
+    return response;
+  }
+  const html = await response.text();
+  return new Response(html.replace(NETLIFY_COMMENT, ''), {
+    headers: { 'content-type': response.headers.get('content-type') ?? 'text/html; charset=UTF-8' },
+  });
+};
+
 importScripts('./ngsw-worker.js');
 
 const PUSH_TYPE = 'delisana-push';
