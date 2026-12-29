@@ -302,6 +302,8 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
         </div>
         @if (form.controls.address.hasError('missingNumber')) {
           <p [class]="submitted() ? 'app-field-error' : 'app-field-hint'">Escribe el número de la casa después del #.</p>
+        } @else if (form.controls.address.hasError('onlyPlace')) {
+          <p [class]="submitted() ? 'app-field-error' : 'app-field-hint'">Escribe también la calle y el número, o la manzana y la casa.</p>
         } @else if (showError('address')) {
           <p class="app-field-error">Escribe la dirección completa con el barrio.</p>
         }
@@ -526,7 +528,7 @@ export class Delivery implements OnInit {
   readonly form = this.fb.nonNullable.group({
     customerName: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]],
     customerPhone: ['', [Validators.required, mobileValidator]],
-    address: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(300), houseNumberValidator]],
+    address: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(300), houseNumberValidator, (control: AbstractControl<string>) => this.onlyPlaceValidator(control)]],
     deliveryDate: ['', [
       Validators.required,
       deliveryDateValidator,
@@ -635,7 +637,8 @@ export class Delivery implements OnInit {
   });
 
   constructor() {
-    this.addressSearch.preload();
+    // Con la lista ya se reconocen los barrios: se revisa lo que hubiera escrito.
+    void this.addressSearch.preload().then(() => this.form.controls.address.updateValueAndValidity({ emitEvent: false }));
     // Los días cerrados llegan con los ajustes, a veces después de esta pantalla.
     effect(() => {
       this.closedDates();
@@ -784,6 +787,11 @@ export class Delivery implements OnInit {
     } catch {
       // Sin conexión: el servidor lo valida igual al crear el pedido.
     }
+  }
+
+  /** «Malambo» o «El Concorde, Malambo» no dicen a qué casa llevar el pedido. */
+  private onlyPlaceValidator(control: AbstractControl<string>): ValidationErrors | null {
+    return this.addressSearch.onlyNamesPlace(control.value ?? '') ? { onlyPlace: true } : null;
   }
 
   showError(field: DeliveryField): boolean {
