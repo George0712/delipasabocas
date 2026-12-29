@@ -44,6 +44,15 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
     @if (loading()) {
       <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
+    } @else if (loadFailed()) {
+      <div class="adm-group">
+        <div class="adm-empty">
+          <adm-icon name="alert" />
+          <p class="adm-empty-title">No se pudieron cargar los cupones</p>
+          <p class="adm-empty-text">Revisa la conexión. Tus cupones siguen guardados.</p>
+          <button type="button" class="adm-btn" (click)="load()">Reintentar</button>
+        </div>
+      </div>
     } @else if (coupons().length === 0) {
       <div class="adm-group">
         <div class="adm-empty">
@@ -180,6 +189,9 @@ export class CouponsAdmin implements OnInit {
 
   readonly coupons = signal<Coupon[]>([]);
   readonly loading = signal(true);
+  /** Falló la primera lectura: no se sabe si hay cupones. */
+  readonly loadFailed = signal(false);
+  private loadedOnce = false;
   readonly saving = signal(false);
   readonly showForm = signal(false);
   readonly editingId = signal<string | null>(null);
@@ -203,12 +215,19 @@ export class CouponsAdmin implements OnInit {
   }
 
   async load(): Promise<void> {
+    this.loading.set(!this.loadedOnce);
     try {
       this.coupons.set(await this.couponService.getAll());
       this.notice.set(null);
+      this.loadedOnce = true;
+      this.loadFailed.set(false);
     } catch (err) {
       console.error(err);
-      this.notice.set('No se pudieron cargar los cupones. Corre la migración 20261210_cupones_domicilio.sql en Supabase.');
+      if (this.loadedOnce) {
+        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+      } else {
+        this.loadFailed.set(true);
+      }
     } finally {
       this.loading.set(false);
     }
@@ -320,7 +339,7 @@ export class CouponsAdmin implements OnInit {
           ? 'Ya existe un cupón con ese código. Usa otro.'
           : code === '23514' && /coupon_code_too_short/.test((err as Error).message)
             ? `El código debe tener al menos ${COUPON_CODE_MIN_NEW} caracteres.`
-            : 'No se pudo guardar el cupón. Verifica la conexión y la migración.',
+            : 'No se pudo guardar el cupón. Revisa la conexión e inténtalo de nuevo.',
       );
       // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
       if (!this.showForm()) {

@@ -82,6 +82,13 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
 
     @if (loading()) {
       <div class="adm-loading"><adm-spinner /></div>
+    } @else if (loadFailed()) {
+      <div class="adm-empty">
+        <adm-icon name="alert" />
+        <p class="adm-empty-title">No se pudieron cargar las campañas</p>
+        <p class="adm-empty-text">Revisa la conexión. Tus campañas siguen guardadas.</p>
+        <button type="button" class="adm-btn" (click)="load()">Reintentar</button>
+      </div>
     } @else if (campaigns().length === 0) {
       <div class="adm-empty">
         <adm-icon name="campaigns" />
@@ -287,6 +294,9 @@ export class CampaignsAdmin implements OnInit {
   readonly campaigns = signal<Campaign[]>([]);
   readonly products = signal<Product[]>([]);
   readonly loading = signal(true);
+  /** Falló la primera lectura: no se sabe si hay campañas. */
+  readonly loadFailed = signal(false);
+  private loadedOnce = false;
   readonly saving = signal(false);
   readonly showForm = signal(false);
   private readonly sheet = viewChild(AdmSheet);
@@ -348,7 +358,8 @@ export class CampaignsAdmin implements OnInit {
     void this.load();
   }
 
-  private async load(): Promise<void> {
+  async load(): Promise<void> {
+    this.loading.set(!this.loadedOnce);
     try {
       const [campaigns, products] = await Promise.all([
         this.campaignService.getAll(),
@@ -357,11 +368,15 @@ export class CampaignsAdmin implements OnInit {
       this.campaigns.set(campaigns);
       this.products.set(products);
       this.notice.set(null);
+      this.loadedOnce = true;
+      this.loadFailed.set(false);
     } catch (err) {
       console.error(err);
-      this.notice.set(
-        'No se pudieron cargar las campañas. Si es la primera vez, aplica la migración de supabase/migrations en Supabase.',
-      );
+      if (this.loadedOnce) {
+        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+      } else {
+        this.loadFailed.set(true);
+      }
     } finally {
       this.loading.set(false);
     }
@@ -487,7 +502,7 @@ export class CampaignsAdmin implements OnInit {
       this.error.set(
         err instanceof CampaignOverlapError
           ? 'Se cruza con otra campaña activa. Solo puede haber una a la vez: cambia las fechas o pausa la otra.'
-          : 'No se pudo guardar la campaña. Verifica la conexión y la migración.',
+          : 'No se pudo guardar la campaña. Revisa la conexión e inténtalo de nuevo.',
       );
       // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
       if (!this.showForm()) {

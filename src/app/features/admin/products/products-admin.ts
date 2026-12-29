@@ -54,7 +54,9 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           [attr.aria-selected]="filter() === f.value"
         >
           {{ f.label }}
-          <span class="adm-filter-count">{{ countFor(f.value) }}</span>
+          @if (!loading() && !loadFailed()) {
+            <span class="adm-filter-count">{{ countFor(f.value) }}</span>
+          }
         </button>
       }
     </div>

@@ -114,7 +114,7 @@ interface Toast {
           (click)="setTab(tab.key)"
         >
           {{ tab.label }}
-          @if (tab.key !== 'historial') {
+          @if (tab.key !== 'historial' && store.loaded()) {
             <span class="adm-filter-count">{{ tabCount(tab) }}</span>
           }
         </button>

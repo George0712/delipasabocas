@@ -75,79 +75,90 @@ let lastMetrics: DashboardMetrics | null = null;
       }
     </div>
 
-    <div class="adm-columns">
-      <section class="adm-section">
-        <div class="adm-section-head">
-          <h2 class="adm-section-title">Entregas de hoy</h2>
-        </div>
-        @if (!store.loaded()) {
-          <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
-        } @else if (today().length === 0) {
-          <div class="adm-group">
-            <div class="adm-empty">
-              <adm-icon name="check" />
-              <p class="adm-empty-title">Nada para entregar hoy</p>
-              <p class="adm-empty-text">Los pedidos de hoy aparecen aquí por hora.</p>
-            </div>
-          </div>
-        } @else {
-          <div class="adm-group">
-            @for (view of today(); track view.order.id) {
-              <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
-                <span class="adm-when" [class.adm-when-late]="view.urgency === 'late'">
-                  {{ view.timeLabel || 'Sin hora' }}
-                  @if (view.urgency === 'late') {
-                    <small class="!text-inherit">{{ shortDay(view.dateIso) }}</small>
-                  }
-                </span>
-                <span class="adm-cell-main">
-                  <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
-                  <span class="adm-cell-sub">{{ view.prepSummary || '#' + view.number }}</span>
-                  <span class="adm-cell-sub adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
-                </span>
-                <adm-icon name="chevron" class="adm-chevron" />
-              </a>
-            }
-          </div>
-        }
-      </section>
+    @if (failed()) {
+      <div class="adm-empty">
+        <adm-icon name="alert" />
+        <p class="adm-empty-title">No se pudieron cargar los pedidos</p>
+        <p class="adm-empty-text">Revisa la conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" class="adm-btn" (click)="store.load()">Reintentar</button>
+      </div>
+    }
 
-      <section class="adm-section">
-        <div class="adm-section-head">
-          <h2 class="adm-section-title">Próximos días</h2>
-        </div>
-        @if (!store.loaded()) {
-          <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
-        } @else if (upcoming().length === 0) {
-          <div class="adm-group">
-            <div class="adm-empty">
-              <adm-icon name="clock" />
-              <p class="adm-empty-title">Sin pedidos agendados</p>
-              <p class="adm-empty-text">Aquí ves los de los próximos 7 días para planear la producción.</p>
+    <div class="adm-columns">
+      @if (!failed()) {
+        <section class="adm-section">
+          <div class="adm-section-head">
+            <h2 class="adm-section-title">Entregas de hoy</h2>
+          </div>
+          @if (!store.loaded()) {
+            <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
+          } @else if (today().length === 0) {
+            <div class="adm-group">
+              <div class="adm-empty">
+                <adm-icon name="check" />
+                <p class="adm-empty-title">Nada para entregar hoy</p>
+                <p class="adm-empty-text">Los pedidos de hoy aparecen aquí por hora.</p>
+              </div>
             </div>
-          </div>
-        } @else {
-          <div class="adm-group">
-            @for (view of upcoming(); track view.order.id) {
-              <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
-                <span class="adm-when">
-                  {{ shortDay(view.dateIso) }}
-                  <small>{{ view.timeLabel || 'Sin hora' }}</small>
-                </span>
-                <span class="adm-cell-main">
-                  <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
-                  <span class="adm-cell-sub">{{ view.prepSummary || '#' + view.number }}</span>
-                  <span class="adm-cell-sub adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
-                </span>
-                <adm-icon name="chevron" class="adm-chevron" />
-              </a>
-            }
-          </div>
-          @if (upcomingUnits() > 0) {
-            <p class="adm-group-foot">Producción de la semana: {{ upcomingUnits() }} unidades.</p>
+          } @else {
+            <div class="adm-group">
+              @for (view of today(); track view.order.id) {
+                <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
+                  <span class="adm-when" [class.adm-when-late]="view.urgency === 'late'">
+                    {{ view.timeLabel || 'Sin hora' }}
+                    @if (view.urgency === 'late') {
+                      <small class="!text-inherit">{{ shortDay(view.dateIso) }}</small>
+                    }
+                  </span>
+                  <span class="adm-cell-main">
+                    <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
+                    <span class="adm-cell-sub">{{ view.prepSummary || '#' + view.number }}</span>
+                    <span class="adm-cell-sub adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                  </span>
+                  <adm-icon name="chevron" class="adm-chevron" />
+                </a>
+              }
+            </div>
           }
-        }
-      </section>
+        </section>
+
+        <section class="adm-section">
+          <div class="adm-section-head">
+            <h2 class="adm-section-title">Próximos días</h2>
+          </div>
+          @if (!store.loaded()) {
+            <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
+          } @else if (upcoming().length === 0) {
+            <div class="adm-group">
+              <div class="adm-empty">
+                <adm-icon name="clock" />
+                <p class="adm-empty-title">Sin pedidos agendados</p>
+                <p class="adm-empty-text">Aquí ves los de los próximos 7 días para planear la producción.</p>
+              </div>
+            </div>
+          } @else {
+            <div class="adm-group">
+              @for (view of upcoming(); track view.order.id) {
+                <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
+                  <span class="adm-when">
+                    {{ shortDay(view.dateIso) }}
+                    <small>{{ view.timeLabel || 'Sin hora' }}</small>
+                  </span>
+                  <span class="adm-cell-main">
+                    <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
+                    <span class="adm-cell-sub">{{ view.prepSummary || '#' + view.number }}</span>
+                    <span class="adm-cell-sub adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                  </span>
+                  <adm-icon name="chevron" class="adm-chevron" />
+                </a>
+              }
+            </div>
+            @if (upcomingUnits() > 0) {
+              <p class="adm-group-foot">Producción de la semana: {{ upcomingUnits() }} unidades.</p>
+            }
+          }
+        </section>
+      }
 
       <section class="adm-section">
         <div class="adm-section-head">
@@ -316,7 +327,13 @@ export class Dashboard implements OnInit {
     ];
   });
 
+  /** Nunca se pudieron leer los pedidos; si ya había, se dejan a la vista. */
+  readonly failed = computed(() => this.store.failed() && !this.store.loaded() && !this.store.loading());
+
   readonly summary = computed(() => {
+    if (this.failed()) {
+      return '';
+    }
     if (!this.store.loaded()) {
       return 'Revisando tus pedidos…';
     }
