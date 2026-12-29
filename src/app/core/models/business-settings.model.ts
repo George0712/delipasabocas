@@ -34,6 +34,27 @@ export interface BusinessSettingsRow {
   updated_at?: string;
 }
 
+/** Lo que se escribe en cada columna. Los días cerrados van aparte: se juntan con los de la base. */
+export function settingsColumns({ shipping, frying, ...settings }: BusinessSettings) {
+  return {
+    nequi: settings.nequi.trim(),
+    bancolombia_account: settings.bancolombiaAccount.trim(),
+    bancolombia_holder: settings.bancolombiaHolder.trim(),
+    whatsapp_number: settings.whatsappNumber.replace(/\D/g, ''),
+    shipping_origin_lat: shipping.origin.lat,
+    shipping_origin_lng: shipping.origin.lng,
+    shipping_origin_label: shipping.origin.label.trim(),
+    shipping_free_radius_km: shipping.freeRadiusKm,
+    shipping_local_cost: shipping.localCost,
+    shipping_malambo_cost: shipping.malamboCost,
+    shipping_soledad_cost: shipping.soledadCost,
+    shipping_far_cost: shipping.farCost,
+    fry_price_per_100: frying.pricePer100,
+  };
+}
+
+export type SettingsColumns = ReturnType<typeof settingsColumns>;
+
 /** Usa el valor de la fila o, si la columna aún no existe, el de respaldo. */
 function numberOr(value: number | null | undefined, fallback: number): number {
   if (value === null || value === undefined) {

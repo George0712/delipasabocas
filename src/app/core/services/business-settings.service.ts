@@ -5,6 +5,8 @@ import {
   BusinessSettings,
   BusinessSettingsRow,
   mapBusinessSettingsRow,
+  SettingsColumns,
+  settingsColumns,
 } from '../models/business-settings.model';
 import { FryingConfig } from '../models/frying.model';
 import { PaymentSettings } from '../models/payment-account.model';
@@ -66,10 +68,6 @@ export class BusinessSettingsService {
     this.payments.set(settings);
   }
 
-  private normalizeWhatsapp(value: string): string {
-    return value.replace(/\D/g, '');
-  }
-
   /** Los ajustes guardados, o `null` si todavía no hay. */
   async get(): Promise<BusinessSettings | null> {
     const { data, error } = await this.supabase.client
@@ -85,39 +83,34 @@ export class BusinessSettingsService {
     return data ? mapBusinessSettingsRow(data as BusinessSettingsRow) : null;
   }
 
+  /** Guarda todos los ajustes: solo hace falta la primera vez, cuando todavía no hay. */
   async save(settings: BusinessSettings): Promise<BusinessSettings> {
-    const { shipping, frying } = settings;
     const payload = {
       id: ROW_ID,
-      nequi: settings.nequi.trim(),
-      bancolombia_account: settings.bancolombiaAccount.trim(),
-      bancolombia_holder: settings.bancolombiaHolder.trim(),
-      whatsapp_number: this.normalizeWhatsapp(settings.whatsappNumber),
-      shipping_origin_lat: shipping.origin.lat,
-      shipping_origin_lng: shipping.origin.lng,
-      shipping_origin_label: shipping.origin.label.trim(),
-      shipping_free_radius_km: shipping.freeRadiusKm,
-      shipping_local_cost: shipping.localCost,
-      shipping_malambo_cost: shipping.malamboCost,
-      shipping_soledad_cost: shipping.soledadCost,
-      shipping_far_cost: shipping.farCost,
-      fry_price_per_100: frying.pricePer100,
+      ...settingsColumns(settings),
       ...(settings.closedDates ? { closed_dates: settings.closedDates } : {}),
       updated_at: new Date().toISOString(),
     };
+    return this.saved(
+      await this.supabase.client.from(TABLE).upsert(payload, { onConflict: 'id' }).select('*').single(),
+    );
+  }
 
-    const { data, error } = await this.supabase.client
-      .from(TABLE)
-      .upsert(payload, { onConflict: 'id' })
-      .select('*')
-      .single();
+  /** Guarda solo estas columnas: las demás quedan como estén en la base. */
+  async saveChanges(changes: Partial<SettingsColumns> & { closed_dates?: string[] }): Promise<BusinessSettings> {
+    const payload = { ...changes, updated_at: new Date().toISOString() };
+    return this.saved(
+      await this.supabase.client.from(TABLE).update(payload).eq('id', ROW_ID).select('*').single(),
+    );
+  }
 
+  private saved({ data, error }: { data: unknown; error: { message: string } | null }): BusinessSettings {
     if (error) {
       throw new Error(error.message);
     }
 
-    const saved = mapBusinessSettingsRow(data as BusinessSettingsRow);
-    this.applyToCache(saved);
-    return saved;
+    const settings = mapBusinessSettingsRow(data as BusinessSettingsRow);
+    this.applyToCache(settings);
+    return settings;
   }
 }

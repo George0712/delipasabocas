@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
@@ -11,7 +12,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 
 import { environment } from '../../../../environments/environment';
-import { BusinessSettings } from '../../../core/models/business-settings.model';
+import { BusinessSettings, SettingsColumns, settingsColumns } from '../../../core/models/business-settings.model';
 import { calculateFryCost } from '../../../core/models/frying.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { nequiQrMatches } from '../../../core/models/payment-account.model';
@@ -33,6 +34,7 @@ import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmPushCard } from '../shared/adm-push-card';
 import { AdmSpinner } from '../shared/adm-refresh';
+import { FieldText, ownChanges, sameValue } from '../shared/own-changes';
 
 type SectionId = 'contact' | 'payments' | 'shipping' | 'closed' | 'frying';
 
@@ -49,6 +51,26 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
   { value: 'light', label: 'Clara' },
   { value: 'dark', label: 'Oscura' },
 ];
+
+const pesos = (value: unknown) => formatCop(Number(value));
+
+/** Cada ajuste: dónde está en el formulario y cómo se nombra si otra persona también lo cambió. */
+const FIELDS: Record<keyof SettingsColumns, FieldText & { control: string }> = {
+  whatsapp_number: { control: 'contact.whatsappNumber', label: 'el WhatsApp' },
+  nequi: { control: 'payments.nequi', label: 'el Nequi' },
+  bancolombia_account: { control: 'payments.bancolombiaAccount', label: 'la cuenta de Bancolombia' },
+  bancolombia_holder: { control: 'payments.bancolombiaHolder', label: 'el titular de Bancolombia' },
+  shipping_origin_label: { control: 'shipping.origin.label', label: 'el nombre del punto de producción' },
+  shipping_origin_lat: { control: 'shipping.origin.lat', label: 'la ubicación del punto de producción' },
+  shipping_origin_lng: { control: 'shipping.origin.lng', label: 'la ubicación del punto de producción' },
+  shipping_free_radius_km: { control: 'shipping.freeRadiusKm', label: 'el radio del centro', show: (km) => `${km} km` },
+  shipping_local_cost: { control: 'shipping.localCost', label: 'el domicilio del centro', show: pesos },
+  shipping_malambo_cost: { control: 'shipping.malamboCost', label: 'el domicilio del resto de Malambo', show: pesos },
+  shipping_soledad_cost: { control: 'shipping.soledadCost', label: 'el domicilio a Soledad', show: pesos },
+  shipping_far_cost: { control: 'shipping.farCost', label: 'el domicilio a Barranquilla y otros', show: pesos },
+  fry_price_per_100: { control: 'frying.pricePer100', label: 'el precio de las fritas', show: pesos },
+};
+const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
 
 @Component({
   selector: 'app-settings',
@@ -355,7 +377,8 @@ export class Settings implements OnInit {
     closedDates: this.fb.nonNullable.control<string[]>([]),
   });
 
-  /** Los días guardados que esta pantalla tenía al empezar a editar. */
+  /** Lo guardado que esta pantalla tenía al empezar a editar: lo distinto es lo que cambió esta persona. */
+  private seen = settingsColumns(this.formSettings());
   private seenClosedDates: readonly string[] = [];
 
   private readonly formValue = toSignal(this.form.valueChanges, {
@@ -432,6 +455,13 @@ export class Settings implements OnInit {
         this.leaveConfirmed = false;
       }
     });
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void this.catchUp();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => document.removeEventListener('visibilitychange', onVisible));
   }
 
   ngOnInit(): void {
@@ -541,8 +571,46 @@ export class Settings implements OnInit {
     }
   }
 
+  /**
+   * De vuelta en la app (puede quedar abierta días): trae lo que otra persona
+   * cambió, sin tocar lo que esta tiene a medias.
+   */
+  private async catchUp(): Promise<void> {
+    if (this.loading() || this.saving()) {
+      return;
+    }
+    if (this.loadFailed()) {
+      return this.load();
+    }
+    const now = await this.settingsService.get().catch(() => null); // al guardar se vuelve a leer
+    if (!now || this.saving()) {
+      return;
+    }
+    this.bring(now, this.seen);
+    if (this.form.controls.closedDates.dirty) {
+      const mine = mergeClosedDates(now.closedDates ?? [], this.seenClosedDates, this.form.controls.closedDates.value);
+      this.form.controls.closedDates.setValue(mine);
+      this.seenClosedDates = now.closedDates ?? [];
+    } else {
+      this.showClosedDates(now.closedDates ?? []);
+    }
+  }
+
+  /** Pone lo guardado en lo que sigue igual que en `base`. */
+  private bring(saved: BusinessSettings, base: SettingsColumns): void {
+    const mine = settingsColumns(this.formSettings());
+    const latest = settingsColumns(saved);
+    for (const column of COLUMNS.filter((c) => sameValue(mine[c], base[c]))) {
+      this.seen = { ...this.seen, [column]: latest[column] };
+      const control = this.form.get(FIELDS[column].control);
+      if (control && !sameValue(control.value, latest[column])) {
+        control.setValue(latest[column]);
+      }
+    }
+  }
+
   async save(): Promise<void> {
-    if (this.form.invalid || this.loadFailed()) {
+    if (this.form.invalid || this.loadFailed() || this.saving()) {
       return;
     }
 
@@ -560,29 +628,33 @@ export class Settings implements OnInit {
     this.error.set(null);
 
     try {
-      const raw = this.form.getRawValue();
-      // Solo si se cambiaron, y sobre los de ahora: otro celular pudo cerrar un día mientras tanto.
+      // Solo lo que se cambió, y sobre lo de ahora: otra persona pudo cambiar algo mientras tanto.
+      const mine = this.formSettings();
+      const sent = settingsColumns(mine);
+      const now = await this.settingsService.get();
       const closedDates = this.form.controls.closedDates.dirty
-        ? mergeClosedDates((await this.settingsService.get())?.closedDates ?? [], this.seenClosedDates, raw.closedDates)
+        ? mergeClosedDates(now?.closedDates ?? [], this.seenClosedDates, mine.closedDates ?? [])
         : null;
-      const saved = await this.settingsService.save({
-        whatsappNumber: raw.contact.whatsappNumber,
-        nequi: raw.payments.nequi,
-        bancolombiaAccount: raw.payments.bancolombiaAccount,
-        bancolombiaHolder: raw.payments.bancolombiaHolder,
-        shipping: {
-          origin: raw.shipping.origin,
-          freeRadiusKm: raw.shipping.freeRadiusKm,
-          localCost: raw.shipping.localCost,
-          malamboCost: raw.shipping.malamboCost,
-          soledadCost: raw.shipping.soledadCost,
-          farCost: raw.shipping.farCost,
-        },
-        frying: raw.frying,
-        closedDates,
-      });
+      let saved: BusinessSettings;
+      if (now) {
+        const changes = await ownChanges(this.seen, sent, settingsColumns(now), FIELDS);
+        if (!changes) {
+          return;
+        }
+        saved =
+          closedDates || Object.keys(changes).length > 0
+            ? await this.settingsService.saveChanges({ ...changes, ...(closedDates && { closed_dates: closedDates }) })
+            : now;
+      } else {
+        saved = await this.settingsService.save({ ...mine, closedDates });
+      }
+      this.bring(saved, sent);
+      this.seen = settingsColumns(saved);
       this.showClosedDates(saved.closedDates ?? []);
-      this.form.markAsPristine();
+      const left = settingsColumns(this.formSettings());
+      if (COLUMNS.every((column) => sameValue(left[column], this.seen[column]))) {
+        this.form.markAsPristine(); // si no, siguió escribiendo mientras se guardaba
+      }
       this.success.set('Cambios guardados.');
     } catch (err) {
       console.error('No se pudo guardar la configuración', err);
@@ -596,6 +668,12 @@ export class Settings implements OnInit {
       this.saving.set(false);
       window.scrollTo({ top: 0, behavior: 'smooth' }); // el resultado se lee arriba
     }
+  }
+
+  /** Los ajustes como están en el formulario. */
+  private formSettings(): BusinessSettings {
+    const { contact, payments, shipping, frying, closedDates } = this.form.getRawValue();
+    return { ...contact, ...payments, shipping, frying, closedDates };
   }
 
   private patchForm(settings: BusinessSettings | null): void {
@@ -613,6 +691,7 @@ export class Settings implements OnInit {
       shipping: settings.shipping,
       frying: settings.frying,
     });
+    this.seen = settingsColumns(settings);
     this.showClosedDates(settings.closedDates ?? []);
   }
 
