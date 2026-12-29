@@ -429,6 +429,8 @@ export class ProductsAdmin implements OnInit {
   }
 
   private showSheet(): void {
+    // Uno viejo reaparecería al cerrar la hoja, como si fallara lo que se acaba de hacer en ella.
+    this.notice.set(null);
     this.tried.set(false);
     this.opened = this.sheetState();
     this.showForm.set(true);

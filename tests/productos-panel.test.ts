@@ -60,6 +60,25 @@ test('los avisos de fallo se entienden sin saber de la base de datos', async () 
   }
 });
 
+test('el aviso de un fallo anterior no reaparece al cerrar otra hoja; el de uno nuevo sí', async () => {
+  const { base, a } = await twoPhones();
+  const fail = async () => {
+    base.network = ['lost'];
+    await a.toggleAvailability(a.products()[0]);
+    assert.match(a.notice() ?? '', /^No se pudo cambiar "Bandeja 25"/);
+  };
+  for (const open of [() => a.openEdit(a.products()[0]), () => a.openCreate()]) {
+    await fail();
+    open();
+    assert.equal(a.notice(), null);
+    a.closeForm();
+  }
+  a.openEdit(a.products()[0]);
+  await fail();
+  a.closeForm();
+  assert.ok(a.notice());
+});
+
 test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni campaña', async () => {
   const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
   const products = await openScreen(base, ProductsAdmin);
