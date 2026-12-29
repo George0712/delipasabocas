@@ -51,10 +51,10 @@ export interface ConfirmedOrder {
 export function isSameRequest(a: Order, b: Order): boolean {
   const chosen = (o: Order) =>
     JSON.stringify([
-      o.customerName,
+      o.customerName.trim(),
       o.customerPhone,
-      o.address,
-      o.notes ?? '',
+      o.address.trim(),
+      (o.notes ?? '').trim(),
       o.deliveryDate,
       o.deliveryTime,
       o.paymentMethod,
@@ -175,6 +175,11 @@ export class OrderStateService {
       return next;
     });
     this.save();
+  }
+
+  /** Para saber si la selección del menú cambió. */
+  selectionKey(): string {
+    return JSON.stringify([Object.entries(this._cart()).sort(([a], [b]) => a.localeCompare(b)), this._fried()]);
   }
 
   /** Vacía la selección del catálogo sin tocar datos de entrega. */

@@ -237,10 +237,13 @@ export class Payment implements OnInit, OnDestroy {
   }
 
   /** Mientras se enviaba, ¿salió de aquí y cambió algo? */
-  private changedSince(sent: Order): boolean {
+  private changedSince(sent: Order, selection: string): boolean {
     const now = this.orderState.deliveryDraft();
     if (!this.left || !now) {
       return false;
+    }
+    if (selection !== this.orderState.selectionKey()) {
+      return true;
     }
     return !isSameRequest(
       sent,
@@ -311,8 +314,9 @@ export class Payment implements OnInit, OnDestroy {
       // El servidor crea el pedido de forma atómica y devuelve el número
       // real (el mismo que queda guardado). No se generan números locales.
       this.orderState.markSent(attempt.id, order);
+      const selection = this.orderState.selectionKey();
       const orderNumber = await this.orderService.createOrder(order, attempt.id);
-      const keptPrevious = this.changedSince(order);
+      const keptPrevious = this.changedSince(order, selection);
       this.confirm(orderNumber, order, {
         keptPrevious,
         totalDiffers: !keptPrevious && order.total !== this.orderState.total(),

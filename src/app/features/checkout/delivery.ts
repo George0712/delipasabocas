@@ -806,6 +806,10 @@ export class Delivery implements OnInit {
       } else if (this.shippingLoading() && this.pendingQuote) {
         await this.pendingQuote;
       }
+      // Salió mientras se calculaba, o el pedido anterior acaba de confirmarse.
+      if (this.destroyRef.destroyed) {
+        return;
+      }
       const info = this.info();
       this.orderState.setDelivery({ ...info, customerPhone: colombianMobile(info.customerPhone) ?? info.customerPhone });
       await this.router.navigate(['/pago']);

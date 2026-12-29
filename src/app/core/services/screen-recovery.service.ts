@@ -22,6 +22,8 @@ export class ScreenRecoveryService {
   readonly checking = signal(false);
   /** Cuántas veces ha ido a otra pantalla. */
   private moves = 0;
+  /** Última pantalla que falló, aunque ya se esté mirando la conexión por otra. */
+  private wanted: { url: string; moves: number } | null = null;
 
   constructor() {
     inject(Router).events.subscribe((event) => {
@@ -54,21 +56,23 @@ export class ScreenRecoveryService {
 
   /** Abre la pantalla recargando, si hay conexión y no se fue a otra entretanto. */
   async retry(url: string): Promise<void> {
+    this.wanted = { url, moves: this.moves };
     if (this.checking()) {
       return;
     }
-    const moves = this.moves;
     this.checking.set(true);
     const reachable = await this.isReachable();
     this.checking.set(false);
-    if (moves !== this.moves) {
+    // Si tocó otra vez mientras tanto, cuenta el último toque.
+    const last = this.wanted;
+    if (last.moves !== this.moves) {
       return;
     }
     if (reachable) {
       this.setReloaded(true);
-      location.assign(url);
+      location.assign(last.url);
     } else {
-      this._failedUrl.set(url);
+      this._failedUrl.set(last.url);
     }
   }
 

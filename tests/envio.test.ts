@@ -285,6 +285,29 @@ test('vuelve atrás con el envío en curso y no llega: la pantalla nueva lo dice
   assert.equal(state.confirmedOrder()?.total, 58000);
 });
 
+test('sale durante el envío: solo cambiar el menú o los datos cuenta como cambio', async () => {
+  const leaving = async (then: (state: OrderStateService) => void) => {
+    const server = new Server();
+    let arrive!: () => void;
+    server.network = [new Promise<void>((resolve) => (arrive = resolve))];
+    const { state, payment } = open(server);
+    fill(state);
+    // El teclado del celular deja un espacio al final del nombre.
+    state.setDeliveryDraft({ ...delivery, customerName: 'Ana Prueba ' });
+    state.setDelivery({ ...delivery, customerName: 'Ana Prueba ' });
+    const screen = payment();
+    const sending = screen.placeOrder();
+    screen.ngOnDestroy();
+    then(state);
+    arrive();
+    await sending;
+    return state.confirmedOrder()?.keptPrevious;
+  };
+  assert.equal(await leaving(() => undefined), false);
+  assert.equal(await leaving((state) => state.setQuantity('p1', 3)), true);
+  assert.equal(await leaving((state) => (state.setQuantity('p1', 3), state.setQuantity('p1', 1))), false);
+});
+
 test('recargar mientras se valida el cupón no lo quita ni dice que hubo un envío', async () => {
   const server = new Server();
   server.coupon = 'hangs';
@@ -396,4 +419,16 @@ test('pantalla que no se descarga: recarga una vez, luego avisa, y no insiste', 
   listeners.get('online')!();
   await new Promise((resolve) => setImmediate(resolve));
   assert.deepEqual(opened, ['/pago', '/entrega']);
+
+  // Dos toques seguidos mientras se mira la conexión: vale el último.
+  let slow!: (r: unknown) => void;
+  world['fetch'] = () => new Promise((resolve) => (slow = resolve));
+  const twice = load();
+  world['sessionStorage'] = memory();
+  const tap = twice.recovery.handle(missing, '/entrega');
+  twice.events.next(new NavigationStart(5, '/pago'));
+  await twice.recovery.handle(missing, '/pago');
+  slow({ ok: true });
+  await tap;
+  assert.deepEqual(opened.splice(2), ['/pago']);
 });
