@@ -7,15 +7,23 @@ import { isShippingToConfirm } from '../src/app/core/models/shipping.model';
 import { OrderStateService } from '../src/app/core/services/order-state.service';
 import { normalizeOrderNumber } from '../src/app/shared/utils/format';
 import { isMissingScreen } from '../src/app/shared/utils/missing-screen';
-import { readOrderDraft } from '../src/app/shared/utils/order-draft';
+import { CART_KEY, readOrderDraft, readSavedCart } from '../src/app/shared/utils/order-draft';
 import { colombianMobile } from '../src/app/shared/utils/phone';
 
 const store = new Map<string, string>();
-globalThis.sessionStorage = {
-  getItem: (key: string) => store.get(key) ?? null,
-  setItem: (key: string, value: string) => void store.set(key, value),
-  removeItem: (key: string) => void store.delete(key),
-} as Storage;
+const storage = (map: Map<string, string>) =>
+  ({
+    getItem: (key: string) => map.get(key) ?? null,
+    setItem: (key: string, value: string) => void map.set(key, value),
+    removeItem: (key: string) => void map.delete(key),
+  }) as Storage;
+globalThis.sessionStorage = storage(store);
+/** Lo que queda en el celular al cerrar la pestaña. */
+const phone = new Map<string, string>();
+Object.defineProperty(globalThis, 'localStorage', { value: storage(phone), configurable: true });
+/** Las pestañas abiertas se enteran de lo que cambia otra. */
+let tabs: ((event: { key: string }) => void)[] = [];
+globalThis.window = { addEventListener: (_: string, fn: (typeof tabs)[number]) => void tabs.push(fn) } as never;
 
 const item = { productId: 'p1', productName: 'Combo 50', quantity: 2, unitPrice: 50000, subtotal: 100000 } as OrderItem;
 const order = {
@@ -30,7 +38,11 @@ const order = {
 } as Order;
 const delivery = { ...order, notes: '', place: null };
 
-beforeEach(() => store.clear());
+beforeEach(() => {
+  store.clear();
+  phone.clear();
+  tabs = [];
+});
 
 test('si el celular recarga la página, el pedido y el envío abierto siguen ahí', () => {
   const before = new OrderStateService();
@@ -71,6 +83,116 @@ test('un pedido a medias de ayer o ilegible no se retoma', () => {
   new OrderStateService().setItems([item]);
   store.forEach((_, key) => store.set(key, '{"version":1'));
   assert.equal(new OrderStateService().hasItems(), false);
+});
+
+test('al cerrar la pestaña quedan los productos y cantidades, y nada del cliente', () => {
+  const state = new OrderStateService();
+  state.setQuantity('p1', 2);
+  state.setItems([item]);
+  state.setDeliveryDraft(delivery);
+  state.setDelivery(delivery);
+  const { cart, savedAt } = JSON.parse(phone.get(CART_KEY) ?? '') as { cart: unknown; savedAt: number };
+  assert.deepEqual(cart, { p1: 2 });
+  assert.doesNotMatch([...phone.values()].join(), /Ana|300111|Calle/);
+
+  store.clear();
+  const back = new OrderStateService();
+  assert.deepEqual([back.cart(), back.hasItems(), back.delivery(), back.deliveryDraft()], [{ p1: 2 }, false, null, null]);
+
+  const days = (n: number) => savedAt + n * 24 * 60 * 60 * 1000;
+  assert.ok(readSavedCart(days(2)));
+  assert.equal(readSavedCart(days(3)), null);
+
+  // Al crear el pedido se vacía, también para la próxima visita.
+  back.clearCart();
+  assert.deepEqual(new OrderStateService().cart(), {});
+});
+
+test('si cierra la pestaña sin saber si el pedido quedó guardado, no crea otro', () => {
+  const state = new OrderStateService();
+  state.setQuantity('p1', 2);
+  const sent = state.startAttempt(order);
+  state.markSent(sent.id, order);
+  // Se recuerda el envío, no quién lo hizo.
+  assert.doesNotMatch([...phone.values()].join(), /Ana|300111|Calle/);
+
+  store.clear();
+  const back = new OrderStateService();
+  const again = back.startAttempt(order);
+  // Mismo identificador, y antes de mandarlo se pregunta por el anterior.
+  assert.deepEqual([again.id, again.retry, again.changed, again.previous?.total], [sent.id, false, false, 104000]);
+  assert.equal(again.remembered, true);
+  assert.equal(back.startAttempt({ ...order, items: [{ ...item, quantity: 5 }] }).changed, true);
+
+  // Ya se supo: lo que no iba en él sigue en el carrito y el siguiente es otro pedido.
+  back.setQuantity('p2', 3);
+  back.clearCart(again.id, { p1: 2 });
+  assert.deepEqual(back.cart(), { p2: 3 });
+  assert.notEqual(back.startAttempt(order).id, sent.id);
+  // Lo mismo si el servidor lo rechazó.
+  back.markSent('otro', order);
+  back.endAttempt();
+  store.clear();
+  assert.notEqual(new OrderStateService().startAttempt(order).id, 'otro');
+});
+
+test('un carrito guardado dañado no rompe la tienda ni pide cantidades imposibles', () => {
+  const savedAt = Date.now();
+  for (const bad of ['{"version":1', 'null', '[]', '7', '{"version":1,"cart":{"p1":2}}', `{"version":1,"savedAt":${savedAt},"cart":"x"}`]) {
+    phone.set(CART_KEY, bad);
+    assert.deepEqual(new OrderStateService().cart(), {}, bad);
+  }
+  phone.set(CART_KEY, JSON.stringify({ version: 1, savedAt, cart: { a: 2, b: -1, c: 'x', d: 1.5, e: 9999, f: null } }));
+  assert.deepEqual(new OrderStateService().cart(), { a: 2, e: 30 });
+});
+
+test('varias pestañas: comparten el carrito, sin tocar un pedido que ya se está confirmando', () => {
+  const openTab = () => {
+    store.clear();
+    const state = new OrderStateService();
+    const follow = tabs.at(-1);
+    return { state, notify: () => follow?.({ key: CART_KEY }) };
+  };
+  const a = openTab();
+  a.state.setQuantity('p1', 1);
+  const b = openTab();
+  assert.deepEqual(b.state.cart(), { p1: 1 });
+
+  // «b» va a la entrega; «a» sigue agregando: el pedido de «b» no cambia.
+  b.state.setItems([item]);
+  a.state.setQuantity('p2', 3);
+  b.notify();
+  assert.deepEqual(b.state.cart(), { p1: 1 });
+
+  // «b» lo confirma: queda lo que «a» agregó después, sin repetir lo ya pedido.
+  b.state.clearCart();
+  assert.deepEqual([readSavedCart()?.cart, b.state.cart()], [{ p2: 3 }, { p2: 3 }]);
+  a.notify();
+  assert.deepEqual(a.state.cart(), { p2: 3 });
+
+  // «a» pide el resto: «b», que no tiene nada en curso, queda vacía.
+  a.state.clearCart();
+  b.notify();
+  assert.deepEqual(b.state.cart(), {});
+});
+
+test('una pestaña que el celular recarga no revive un carrito ya pedido en otra', () => {
+  const clock = Date.now();
+  const old = { cart: { p1: 1 }, fried: false, items: [], shipping: {}, version: 1, savedAt: clock - 1000 };
+  store.set('delisana.order-draft', JSON.stringify(old));
+  phone.set(CART_KEY, JSON.stringify({ version: 1, savedAt: clock, cart: {} }));
+  assert.deepEqual(new OrderStateService().cart(), {});
+  // Con la entrega empezada manda lo de esta pestaña.
+  store.set('delisana.order-draft', JSON.stringify({ ...old, items: [item] }));
+  assert.deepEqual(new OrderStateService().cart(), { p1: 1 });
+});
+
+test('«Hacer otro pedido» no borra lo que ya se eligió para el siguiente', () => {
+  const state = new OrderStateService();
+  state.setConfirmedOrder({ orderNumber: 'DPB-1', total: 1, deliveryDate: '', deliveryTime: '', paymentMethod: 'nequi' });
+  state.setQuantity('p1', 2);
+  state.reset();
+  assert.deepEqual([state.cart(), state.confirmedOrder()], [{ p1: 2 }, null]);
 });
 
 test('cambiar algo tras un envío sin respuesta no crea otro identificador', () => {

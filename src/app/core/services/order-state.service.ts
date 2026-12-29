@@ -6,7 +6,19 @@ import {
   PaymentMethod,
 } from '../models/order.model';
 import { ShippingQuote } from '../models/shipping.model';
-import { forgetOrderDraft, readOrderDraft, writeOrderDraft } from '../../shared/utils/order-draft';
+import {
+  anonymousOrder,
+  CART_KEY,
+  forgetOpenOrder,
+  forgetOrderDraft,
+  OrderDraft,
+  readOpenOrder,
+  readOrderDraft,
+  readSavedCart,
+  writeOpenOrder,
+  writeOrderDraft,
+  writeSavedCart,
+} from '../../shared/utils/order-draft';
 
 /** Calle o lugar elegido de las sugerencias (para cotizar el domicilio exacto). */
 export interface DeliveryPlace {
@@ -65,6 +77,15 @@ export function isSameRequest(a: Order, b: Order): boolean {
   return chosen(a) === chosen(b) && (!b.couponCode || b.couponCode === a.couponCode);
 }
 
+/** Lo que queda del carrito al quitar lo que ya se pidió. */
+function withoutOrdered(cart: Record<string, number>, ordered: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(cart)
+      .map(([id, quantity]) => [id, quantity - (ordered[id] ?? 0)] as const)
+      .filter(([, quantity]) => quantity > 0),
+  );
+}
+
 /** ¿Se cobra lo mismo y por los mismos conceptos? */
 function chargesTheSame(a: Order, b: Order): boolean {
   return a.subtotal === b.subtotal && a.shippingCost === b.shippingCost && a.total === b.total && a.couponCode === b.couponCode;
@@ -74,7 +95,8 @@ function chargesTheSame(a: Order, b: Order): boolean {
  * Mantiene el estado del pedido en curso mientras el cliente avanza por
  * los pasos del flujo (catálogo → entrega → pago → confirmación).
  * Es estado de UI, no toca la base de datos. Cada cambio se guarda en la
- * pestaña: si el celular recarga la página, el pedido sigue ahí.
+ * pestaña: si el celular recarga la página, el pedido sigue ahí. Lo elegido
+ * del menú, además, sobrevive a cerrarla (ver `SavedCart`).
  */
 @Injectable({ providedIn: 'root' })
 export class OrderStateService {
@@ -97,6 +119,9 @@ export class OrderStateService {
   private readonly _cart = signal<Record<string, number>>({});
   /** El cliente quiere sus pasabocas de fiesta fritos. */
   private readonly _fried = signal(false);
+  /** Nombre de lo elegido: cuando deja de venderse, el menú ya no lo trae. */
+  private names: Record<string, string> = {};
+  private readonly _removed = signal<string[]>([]);
 
   readonly items = this._items.asReadonly();
   readonly delivery = this._delivery.asReadonly();
@@ -112,6 +137,8 @@ export class OrderStateService {
   readonly coupon = this._coupon.asReadonly();
   readonly cart = this._cart.asReadonly();
   readonly fried = this._fried.asReadonly();
+  /** Productos que se quitaron porque ya no se venden; hay que decírselo al cliente. */
+  readonly removed = this._removed.asReadonly();
 
   readonly subtotal = computed(() =>
     this._items().reduce((acc, item) => acc + item.subtotal, 0),
@@ -129,9 +156,37 @@ export class OrderStateService {
 
   constructor() {
     const saved = readOrderDraft();
-    if (!saved) {
+    if (saved) {
+      this.restore(saved);
+    }
+    this.followSavedCart(saved?.savedAt ?? 0);
+    // Otra pestaña cambió el carrito o ya hizo el pedido.
+    globalThis.window?.addEventListener('storage', (event) => {
+      if (event.key === CART_KEY) {
+        this.followSavedCart(0);
+      }
+    });
+  }
+
+  /**
+   * Toma el carrito guardado si es más nuevo que el de esta pestaña. Con la
+   * entrega ya empezada no: cambiaría lo que el cliente está confirmando.
+   */
+  private followSavedCart(since: number): void {
+    if (this._items().length > 0 || this.attempt || this.sending) {
       return;
     }
+    const latest = readSavedCart();
+    if (latest && latest.savedAt > since) {
+      this._cart.set(latest.cart);
+      this.names = { ...this.names, ...latest.names };
+      if (Object.keys(latest.cart).length === 0) {
+        this._fried.set(false);
+      }
+    }
+  }
+
+  private restore(saved: OrderDraft): void {
     this._cart.set(saved.cart);
     this._fried.set(saved.fried);
     this._items.set(saved.items);
@@ -145,6 +200,8 @@ export class OrderStateService {
     this._shippingTown.set(saved.shipping.town);
     this._coupon.set(saved.coupon);
     this.attempt = saved.attempt;
+    this.names = saved.names ?? {};
+    this._removed.set(saved.removed ?? []);
   }
 
   private save(): void {
@@ -164,6 +221,8 @@ export class OrderStateService {
       },
       coupon: this._coupon(),
       attempt: this.attempt,
+      names: this.names,
+      removed: this._removed(),
     });
   }
 
@@ -171,7 +230,10 @@ export class OrderStateService {
     return this._cart()[productId] ?? 0;
   }
 
-  setQuantity(productId: string, quantity: number): void {
+  setQuantity(productId: string, quantity: number, name?: string): void {
+    if (name) {
+      this.names = { ...this.names, [productId]: name };
+    }
     this._cart.update((cart) => {
       const next = { ...cart };
       if (quantity > 0) {
@@ -181,6 +243,29 @@ export class OrderStateService {
       }
       return next;
     });
+    this.saveCart();
+  }
+
+  /** Cambió lo elegido: queda guardado también para cuando vuelva. */
+  private saveCart(): void {
+    const cart = this._cart();
+    writeSavedCart(cart, Object.fromEntries(Object.entries(this.names).filter(([id]) => cart[id])));
+    this.save();
+  }
+
+  /** Dejaron de venderse: salen del carrito y queda anotado para avisar. */
+  removeUnavailable(productIds: string[]): void {
+    const cart = { ...this._cart() };
+    for (const id of productIds) {
+      delete cart[id];
+    }
+    this._cart.set(cart);
+    this._removed.update((names) => [...names, ...productIds.map((id) => this.names[id] ?? '')]);
+    this.saveCart();
+  }
+
+  dismissRemoved(): void {
+    this._removed.set([]);
     this.save();
   }
 
@@ -193,7 +278,7 @@ export class OrderStateService {
   clearSelection(): void {
     this._cart.set({});
     this._fried.set(false);
-    this.save();
+    this.saveCart();
   }
 
   setFried(fried: boolean): void {
@@ -256,10 +341,26 @@ export class OrderStateService {
    * aquel todavía viene en camino. `changed` dice si lo cambió el cliente; si
    * no, solo lo recalculó la tienda (domicilio, precios o cupón) y nunca se
    * manda un total distinto al que está viendo.
+   *
+   * `remembered`: el anterior salió de otra pestaña. Solo sirve para preguntar
+   * por él: con su identificador, dos pedidos distintos se confundirían.
    */
-  startAttempt(order: Order): { id: string; order: Order; retry: boolean; previous: Order | null; changed: boolean } {
+  startAttempt(order: Order): {
+    id: string;
+    order: Order;
+    retry: boolean;
+    previous: Order | null;
+    changed: boolean;
+    remembered?: boolean;
+  } {
     const last = this.attempt;
     if (!last) {
+      // Cerró la pestaña (o tiene otra) sin saber si aquel envío quedó guardado.
+      const open = readOpenOrder();
+      if (open) {
+        const changed = !isSameRequest(open.order, anonymousOrder(order));
+        return { id: open.id, order, retry: false, previous: open.order, changed, remembered: true };
+      }
       return { id: crypto.randomUUID(), order, retry: false, previous: null, changed: false };
     }
     const changed = !isSameRequest(last.order, order);
@@ -272,6 +373,7 @@ export class OrderStateService {
   /** El pedido sale hacia el servidor: desde aquí pudo quedar guardado. */
   markSent(id: string, order: Order): void {
     this.attempt = { id, order };
+    writeOpenOrder(id, order);
     this.save();
   }
 
@@ -281,7 +383,10 @@ export class OrderStateService {
   }
 
   /** El servidor respondió (lo guardó o lo rechazó): el siguiente envío es nuevo. */
-  endAttempt(): void {
+  endAttempt(id = this.attempt?.id): void {
+    if (id) {
+      forgetOpenOrder(id);
+    }
     this.attempt = null;
     this.save();
   }
@@ -295,9 +400,19 @@ export class OrderStateService {
    * crear el pedido, pero conserva `confirmedOrder` para la pantalla de
    * confirmación.
    */
-  clearCart(): void {
+  clearCart(id = this.attempt?.id, ordered = this._cart()): void {
+    if (id) {
+      forgetOpenOrder(id);
+    }
+    // Lo que otra pestaña agregó después no era de este pedido: es del siguiente.
+    const saved = readSavedCart();
+    const rest = withoutOrdered(saved?.cart ?? {}, ordered);
+    const names = Object.fromEntries(Object.entries(saved?.names ?? {}).filter(([name]) => rest[name]));
+    writeSavedCart(rest, names);
     this._items.set([]);
-    this._cart.set({});
+    this._removed.set([]);
+    this._cart.set(rest);
+    this.names = names;
     this._fried.set(false);
     this._delivery.set(null);
     this._deliveryDraft.set(null);
@@ -312,8 +427,8 @@ export class OrderStateService {
     forgetOrderDraft();
   }
 
+  /** Deja atrás el pedido confirmado. El carrito ya se vació al crearlo: lo que haya es del siguiente. */
   reset(): void {
-    this.clearCart();
     this._confirmedOrder.set(null);
   }
 }

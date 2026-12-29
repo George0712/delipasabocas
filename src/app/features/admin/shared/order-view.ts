@@ -5,6 +5,7 @@ import {
   ORDER_STATUS_FLOW,
   PaymentMethod,
 } from '../../../core/models/order.model';
+import { paymentAccount, PaymentSettings } from '../../../core/models/payment-account.model';
 import { isShippingToConfirm } from '../../../core/models/shipping.model';
 import { addDaysIso, businessTodayIso as todayIso } from '../../../shared/utils/delivery-dates';
 import {
@@ -62,6 +63,8 @@ export interface OrderView {
   /** El domicilio no cuadra con la dirección o no se pudo calcular: hay que revisarlo. */
   shippingToConfirm: boolean;
   paymentLabel: string;
+  /** «por Nequi al número 300 111 2222»: a dónde transfiere el cliente (vacío si no eligió medio). */
+  payTo: string;
   /** Pago verificado (o el pedido ya avanzó más allá de "Pendiente pago"). */
   paid: boolean;
   /** > 0 falta cobrarle al cliente; < 0 hay que devolverle. */
@@ -129,9 +132,24 @@ export function trackingUrl(orderNumber: string): string {
   return `${origin}/seguimiento/${encodeURIComponent(orderNumber)}`;
 }
 
+/** A dónde transfiere el cliente, para leerse tras «transfiere $ 62.000». */
+function payToPhrase(method: PaymentMethod | undefined, payments: PaymentSettings | null): string {
+  if (!method) {
+    return '';
+  }
+  const account = paymentAccount(payments, method);
+  if (!account) {
+    return `por ${PAYMENT_LABELS[method]}`;
+  }
+  const holder = account.holder ? `, a nombre de ${account.holder}` : '';
+  return method === 'nequi'
+    ? `por Nequi al número ${account.number}${holder}`
+    : `a la cuenta de ahorros Bancolombia ${account.number}${holder}`;
+}
+
 /** Mensaje de WhatsApp para el cliente según el estado del pedido. */
 export function customerMessage(
-  view: Pick<OrderView, 'firstName' | 'number' | 'deliveryPhrase' | 'paymentLabel'>,
+  view: Pick<OrderView, 'firstName' | 'number' | 'deliveryPhrase' | 'payTo'>,
   status: OrderStatus,
   total: number,
 ): string {
@@ -140,7 +158,7 @@ export function customerMessage(
   const link = trackingUrl(view.number);
   switch (status) {
     case 'pending_payment':
-      return `${hi} Recibimos tu pedido ${n} en DelisAna. Para confirmarlo, envíanos por aquí el comprobante del pago por ${view.paymentLabel} de ${formatCop(total)}.`;
+      return `${hi} Recibimos tu pedido ${n} en DelisAna. Para confirmarlo, transfiere ${[formatCop(total), view.payTo].filter(Boolean).join(' ')} y envíanos el comprobante por aquí. Los datos de pago y el estado de tu pedido están aquí: ${link}`;
     case 'payment_validated':
       return `${hi} Confirmamos el pago de tu pedido ${n} y quedó agendado para ${view.deliveryPhrase || 'la fecha acordada'}. Puedes seguirlo aquí: ${link}`;
     case 'preparing':
@@ -192,14 +210,14 @@ export function deliveryChangeMessage(view: OrderView, previousTotal: number, re
     return `${intro} ${cost} y no tienes nada pendiente por pagar.`;
   }
   const already = difference > 0 ? ` Si ya habías transferido ${formatCop(previousTotal)}, solo faltan ${formatCop(difference)}.` : '';
-  return `${intro} ${cost}, así que el total queda en ${formatCop(order.total)}. Puedes transferirlo por ${view.paymentLabel} y enviarnos el comprobante por aquí.${already}`;
+  return `${intro} ${cost}, así que el total queda en ${formatCop(order.total)}. Puedes ${['transferirlo', view.payTo].filter(Boolean).join(' ')} y enviarnos el comprobante por aquí.${already}`;
 }
 
 export function whatsappLink(phone: string, message: string): string {
   return `https://wa.me/57${phone}?text=${encodeURIComponent(message)}`;
 }
 
-export function toOrderView(order: Order, today = todayIso()): OrderView {
+export function toOrderView(order: Order, today = todayIso(), payments: PaymentSettings | null = null): OrderView {
   const fryLine = order.items.find((item) => isFryServiceItem(item)) ?? null;
   const lines: OrderLine[] = order.items
     .filter((item) => item !== fryLine)
@@ -265,6 +283,7 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     )}`,
     shippingToConfirm: !!order.shippingReview || isShippingToConfirm(order.shippingLabel),
     paymentLabel,
+    payTo: payToPhrase(order.paymentMethod, payments),
     // Manda el estado: mientras esté «Pendiente pago» no se cocina ni se da por cobrado.
     paid: order.status === 'cancelled' ? !!order.paymentValidated : order.status !== 'pending_payment',
     balance: 0,

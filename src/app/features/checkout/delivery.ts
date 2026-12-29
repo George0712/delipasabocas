@@ -4,11 +4,13 @@ import {
   Component,
   computed,
   DestroyRef,
+  effect,
   ElementRef,
   inject,
   Injector,
   OnInit,
   signal,
+  untracked,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -18,8 +20,8 @@ import {
   ValidationErrors,
   Validators,
 } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
-import { debounceTime, distinctUntilChanged } from 'rxjs';
+import { Router, RouterLink, Scroll } from '@angular/router';
+import { debounceTime, delay, distinctUntilChanged, filter, take } from 'rxjs';
 
 import { COUPON_CODE_PATTERN, normalizeCouponCode } from '../../core/models/coupon.model';
 import { AddressSearchService } from '../../core/services/address-search.service';
@@ -32,14 +34,14 @@ import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { addressFromSuggestion, AddressSuggestion, missingHouseNumber } from '../../shared/utils/address-index';
-import { formatCop } from '../../shared/utils/format';
+import { formatCop, formatFriendlyDate } from '../../shared/utils/format';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { DatePicker } from '../../shared/components/date-picker/date-picker';
 import { TimePicker } from '../../shared/components/time-picker/time-picker';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { colombianMobile } from '../../shared/utils/phone';
 import { whatsappDeliveryMessage } from '../../shared/utils/whatsapp-messages';
-import { earliestDeliveryIso, isDeliveryDateAllowed, latestDeliveryIso } from '../../shared/utils/delivery-dates';
+import { earliestDeliveryIso, firstOpenDeliveryIso, isDeliveryDateAllowed, latestDeliveryIso } from '../../shared/utils/delivery-dates';
 
 /** Dirección armada desde una calle sugerida sin el número de la casa ("Calle 12 # , ..."). */
 function houseNumberValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -320,21 +322,24 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             id="field-deliveryDate"
             label="Día de entrega"
             formControlName="deliveryDate"
-            [minDate]="minDeliveryDate"
+            [minDate]="minDeliveryDate()"
+            [closedDates]="closedDates()"
             hint="Preparamos tu pedido con un día de anticipación"
-            [invalid]="showError('deliveryDate') || form.controls.deliveryDate.hasError('tooSoon')"
+            [invalid]="showError('deliveryDate') || form.controls.deliveryDate.hasError('tooSoon') || form.controls.deliveryDate.hasError('closed')"
             (picked)="timePicker.value() || timePicker.toggle()"
           />
           <app-time-picker #timePicker id="field-deliveryTime" label="Hora aproximada" formControlName="deliveryTime" [minDate]="selectedDate()" [invalid]="showError('deliveryTime')" />
         </div>
         @if (form.controls.deliveryDate.hasError('tooSoon')) {
           <p class="app-field-error">Los pedidos se agendan a partir de mañana. Elige otro día.</p>
+        } @else if (form.controls.deliveryDate.hasError('closed')) {
+          <p class="app-field-error" role="alert">Ese día no hacemos entregas. Elige otro día.</p>
         } @else if (form.controls.deliveryDate.hasError('tooFar')) {
           <p class="app-field-error">Agendamos pedidos hasta con un año de anticipación. Elige otro día.</p>
         } @else if (showError('deliveryDate') || showError('deliveryTime')) {
           <p class="app-field-error">Elige el día y la hora de entrega.</p>
         } @else {
-          <p class="app-field-hint">Agendamos pedidos a partir de mañana.</p>
+          <p class="app-field-hint">Agendamos pedidos a partir {{ firstDayLabel() }}.</p>
         }
 
         <!-- Cupón de domicilio gratis -->
@@ -451,8 +456,15 @@ export class Delivery implements OnInit {
   readonly submitting = signal(false);
   private readonly addressValue = signal('');
 
-  /** Primer día que se puede agendar (mañana). */
-  readonly minDeliveryDate = earliestDeliveryIso();
+  readonly closedDates = this.settingsService.closedDates;
+  /** Primer día que se puede agendar: mañana, o el siguiente que esté abierto. */
+  readonly minDeliveryDate = computed(() => firstOpenDeliveryIso(this.closedDates()));
+  /** «de mañana» · «del sábado 2 de enero». */
+  readonly firstDayLabel = computed(() => {
+    const day = this.minDeliveryDate();
+    // Contado desde una fecha vieja, para que no diga «mañana» ni «hoy».
+    return day === earliestDeliveryIso() ? 'de mañana' : `del ${formatFriendlyDate(day, new Date(0)).toLowerCase()}`;
+  });
 
   /** Sugerencias de dirección mientras se escribe. */
   readonly suggestions = signal<AddressSuggestion[]>([]);
@@ -476,7 +488,11 @@ export class Delivery implements OnInit {
     customerName: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]],
     customerPhone: ['', [Validators.required, mobileValidator]],
     address: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(300), houseNumberValidator]],
-    deliveryDate: ['', [Validators.required, deliveryDateValidator]],
+    deliveryDate: ['', [
+      Validators.required,
+      deliveryDateValidator,
+      (control: AbstractControl<string>) => (this.closedDates().includes(control.value) ? { closed: true } : null),
+    ]],
     deliveryTime: ['', Validators.required],
     notes: [''],
   });
@@ -542,6 +558,12 @@ export class Delivery implements OnInit {
 
   constructor() {
     this.addressSearch.preload();
+    // Los días cerrados llegan con los ajustes, a veces después de esta pantalla.
+    effect(() => {
+      this.closedDates();
+      untracked(() => this.form.controls.deliveryDate.updateValueAndValidity({ emitEvent: false }));
+    });
+
     this.form.controls.deliveryDate.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe((date) => {
@@ -595,6 +617,13 @@ export class Delivery implements OnInit {
       if (existing.deliveryDate && !isDeliveryDateAllowed(existing.deliveryDate)) {
         // La fecha guardada ya no sirve (es hoy o ya pasó): que elija otra.
         this.form.controls.deliveryDate.markAsTouched();
+      }
+      if (this.form.controls.deliveryDate.hasError('closed')) {
+        // Viene de «Pago» porque cerraron ese día: el aviso queda a la vista,
+        // después de que la ruta suba la página al inicio.
+        this.router.events
+          .pipe(filter((event) => event instanceof Scroll), take(1), delay(0), takeUntilDestroyed(this.destroyRef))
+          .subscribe(() => this.showField('deliveryDate'));
       }
       this.addressValue.set(existing.address);
       this.selectedDate.set(existing.deliveryDate);
@@ -833,11 +862,16 @@ export class Delivery implements OnInit {
     if (!first) {
       return;
     }
-    const el = this.host.nativeElement.querySelector<HTMLElement>(`#field-${first}`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    const el = this.showField(first);
     if (el instanceof HTMLInputElement) {
       el.focus({ preventScroll: true });
     }
+  }
+
+  private showField(field: DeliveryField): HTMLElement | null {
+    const el = this.host.nativeElement.querySelector<HTMLElement>(`#field-${field}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    return el;
   }
 
   whatsappMessage(): string {

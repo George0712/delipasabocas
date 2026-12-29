@@ -85,6 +85,9 @@ const MAX_SHIPPING = 100_000;
           @if (whenChanged() && date()) {
             <p class="adm-group-foot" aria-live="polite">Queda para {{ endSentence(newWhen()) }}<br />Antes: {{ endSentence(view().delivery || 'sin fecha') }}</p>
           }
+          @if (whenChanged() && onClosedDay()) {
+            <p class="adm-group-foot" role="status"><strong>Ese día está cerrado en Ajustes.</strong> Puedes moverlo igual si lo vas a entregar.</p>
+          }
         </section>
 
         <div class="adm-section">
@@ -216,6 +219,9 @@ export class OrderDeliverySheet implements OnInit {
   readonly time = signal('');
   readonly today = todayIso();
   readonly lastDay = latestDeliveryIso();
+
+  /** La tienda no ofrece ese día; quien atiende decide si hace una excepción. */
+  readonly onClosedDay = computed(() => this.settings.closedDates().includes(this.date()));
 
   /** Las franjas de la tienda y, si el pedido tiene otra hora (o ninguna), también esa. */
   readonly slots = computed(() => {

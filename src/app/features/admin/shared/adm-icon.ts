@@ -11,6 +11,7 @@ export type AdmIconName =
   | 'whatsapp'
   | 'map'
   | 'clock'
+  | 'calendar'
   | 'check'
   | 'chevron'
   | 'close'
@@ -51,6 +52,7 @@ export type AdmIconName =
           @case ('phone') { <path d="M5 4h3.5l1.7 4.3-2.2 1.4a11 11 0 0 0 6.3 6.3l1.4-2.2L20 15.5V19a1.5 1.5 0 0 1-1.6 1.5A16.5 16.5 0 0 1 3.5 5.6 1.5 1.5 0 0 1 5 4Z" /> }
           @case ('map') { <path d="M12 21s-6.5-5.6-6.5-11a6.5 6.5 0 0 1 13 0c0 5.4-6.5 11-6.5 11Z" /><circle cx="12" cy="10" r="2.3" /> }
           @case ('clock') { <circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /> }
+          @case ('calendar') { <rect x="4" y="5.5" width="16" height="14.5" rx="2.5" /><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" /> }
           @case ('check') { <path d="m5 12.5 4.5 4.5L19 7.5" /> }
           @case ('chevron') { <path d="m9.5 6 6 6-6 6" /> }
           @case ('close') { <path d="M6 6l12 12M18 6 6 18" /> }

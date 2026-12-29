@@ -22,6 +22,7 @@ import { ShippingService } from '../src/app/core/services/shipping.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { Payment } from '../src/app/features/checkout/payment';
 import { readPendingPayments } from '../src/app/shared/utils/pending-payments';
+import { removedNotice } from '../src/app/shared/utils/removed-notice';
 
 const memory = (): Storage => {
   const map = new Map<string, string>();
@@ -167,6 +168,7 @@ function open(server: Server, extra: { provide: unknown; useValue?: unknown; use
           refresh: () => Promise.resolve({}),
           shippingConfig: signal({ origin: { lat: 0, lng: 0 }, freeRadiusKm: 1, localCost: 0, malamboCost: 4000 }),
           fryingConfig: signal({ pricePer100: 1000 }),
+          closedDates: signal<string[]>([]),
         },
       },
       { provide: CatalogService, useValue: { reload: () => Promise.resolve(), products: () => [], isIncomplete: () => true } },
@@ -471,6 +473,39 @@ test('lo mismo si volvió con el envío anterior todavía en curso', async () =>
   assert.deepEqual([server.saved.length, visited], [0, ['/entrega']]);
 });
 
+test('cerraron el día mientras compraba: vuelve a elegir fecha sin perder lo escrito', async () => {
+  const server = new Server();
+  server.rejection = 'delivery_date_closed';
+  const { state, payment, visited, injector } = open(server);
+  fill(state);
+  await payment().placeOrder();
+  assert.deepEqual(visited, ['/entrega']);
+  assert.deepEqual(injector.get(BusinessSettingsService).closedDates(), [delivery.deliveryDate]);
+  assert.deepEqual([state.deliveryDraft(), state.items(), state.hasOpenAttempt()], [delivery, [item], false]);
+  // Ya se sabe cerrado: no se vuelve a enviar ese día.
+  await payment().placeOrder();
+  assert.deepEqual([server.calls.length, visited.length], [1, 2]);
+  // Con otra fecha, el pedido sale.
+  server.rejection = null;
+  const otherDay = { ...delivery, deliveryDate: '2099-01-11' };
+  state.setDeliveryDraft(otherDay);
+  state.setDelivery(otherDay);
+  await payment().placeOrder();
+  assert.deepEqual(server.saved.map((o) => o['delivery_date']), ['2099-01-11']);
+});
+
+test('un reenvío no se frena porque cerraran el día: el pedido pudo quedar guardado', async () => {
+  const server = new Server();
+  server.network = ['lost-answer', 'lost-answer'];
+  const { state, payment, visited, injector } = open(server);
+  fill(state);
+  const screen = payment();
+  await screen.placeOrder();
+  injector.get(BusinessSettingsService).closedDates.set([delivery.deliveryDate]);
+  await screen.placeOrder();
+  assert.deepEqual([server.saved.length, visited], [1, ['/confirmacion']]);
+});
+
 test('sin las campañas no se quitan sus combos del pedido', async () => {
   const day = (n: number) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);
   const product = (id: string, campaignId: string | null) => ({
@@ -501,6 +536,49 @@ test('sin las campañas no se quitan sus combos del pedido', async () => {
   await screen.placeOrder();
   assert.deepEqual(again.state.items(), before);
   assert.match(screen.error() ?? '', /Revisa tu conexión/);
+  assert.deepEqual(again.state.removed(), []);
+});
+
+test('un producto que dejó de venderse sale del pedido con aviso, también al volver otro día', async () => {
+  const product = (id: string, name: string) => ({
+    id, name, price: 50000, category: 'party', units: 50, campaignId: null, available: true, description: '',
+  });
+  let menu = [product('p1', 'Combo 50'), product('p2', 'Bandeja 25')];
+  const catalog = [
+    { provide: ProductService, useValue: { getAvailable: () => Promise.resolve(menu) } },
+    { provide: CampaignService, useValue: { getForStorefront: () => Promise.resolve([]) } },
+    { provide: CampaignSkinService, useValue: { follow: () => undefined } },
+    { provide: CatalogService, useClass: CatalogService, deps: [] as [] },
+    { provide: CartService, useClass: CartService, deps: [] as [] },
+  ];
+  const server = new Server();
+  const first = open(server, catalog);
+  await first.injector.get(CatalogService).load();
+  const cart = first.injector.get(CartService);
+  menu.forEach((p) => cart.increment(p as never));
+
+  // Cerró la pestaña; cuando vuelve, el Combo 50 ya no está.
+  world['sessionStorage'] = memory();
+  menu = [menu[1]];
+  const again = open(server, catalog);
+  assert.deepEqual(again.state.cart(), { p1: 1, p2: 1 });
+  await again.injector.get(CatalogService).load();
+  assert.equal(again.injector.get(CartService).commit(), true);
+  assert.deepEqual(again.state.items().map((i) => i.productId), ['p2']);
+  assert.equal(removedNotice(again.state.removed()), 'Combo 50 ya no está disponible y lo quitamos.');
+
+  // El aviso sigue tras recargar en Pago y se va cuando el cliente lo cierra.
+  const reloaded = open(server, catalog).state;
+  assert.deepEqual(reloaded.removed(), ['Combo 50']);
+  reloaded.dismissRemoved();
+  assert.deepEqual(open(server, catalog).state.removed(), []);
+});
+
+test('aviso de lo retirado: uno, varios o sin nombre', () => {
+  assert.equal(removedNotice([]), '');
+  assert.equal(removedNotice(['']), 'Un producto ya no está disponible y lo quitamos.');
+  assert.equal(removedNotice(['Combo 50', 'Bandeja 25']), 'Combo 50 y Bandeja 25 ya no están disponibles y los quitamos.');
+  assert.equal(removedNotice(['Combo 50', '', '']), 'Combo 50 y 2 productos ya no están disponibles y los quitamos.');
 });
 
 test('pantalla que no se descarga: recarga una vez, luego avisa, y no insiste', async () => {

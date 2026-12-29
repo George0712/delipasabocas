@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Límites, topes y arreglos pequeños de pedidos.
 -- Correr después de 20261231_avisos_por_celular.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- 1. Los intentos fallidos de crear un pedido también cuentan: máximo 20
 --    por hora desde una misma conexión. Antes, al rechazar un pedido se
@@ -26,6 +26,16 @@
 --
 -- Prueba: supabase/tests/20270101_limites_y_arreglos.test.sql
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    if exists (select 1 from public.app_migrations where name >= '20270102') then
+      raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+    end if;
+  end if;
+end $$;
 
 -- Va después de estas: si falta alguna, no sigue y no cambia nada.
 do $$

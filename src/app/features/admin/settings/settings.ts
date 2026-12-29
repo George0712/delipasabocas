@@ -13,23 +13,34 @@ import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/rout
 import { environment } from '../../../../environments/environment';
 import { BusinessSettings } from '../../../core/models/business-settings.model';
 import { calculateFryCost } from '../../../core/models/frying.model';
+import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
+import { nequiQrMatches } from '../../../core/models/payment-account.model';
 import { AdminPushService } from '../../../core/services/admin-push.service';
 import { AdminThemeChoice, AdminThemeService } from '../../../core/services/admin-theme.service';
 import { AuthService } from '../../../core/services/auth.service';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
-import { formatCop } from '../../../shared/utils/format';
+import {
+  earliestDeliveryIso,
+  latestDeliveryIso,
+  MAX_CLOSED_DATES,
+  mergeClosedDates,
+  nearbyHolidays,
+  upcomingClosedDates,
+} from '../../../shared/utils/delivery-dates';
+import { formatCop, formatFriendlyDate } from '../../../shared/utils/format';
 import { admAsk } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmPushCard } from '../shared/adm-push-card';
 import { AdmSpinner } from '../shared/adm-refresh';
 
-type SectionId = 'contact' | 'payments' | 'shipping' | 'frying';
+type SectionId = 'contact' | 'payments' | 'shipping' | 'closed' | 'frying';
 
 const SECTIONS: { id: SectionId; label: string; icon: AdmIconName; tone: string }[] = [
   { id: 'contact', label: 'Contacto', icon: 'phone', tone: 'success' },
   { id: 'payments', label: 'Pagos', icon: 'wallet', tone: 'warning' },
   { id: 'shipping', label: 'Domicilios', icon: 'truck', tone: 'blue' },
+  { id: 'closed', label: 'Días cerrados', icon: 'calendar', tone: 'danger' },
   { id: 'frying', label: 'Picadas fritas', icon: 'flame', tone: 'tint' },
 ];
 
@@ -86,7 +97,7 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
         <section class="adm-section">
           <h2 class="adm-group-title">Lo que ven tus clientes</h2>
           <div class="adm-group">
-            @for (section of sections; track section.id) {
+            @for (section of sections(); track section.id) {
               <a routerLink="." [queryParams]="{ seccion: section.id }" class="adm-cell adm-cell-icon" (click)="fromList = true">
                 <span class="adm-glyph" [class]="'adm-tone-' + section.tone"><adm-icon [name]="section.icon" /></span>
                 <span class="adm-cell-main">{{ section.label }}</span>
@@ -138,7 +149,7 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
                 <input type="tel" formControlName="nequi" placeholder="3001234567" class="adm-field" />
               </label>
               </div>
-              <p class="adm-group-foot">El código QR se cambia subiendo la imagen en public/nequi-qr2.jpeg.</p>
+              <p class="adm-group-foot">{{ qrHint() }}</p>
               <section class="adm-section">
                 <h2 class="adm-group-title">Bancolombia</h2>
                 <div class="adm-group">
@@ -213,6 +224,57 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
             </div>
           }
 
+          @case ('closed') {
+            <h2 class="adm-group-title">Próximos</h2>
+            <div class="adm-group">
+              @for (day of closedDays(); track day.iso) {
+                <div class="adm-cell">
+                  <span class="adm-cell-main">
+                    <span class="adm-cell-title">{{ day.label }}</span>
+                    @if (day.orders) {
+                      <span class="adm-cell-sub">{{ day.orders === 1 ? 'Hay 1 pedido' : 'Hay ' + day.orders + ' pedidos' }} para ese día</span>
+                    }
+                  </span>
+                  <button type="button" class="adm-cell-danger -my-3 min-h-11 pl-3" [attr.aria-label]="'Quitar ' + day.label" (click)="openDay(day.iso)">Quitar</button>
+                </div>
+              } @empty {
+                <p class="adm-cell adm-cell-sub">{{ loadFailed() ? 'No se pudieron cargar.' : 'Ninguno: haces entregas todos los días.' }}</p>
+              }
+            </div>
+            <p class="adm-group-foot">Tus clientes no pueden elegir estos días. Los pedidos que ya tengas no cambian.</p>
+
+            <section class="adm-section">
+              <h2 class="adm-group-title">Cerrar otro día</h2>
+              <div class="adm-group">
+                <label class="adm-cell">
+                  <span class="adm-field-label">Fecha</span>
+                  <input
+                    #dayInput
+                    type="date"
+                    class="adm-field"
+                    [min]="firstDay"
+                    [max]="lastDay"
+                    [value]="pickedDay()"
+                    (input)="pickedDay.set(dayInput.value)"
+                    (keydown.enter)="$event.preventDefault(); closePickedDay()"
+                  />
+                </label>
+                <button type="button" class="adm-cell adm-cell-action disabled:opacity-40" [disabled]="!pickedDay() || !!dayProblem()" (click)="closePickedDay()">
+                  Agregar
+                </button>
+                @for (day of suggestedDays(); track day.iso) {
+                  <button type="button" class="adm-cell" [attr.aria-label]="'Cerrar ' + day.label" (click)="closeDay(day.iso)">
+                    <span class="adm-cell-main">{{ day.label }}</span>
+                    <adm-icon name="plus" class="adm-cell-action" />
+                  </button>
+                }
+              </div>
+              @if (dayProblem()) {
+                <p class="adm-form-error" role="status">{{ dayProblem() }}</p>
+              }
+            </section>
+          }
+
           @case ('frying') {
             <div formGroupName="frying" class="adm-group">
               <label class="adm-cell">
@@ -240,11 +302,14 @@ export class Settings implements OnInit {
 
   private readonly auth = inject(AuthService);
   private readonly push = inject(AdminPushService);
+  private readonly orders = inject(AdminOrdersStore);
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly theme = inject(AdminThemeService);
 
-  readonly sections = SECTIONS;
+  /** Sin la migración 20270102 no hay dónde guardar los días cerrados: no se muestran. */
+  private readonly canCloseDays = signal(true);
+  readonly sections = computed(() => SECTIONS.filter((s) => s.id !== 'closed' || this.canCloseDays()));
   readonly themes = THEMES;
   readonly themeIndex = computed(() => THEMES.findIndex((option) => option.value === this.theme.choice()));
   readonly businessName = environment.business.name;
@@ -261,7 +326,7 @@ export class Settings implements OnInit {
     initialValue: this.route.snapshot.queryParamMap,
   });
   /** Sección abierta (?seccion=pagos: el gesto de volver del iPhone regresa a la lista). */
-  readonly meta = computed(() => SECTIONS.find((s) => s.id === this.params().get('seccion')) ?? null);
+  readonly meta = computed(() => this.sections().find((s) => s.id === this.params().get('seccion')) ?? null);
 
   readonly form = this.fb.nonNullable.group({
     contact: this.fb.nonNullable.group({
@@ -287,7 +352,11 @@ export class Settings implements OnInit {
     frying: this.fb.nonNullable.group({
       pricePer100: [0, [Validators.required, Validators.min(0)]],
     }),
+    closedDates: this.fb.nonNullable.control<string[]>([]),
   });
+
+  /** Los días guardados que esta pantalla tenía al empezar a editar. */
+  private seenClosedDates: readonly string[] = [];
 
   private readonly formValue = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
@@ -300,12 +369,54 @@ export class Settings implements OnInit {
       : 'En 0 el domicilio en Malambo es gratis.';
   });
 
+  /** Mientras escribe el número ya sabe qué pasa con el QR. */
+  readonly qrHint = computed(() =>
+    nequiQrMatches(this.formValue().payments?.nequi ?? '')
+      ? 'Tus clientes también ven el código QR de este número. Si lo cambias, el código se oculta y pagan copiando el nuevo.'
+      : 'El código QR guardado es de otro número, así que no se muestra: tus clientes pagan copiando este. Si quieres un código nuevo, pídeselo a quien te ayuda con la página.',
+  );
+
   readonly fryExample = computed(() => {
     const frying = this.formValue().frying;
     const config = { pricePer100: Number(frying?.pricePer100 ?? 0) };
     return `50 o 100 und fritas suman ${formatCop(calculateFryCost(100, config))}; 150 o 200 und suman ${formatCop(
       calculateFryCost(200, config),
     )}.`;
+  });
+
+  readonly firstDay = earliestDeliveryIso();
+  readonly lastDay = latestDeliveryIso();
+  /** Fecha elegida que todavía no está en la lista. */
+  readonly pickedDay = signal('');
+
+  private readonly closedDates = computed(() => upcomingClosedDates(this.formValue().closedDates ?? []));
+  readonly closedDays = computed(() => {
+    const active = this.orders.orders().filter((o) => o.status !== 'delivered' && o.status !== 'cancelled');
+    return this.closedDates().map((iso) => ({
+      iso,
+      label: formatFriendlyDate(iso),
+      orders: active.filter((o) => o.deliveryDate.startsWith(iso)).length,
+    }));
+  });
+  readonly suggestedDays = computed(() =>
+    this.closedDates().length < MAX_CLOSED_DATES
+      ? nearbyHolidays(this.closedDates()).map((iso) => ({ iso, label: formatFriendlyDate(iso) }))
+      : [],
+  );
+  readonly dayProblem = computed(() => {
+    const day = this.pickedDay();
+    if (!day) {
+      return '';
+    }
+    if (day < this.firstDay || day > this.lastDay) {
+      return 'Elige un día desde mañana y hasta dentro de un año.';
+    }
+    if (this.closedDates().includes(day)) {
+      return 'Ese día ya está en la lista.';
+    }
+    return this.closedDates().length >= MAX_CLOSED_DATES
+      ? `Puedes cerrar hasta ${MAX_CLOSED_DATES} días. Quita alguno para agregar otro.`
+      : '';
   });
 
   /** Si se llegó desde la lista o desde otra pantalla del panel (y no por enlace). */
@@ -375,6 +486,26 @@ export class Settings implements OnInit {
     }
   }
 
+  closePickedDay(): void {
+    if (this.pickedDay() && !this.dayProblem()) {
+      this.closeDay(this.pickedDay());
+      this.pickedDay.set('');
+    }
+  }
+
+  closeDay(iso: string): void {
+    this.setClosedDates([...this.closedDates(), iso]);
+  }
+
+  openDay(iso: string): void {
+    this.setClosedDates(this.closedDates().filter((day) => day !== iso));
+  }
+
+  private setClosedDates(days: string[]): void {
+    this.form.controls.closedDates.setValue(upcomingClosedDates(days));
+    this.form.controls.closedDates.markAsDirty();
+  }
+
   async logout(): Promise<void> {
     const unsaved = this.form.dirty ? ' Los cambios sin guardar se pierden.' : '';
     const ok = await admAsk({
@@ -430,7 +561,11 @@ export class Settings implements OnInit {
 
     try {
       const raw = this.form.getRawValue();
-      await this.settingsService.save({
+      // Solo si se cambiaron, y sobre los de ahora: otro celular pudo cerrar un día mientras tanto.
+      const closedDates = this.form.controls.closedDates.dirty
+        ? mergeClosedDates((await this.settingsService.get())?.closedDates ?? [], this.seenClosedDates, raw.closedDates)
+        : null;
+      const saved = await this.settingsService.save({
         whatsappNumber: raw.contact.whatsappNumber,
         nequi: raw.payments.nequi,
         bancolombiaAccount: raw.payments.bancolombiaAccount,
@@ -444,7 +579,9 @@ export class Settings implements OnInit {
           farCost: raw.shipping.farCost,
         },
         frying: raw.frying,
+        closedDates,
       });
+      this.showClosedDates(saved.closedDates ?? []);
       this.form.markAsPristine();
       this.success.set('Cambios guardados.');
     } catch (err) {
@@ -465,6 +602,7 @@ export class Settings implements OnInit {
     if (!settings) {
       return;
     }
+    this.canCloseDays.set(settings.closedDates !== null);
     this.form.patchValue({
       contact: { whatsappNumber: settings.whatsappNumber },
       payments: {
@@ -475,5 +613,11 @@ export class Settings implements OnInit {
       shipping: settings.shipping,
       frying: settings.frying,
     });
+    this.showClosedDates(settings.closedDates ?? []);
+  }
+
+  private showClosedDates(days: string[]): void {
+    this.seenClosedDates = days;
+    this.form.controls.closedDates.setValue(days);
   }
 }

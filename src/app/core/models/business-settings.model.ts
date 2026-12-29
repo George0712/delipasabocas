@@ -9,6 +9,8 @@ export interface BusinessSettings {
   bancolombiaHolder: string;
   shipping: ShippingConfig;
   frying: FryingConfig;
+  /** Días sin entregas (YYYY-MM-DD). `null`: la base todavía no los guarda; al guardar, no se tocan. */
+  closedDates: string[] | null;
   updatedAt?: string;
 }
 
@@ -27,6 +29,8 @@ export interface BusinessSettingsRow {
   shipping_soledad_cost?: number | null;
   shipping_far_cost?: number | null;
   fry_price_per_100?: number | null;
+  /** Migración 20270102. */
+  closed_dates?: string[] | null;
   updated_at?: string;
 }
 
@@ -63,6 +67,7 @@ export function mapBusinessSettingsRow(row: BusinessSettingsRow): BusinessSettin
     frying: {
       pricePer100: numberOr(row.fry_price_per_100, envFrying.pricePer100),
     },
+    closedDates: row.closed_dates ?? null,
     updatedAt: row.updated_at,
   };
 }
