@@ -1,4 +1,4 @@
-/** Envío del pedido con mala señal: la pantalla de pago y los servicios reales contra un servidor en memoria. */
+/** Envío del pedido con mala señal: el envío de «Entrega» y los servicios reales contra un servidor en memoria. */
 import '@angular/compiler';
 import { Injector, runInInjectionContext, signal, Type } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
@@ -20,7 +20,7 @@ import { ProductService } from '../src/app/core/services/product.service';
 import { ScreenRecoveryService } from '../src/app/core/services/screen-recovery.service';
 import { ShippingService } from '../src/app/core/services/shipping.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
-import { Payment } from '../src/app/features/checkout/payment';
+import { OrderSubmission } from '../src/app/features/checkout/order-submission';
 import { readPendingPayments } from '../src/app/shared/utils/pending-payments';
 import { removedNotice } from '../src/app/shared/utils/removed-notice';
 
@@ -149,9 +149,7 @@ function open(server: Server, extra: { provide: unknown; useValue?: unknown; use
     providers: [
       { provide: SupabaseService, useValue: server },
       { provide: Router, useValue: {
-          navigate: (to: string[], extras?: { replaceUrl?: boolean }) => {
-            // Sin reemplazar, la flecha de «Entrega» volvería a Pago sin fin.
-            assert.equal(extras?.replaceUrl === true, to[0] === '/entrega');
+          navigate: (to: string[]) => {
             visited.push(to[0]);
             return Promise.resolve(true);
           },
@@ -181,8 +179,8 @@ function open(server: Server, extra: { provide: unknown; useValue?: unknown; use
     visited,
     injector,
     payment: () => {
-      const screen = runInInjectionContext(injector, () => new Payment());
-      screen.ngOnInit();
+      const screen = runInInjectionContext(injector, () => new OrderSubmission());
+      void screen.resume();
       return screen;
     },
   };
@@ -202,7 +200,7 @@ const delivery = {
 function fill(state: OrderStateService): void {
   state.setQuantity('p1', 1);
   state.setItems([item]);
-  state.setShipping({ cost: 4000, label: 'Domicilio en Malambo', zone: 'malambo' });
+  state.setShipping({ cost: 4000, label: 'Domicilio en Malambo', zone: 'malambo' }, delivery.address);
   state.setDeliveryDraft(delivery);
   state.setDelivery(delivery);
 }
@@ -211,7 +209,7 @@ function fill(state: OrderStateService): void {
 function change(state: OrderStateService): void {
   const changed = { ...delivery, address: 'Calle 9 # 8-7', deliveryTime: '18:00' };
   state.setDeliveryDraft(changed);
-  state.setShipping({ cost: 8000, label: 'Domicilio a Soledad', zone: 'soledad' });
+  state.setShipping({ cost: 8000, label: 'Domicilio a Soledad', zone: 'soledad' }, changed.address);
   state.setDelivery(changed);
 }
 
@@ -444,16 +442,17 @@ test('lo que agregue mientras se valida el cupón cuenta como cambio', async () 
   assert.ok(server.limited.includes('check_coupon'));
 });
 
-test('cambió la entrega y volvió con «Adelante» sin continuar: no se envía la dirección vieja', () => {
-  const { state, payment, visited } = open(new Server());
+test('se envía lo que está escrito en «Entrega», no lo del intento anterior', async () => {
+  const server = new Server();
+  const { state, payment } = open(server);
   fill(state);
-  // Espacios o el celular con +57 no son un cambio.
-  state.setDeliveryDraft({ ...delivery, customerName: 'Ana Prueba ', customerPhone: '+57 300 111 2222' });
-  payment();
-  assert.deepEqual(visited, []);
-  state.setDeliveryDraft({ ...delivery, address: 'Calle 9 # 8-7' });
-  payment();
-  assert.deepEqual(visited, ['/entrega']);
+  state.setDeliveryDraft({ ...delivery, customerName: 'Ana Prueba ', customerPhone: '+57 300 111 2222', address: 'Calle 9 # 8-7 ' });
+  state.setShipping({ cost: 8000, label: 'Domicilio a Soledad', zone: 'soledad' }, 'Calle 9 # 8-7');
+  await payment().placeOrder();
+  assert.deepEqual(
+    server.saved.map((o) => [o['customer_name'], o['customer_phone'], o['address'], o['total']]),
+    [['Ana Prueba', '3001112222', 'Calle 9 # 8-7', 58000]],
+  );
 });
 
 test('lo mismo si volvió con el envío anterior todavía en curso', async () => {
@@ -465,33 +464,72 @@ test('lo mismo si volvió con el envío anterior todavía en curso', async () =>
   const sending = first.placeOrder();
   first.ngOnDestroy();
   state.setDeliveryDraft({ ...delivery, address: 'Calle 9 # 8-7' });
-  state.setShipping({ cost: 8000, label: 'Domicilio a Soledad', zone: 'soledad' });
+  state.setShipping({ cost: 8000, label: 'Domicilio a Soledad', zone: 'soledad' }, 'Calle 9 # 8-7');
   const second = payment();
   await sending;
   await new Promise((resolve) => setImmediate(resolve));
   await second.placeOrder();
-  assert.deepEqual([server.saved.length, visited], [0, ['/entrega']]);
+  assert.deepEqual(server.calls, ['envío 15:00', 'envío 15:00', 'consulta', 'envío 15:00']);
+  assert.deepEqual(server.saved.map((o) => [o['address'], o['total']]), [['Calle 9 # 8-7', 58000]]);
+  assert.deepEqual(visited, ['/confirmacion']);
 });
 
-test('cerraron el día mientras compraba: vuelve a elegir fecha sin perder lo escrito', async () => {
+test('no se confirma con el domicilio todavía calculándose, ni con el de otra dirección', async () => {
+  const server = new Server();
+  const { state, payment } = open(server);
+  fill(state);
+  const screen = payment();
+  // Está escribiendo otra dirección y el total sigue con el domicilio de la anterior.
+  state.setDeliveryDraft({ ...delivery, address: 'Calle 9 # 8-7' });
+  assert.equal(screen.shippingPending(), true);
+  await screen.placeOrder();
+  state.startShippingQuote();
+  await screen.placeOrder();
+  assert.deepEqual([server.calls, screen.submitting()], [[], false]);
+
+  state.setShipping({ cost: 8000, label: 'Domicilio a Soledad', zone: 'soledad' }, 'Calle 9 # 8-7');
+  await screen.placeOrder();
+  assert.deepEqual(server.saved.map((o) => o['total']), [58000]);
+
+  // Si el celular recarga a medio calcular, se calcula otra vez; ya calculado, no hace falta.
+  const again = open(new Server());
+  fill(again.state);
+  assert.equal(open(new Server()).payment().shippingPending(), false);
+  again.state.startShippingQuote();
+  assert.equal(open(new Server()).payment().shippingPending(), true);
+});
+
+test('cerraron el día mientras compraba: pide otra fecha sin perder lo escrito', async () => {
   const server = new Server();
   server.rejection = 'delivery_date_closed';
   const { state, payment, visited, injector } = open(server);
   fill(state);
-  await payment().placeOrder();
-  assert.deepEqual(visited, ['/entrega']);
+  const screen = payment();
+  await screen.placeOrder();
+  assert.match(screen.error() ?? '', /Ese día no hacemos entregas/);
+  assert.deepEqual([visited, screen.submitting()], [[], false]);
   assert.deepEqual(injector.get(BusinessSettingsService).closedDates(), [delivery.deliveryDate]);
   assert.deepEqual([state.deliveryDraft(), state.items(), state.hasOpenAttempt()], [delivery, [item], false]);
   // Ya se sabe cerrado: no se vuelve a enviar ese día.
-  await payment().placeOrder();
-  assert.deepEqual([server.calls.length, visited.length], [1, 2]);
+  await screen.placeOrder();
+  assert.equal(server.calls.length, 1);
+  assert.match(screen.error() ?? '', /Ese día no hacemos entregas/);
   // Con otra fecha, el pedido sale.
   server.rejection = null;
-  const otherDay = { ...delivery, deliveryDate: '2099-01-11' };
-  state.setDeliveryDraft(otherDay);
-  state.setDelivery(otherDay);
-  await payment().placeOrder();
+  state.setDeliveryDraft({ ...delivery, deliveryDate: '2099-01-11' });
+  await screen.placeOrder();
   assert.deepEqual(server.saved.map((o) => o['delivery_date']), ['2099-01-11']);
+});
+
+test('pasó la medianoche con la pantalla abierta: no se envía y pide otra fecha', async () => {
+  const server = new Server();
+  const { state, payment } = open(server);
+  fill(state);
+  state.setDeliveryDraft({ ...delivery, deliveryDate: '2020-01-10' });
+  const screen = payment();
+  await screen.placeOrder();
+  assert.deepEqual([server.calls, screen.submitting()], [[], false]);
+  assert.match(screen.error() ?? '', /Elige otra fecha/);
 });
 
 test('un reenvío no se frena porque cerraran el día: el pedido pudo quedar guardado', async () => {
@@ -500,8 +538,14 @@ test('un reenvío no se frena porque cerraran el día: el pedido pudo quedar gua
   const { state, payment, visited, injector } = open(server);
   fill(state);
   const screen = payment();
+  assert.equal(screen.isResend(), false);
   await screen.placeOrder();
   injector.get(BusinessSettingsService).closedDates.set([delivery.deliveryDate]);
+  // El formulario ya no acepta ese día, pero repetir el envío sí se puede; con cambios, no.
+  assert.equal(screen.isResend(), true);
+  state.setDeliveryDraft({ ...delivery, notes: 'Casa azul' });
+  assert.equal(screen.isResend(), false);
+  state.setDeliveryDraft(delivery);
   await screen.placeOrder();
   assert.deepEqual([server.saved.length, visited], [1, ['/confirmacion']]);
 });
@@ -528,7 +572,7 @@ test('sin las campañas no se quitan sus combos del pedido', async () => {
   const before = first.state.items();
   assert.equal(before.length, 2);
 
-  // Recarga en /pago, el precio cambió y las campañas no cargan.
+  // Recarga en «Entrega», el precio cambió y las campañas no cargan.
   campaigns = () => Promise.reject(new Error('sin red'));
   server.rejection = 'price_changed';
   const again = open(server, catalog);
@@ -567,7 +611,7 @@ test('un producto que dejó de venderse sale del pedido con aviso, también al v
   assert.deepEqual(again.state.items().map((i) => i.productId), ['p2']);
   assert.equal(removedNotice(again.state.removed()), 'Combo 50 ya no está disponible y lo quitamos.');
 
-  // El aviso sigue tras recargar en Pago y se va cuando el cliente lo cierra.
+  // El aviso sigue tras recargar en «Entrega» y se va cuando el cliente lo cierra.
   const reloaded = open(server, catalog).state;
   assert.deepEqual(reloaded.removed(), ['Combo 50']);
   reloaded.dismissRemoved();
