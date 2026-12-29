@@ -302,6 +302,8 @@ export class CampaignsAdmin implements OnInit {
   readonly showForm = signal(false);
   private readonly sheet = viewChild(AdmSheet);
   readonly editingId = signal<string | null>(null);
+  /** El mismo en cada intento de guardar una nueva. */
+  private newId = '';
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
 
@@ -427,6 +429,7 @@ export class CampaignsAdmin implements OnInit {
     }
     this.error.set(null);
     this.editingId.set(null);
+    this.newId = crypto.randomUUID();
     this.form.reset({
       name: '',
       headline: '',
@@ -492,7 +495,7 @@ export class CampaignsAdmin implements OnInit {
     this.saving.set(true);
     this.error.set(null);
     try {
-      const saved = await this.campaignService.save({ ...v, id: this.editingId() });
+      const saved = await this.campaignService.save({ ...v, id: this.editingId(), newId: this.newId });
       this.campaigns.update((list) => {
         const exists = list.some((c) => c.id === saved.id);
         return exists ? list.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...list];

@@ -3,6 +3,8 @@ import { answerWith, asked, Base, openScreen, Row } from './panel-falso';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { CampaignsAdmin } from '../src/app/features/admin/campaigns/campaigns-admin';
+import { CouponsAdmin } from '../src/app/features/admin/campaigns/coupons-admin';
 import { ProductsAdmin } from '../src/app/features/admin/products/products-admin';
 
 const tray = (): Row => ({
@@ -55,4 +57,40 @@ test('los avisos de fallo se entienden sin saber de la base de datos', async () 
     await a.save();
     assert.equal(a.error(), expected);
   }
+});
+
+test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni campaña', async () => {
+  const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
+  const products = await openScreen(base, ProductsAdmin);
+  products.openCreate();
+  products.form.patchValue({ name: 'Combo 50', price: 58000 });
+  base.network = ['lost-answer'];
+  await products.save();
+  assert.ok(products.error());
+  products.form.patchValue({ price: 60000 });
+  await products.save();
+  assert.deepEqual(base.tables['products'].map((p) => [p['name'], p['price']]), [['Bandeja 25', 25000], ['Combo 50', 60000]]);
+  assert.equal(products.products().length, 2);
+  // El siguiente sí es otro.
+  products.openCreate();
+  products.form.patchValue({ name: 'Combo 50', price: 60000 });
+  await products.save();
+  assert.equal(base.tables['products'].length, 3);
+
+  const coupons = await openScreen(base, CouponsAdmin);
+  coupons.openCreate();
+  coupons.form.patchValue({ code: 'DOMI-PRUEBA' });
+  base.network = ['lost-answer'];
+  await coupons.save();
+  await coupons.save();
+  assert.equal(base.tables['coupons'].length, 1);
+  assert.equal(coupons.error(), null);
+
+  const campaigns = await openScreen(base, CampaignsAdmin);
+  campaigns.openCreate();
+  campaigns.form.patchValue({ name: 'Prueba', headline: 'Prueba', active: false });
+  base.network = ['lost-answer'];
+  await campaigns.save();
+  await campaigns.save();
+  assert.equal(base.tables['campaigns'].length, 1);
 });

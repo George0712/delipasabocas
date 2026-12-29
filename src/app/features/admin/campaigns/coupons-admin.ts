@@ -198,6 +198,8 @@ export class CouponsAdmin implements OnInit {
   readonly showForm = signal(false);
   readonly editingId = signal<string | null>(null);
   readonly editingUsed = signal(0);
+  /** El mismo en cada intento de guardar uno nuevo. */
+  private newId = '';
   readonly error = signal<string | null>(null);
   readonly notice = signal<string | null>(null);
   readonly copied = signal<string | null>(null);
@@ -251,6 +253,7 @@ export class CouponsAdmin implements OnInit {
     this.error.set(null);
     this.editingId.set(null);
     this.editingUsed.set(0);
+    this.newId = crypto.randomUUID();
     this.form.reset({ code: '', description: '', expiresOn: '', maxUses: null, minSubtotal: null, active: true });
     this.showForm.set(true);
   }
@@ -317,6 +320,7 @@ export class CouponsAdmin implements OnInit {
     try {
       const saved = await this.couponService.save({
         id: editing,
+        newId: this.newId,
         code: v.code,
         description: v.description,
         active: v.active,

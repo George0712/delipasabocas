@@ -307,9 +307,15 @@ export class ProductsAdmin implements OnInit {
 
   /** El producto como estaba al abrir la hoja: lo distinto es lo que cambió esta persona. */
   private seen: ProductFields | null = null;
+  /** Id del producto nuevo: el mismo en cada intento de guardarlo. */
+  private newId = '';
+  /** Se perdió la respuesta al crearlo: puede que sí esté guardado. */
+  private createUnsure = false;
   /** Foto que quedará al guardar si no se elige una nueva (la guardada o ninguna). */
   private readonly keptPhoto = signal<string | null>(null);
   private readonly photoFile = signal<File | null>(null);
+  /** Foto ya subida en un intento que no terminó: no se sube otra vez. */
+  private uploaded: { file: File; url: string } | null = null;
   private readonly filePreview = signal<string | null>(null);
   readonly photoError = signal<string | null>(null);
   readonly uploading = signal(false);
@@ -387,6 +393,7 @@ export class ProductsAdmin implements OnInit {
     this.error.set(null);
     this.editingId.set(null);
     this.seen = null;
+    this.newId = crypto.randomUUID();
     this.resetPhoto(null);
     this.form.reset({
       kind: 'tray',
@@ -473,6 +480,10 @@ export class ProductsAdmin implements OnInit {
   closeForm(): void {
     this.showForm.set(false);
     this.resetPhoto(null);
+    if (this.createUnsure) {
+      this.createUnsure = false;
+      void this.load(true);
+    }
   }
 
   onPhotoSelected(event: Event): void {
@@ -536,16 +547,19 @@ export class ProductsAdmin implements OnInit {
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
     const id = this.editingId();
+    const newId = this.newId;
     const seen = this.seen;
     const v = this.form.getRawValue();
     let imageUrl = this.keptPhoto();
     let uploaded: string | null = null;
     const file = this.photoFile();
-    if (file) {
+    if (file && this.uploaded?.file === file) {
+      imageUrl = uploaded = this.uploaded.url;
+    } else if (file) {
       this.uploading.set(true);
       try {
-        uploaded = await this.images.upload(file);
-        imageUrl = uploaded;
+        imageUrl = uploaded = await this.images.upload(file);
+        this.uploaded = { file, url: uploaded };
       } catch (err) {
         this.error.set(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.');
         console.error(err);
@@ -568,24 +582,26 @@ export class ProductsAdmin implements OnInit {
         }
         const changes = await ownChanges(seen, mine, this.fieldsOf(this.formValue(now), now.imageUrl), this.fieldTexts);
         if (!changes) {
-          void this.images.remove(uploaded);
           return;
         }
         const updated = Object.keys(changes).length > 0 ? await this.productService.update(id, changes) : now;
         this.products.set(list.map((p) => (p.id === id ? updated : p)));
-        const unused = 'imageUrl' in changes ? now.imageUrl : uploaded;
-        void this.images.remove(unused);
+        for (const url of new Set([seen.imageUrl, now.imageUrl, uploaded])) {
+          if (url !== updated.imageUrl) {
+            void this.images.remove(url);
+          }
+        }
       } else {
-        const created = await this.productService.create({ ...mine, deleted: false, stock: null });
-        this.products.update((list) => [...list, created]);
+        const created = await this.productService.create({ ...mine, id: newId, deleted: false, stock: null });
+        this.createUnsure = false;
+        this.products.update((list) => [...list.filter((p) => p.id !== newId), created]);
       }
       if (this.editingId() === id) {
         this.closeSheet();
       }
     } catch (err) {
-      if (uploaded) {
-        void this.images.remove(uploaded);
-      }
+      // La foto subida no se borra: si se perdió la respuesta, el producto ya la usa.
+      this.createUnsure = !id;
       const message = err instanceof Error ? err.message : '';
       this.error.set(
         err instanceof ProductGoneError

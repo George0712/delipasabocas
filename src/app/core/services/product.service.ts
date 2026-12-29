@@ -55,10 +55,15 @@ export class ProductService {
     return (data as ProductRow[]).map(mapProductRow);
   }
 
-  async create(product: Omit<Product, 'id'>): Promise<Product> {
+  /**
+   * Con el id creado en el celular: si se perdió la respuesta y se reintenta,
+   * actualiza el que ya quedó guardado en vez de crear otro.
+   */
+  async create(product: Product): Promise<Product> {
     const { data, error } = await this.supabase.client
       .from(this.table)
-      .insert({
+      .upsert({
+        id: product.id,
         name: product.name,
         description: product.description,
         price: product.price,
@@ -71,7 +76,7 @@ export class ProductService {
         campaign_id: product.campaignId,
         reference_price: product.referencePrice,
         tray_count: product.trayCount,
-      })
+      }, { onConflict: 'id' })
       .select('*')
       .single();
 
