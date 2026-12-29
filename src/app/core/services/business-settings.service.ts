@@ -7,6 +7,7 @@ import {
   mapBusinessSettingsRow,
 } from '../models/business-settings.model';
 import { FryingConfig } from '../models/frying.model';
+import { PaymentSettings } from '../models/payment-account.model';
 import { ShippingConfig } from '../models/shipping.model';
 import { SupabaseService } from './supabase.service';
 
@@ -25,6 +26,8 @@ export class BusinessSettingsService {
     environment.business.shipping,
   );
   readonly fryingConfig = signal<FryingConfig>(environment.business.frying);
+  /** Cuentas del negocio: `null` hasta que cargan, nunca unas de respaldo. */
+  readonly payments = signal<PaymentSettings | null>(null);
 
   /** Termina cuando acaba la primera carga, haya podido o no. */
   readonly ready: Promise<void>;
@@ -57,6 +60,7 @@ export class BusinessSettingsService {
     this.whatsappNumber.set(settings.whatsappNumber);
     this.shippingConfig.set(settings.shipping);
     this.fryingConfig.set(settings.frying);
+    this.payments.set(settings);
   }
 
   private normalizeWhatsapp(value: string): string {
