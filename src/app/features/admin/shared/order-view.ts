@@ -160,17 +160,22 @@ export function balanceMessage(view: Pick<OrderView, 'firstName' | 'number' | 'b
   return `${hi} De tu pedido #${view.number} en DelisAna está pendiente el domicilio: ${formatCop(view.balance)}. Puedes transferirlo a la misma cuenta y enviarnos el comprobante por aquí.`;
 }
 
+/** Cierra la frase con un solo punto: "a. m." ya trae el suyo. */
+export function endSentence(text: string): string {
+  return text.endsWith('.') ? text : `${text}.`;
+}
+
 /** Aviso al cliente después de cambiar el día o la hora de entrega. */
 export function rescheduleMessage(view: Pick<OrderView, 'firstName' | 'number' | 'deliveryPhrase'>): string {
   const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
-  return `${hi} Tu pedido #${view.number} quedó para ${view.deliveryPhrase}. Puedes seguirlo aquí: ${trackingUrl(view.number)}`;
+  return `${hi} Tu pedido #${view.number} quedó para ${endSentence(view.deliveryPhrase)} Puedes seguirlo aquí: ${trackingUrl(view.number)}`;
 }
 
 /** Aviso al cliente después de corregir la dirección o el domicilio (y quizá también la fecha). */
 export function deliveryChangeMessage(view: OrderView, previousTotal: number, rescheduled = false): string {
   const { order } = view;
   const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
-  const when = rescheduled ? ` La entrega queda para ${view.deliveryPhrase}.` : '';
+  const when = rescheduled ? ` La entrega queda para ${endSentence(view.deliveryPhrase)}` : '';
   const intro = `${hi} Verificamos la dirección de tu pedido #${view.number}: ${order.address}.${when}`;
   const cost = `El domicilio ${order.shippingCost > 0 ? `cuesta ${formatCop(order.shippingCost)}` : 'es gratis'}`;
   const difference = order.total - previousTotal;

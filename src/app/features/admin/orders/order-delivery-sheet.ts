@@ -23,7 +23,7 @@ import { DELIVERY_SLOTS } from '../../../shared/utils/delivery-slots';
 import { formatTime12 } from '../../../shared/utils/format';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmSheet } from '../shared/adm-sheet';
-import { deliveryPhrase, OrderView, todayIso } from '../shared/order-view';
+import { deliveryPhrase, endSentence, OrderView, todayIso } from '../shared/order-view';
 
 interface Rate {
   key: string;
@@ -46,7 +46,7 @@ const MAX_SHIPPING = 100_000;
   imports: [CopPipe, AdmIcon, AdmSheet],
   template: `
     <adm-sheet labelledBy="delivery-edit-title" (closed)="closed.emit()">
-      <form (submit)="$event.preventDefault(); submit()">
+      <form novalidate (submit)="$event.preventDefault(); submit()">
         <div class="adm-sheet-bar">
           <button type="button" class="adm-round" aria-label="Volver" (click)="dismiss()"><adm-icon name="close" /></button>
           <h2 id="delivery-edit-title" class="adm-sheet-title">Entrega</h2>
@@ -83,7 +83,7 @@ const MAX_SHIPPING = 100_000;
             </label>
           </div>
           @if (whenChanged() && date()) {
-            <p class="adm-group-foot" aria-live="polite">Queda para {{ newWhen() }}. Antes: {{ view().delivery || 'sin fecha' }}.</p>
+            <p class="adm-group-foot" aria-live="polite">Queda para {{ endSentence(newWhen()) }}<br />Antes: {{ endSentence(view().delivery || 'sin fecha') }}</p>
           }
         </section>
 
@@ -257,6 +257,7 @@ export class OrderDeliverySheet implements OnInit {
   readonly difference = computed(() => this.newTotal() - this.view().order.total);
   readonly newBalance = computed(() => (this.view().order.balanceDue ?? 0) + this.difference());
 
+  protected readonly endSentence = endSentence;
   readonly whenChanged = computed(() => this.date() !== this.view().dateIso || this.time() !== this.currentTime());
   readonly newWhen = computed(() => deliveryPhrase(this.date(), this.time() ? formatTime12(this.time()) : ''));
 

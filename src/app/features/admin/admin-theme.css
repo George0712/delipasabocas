@@ -1023,13 +1023,15 @@ button.adm-cell:active,
 }
 
 .adm-link,
-.adm-quick {
+.adm-quick,
+.adm-sheet-bar .adm-btn {
   position: relative;
 }
 
 /* Se tocan en unos 44 px aunque se vean más pequeños. */
 .adm-link::after,
-.adm-quick::after {
+.adm-quick::after,
+.adm-sheet-bar .adm-btn::after {
   content: '';
   position: absolute;
   inset: -12px -8px;
@@ -1037,6 +1039,10 @@ button.adm-cell:active,
 
 .adm-quick::after {
   inset: -3px;
+}
+
+.adm-sheet-bar .adm-btn::after {
+  inset: -4px 0;
 }
 
 .adm-link {

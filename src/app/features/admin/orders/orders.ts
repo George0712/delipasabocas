@@ -29,6 +29,7 @@ import {
   customerMessage,
   dayGroupLabel,
   deliveryChangeMessage,
+  endSentence,
   itemsLine,
   nationalPhone,
   OrderView,
@@ -677,7 +678,7 @@ export class Orders {
         return;
       }
       const fresh = toOrderView(order);
-      const when = change.when ? `Queda para ${fresh.deliveryPhrase}. ` : '';
+      const when = change.when ? `Queda para ${endSentence(fresh.deliveryPhrase)} ` : '';
       const paidMore = fresh.balance > 0 ? 'Queda pendiente en la tarjeta. ' : '';
       const total = change.place ? `Total ${formatCop(order.total)}. ${paidMore}` : '';
       this.showToast({

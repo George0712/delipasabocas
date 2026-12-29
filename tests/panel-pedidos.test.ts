@@ -160,8 +160,8 @@ test('las franjas del panel son las de la tienda', () => {
 
 test('el aviso al cliente dice la fecha nueva', () => {
   const moved = view('100005', 'Ana Prueba', 'preparing');
-  assert.match(rescheduleMessage(moved), /^¡Hola Ana! Tu pedido #DPB-100005 quedó para el sábado 10 de enero a las 3:00 p\. m\./);
-  assert.match(deliveryChangeMessage(moved, 0, true), /Calle 1 # 2-3\. La entrega queda para el sábado 10 de enero a las 3:00 p\. m\./);
+  assert.match(rescheduleMessage(moved), /^¡Hola Ana! Tu pedido #DPB-100005 quedó para el sábado 10 de enero a las 3:00 p\. m\. Puedes/);
+  assert.match(deliveryChangeMessage(moved, 0, true), /Calle 1 # 2-3\. La entrega queda para el sábado 10 de enero a las 3:00 p\. m\. El domicilio/);
   assert.doesNotMatch(deliveryChangeMessage(moved, 0), /La entrega queda/);
 });
 
