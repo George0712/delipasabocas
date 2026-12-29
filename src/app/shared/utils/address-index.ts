@@ -353,6 +353,15 @@ export function onlyNamesPlace(index: AddressIndex, text: string): boolean {
     && (places[0].place === 'centro' || barriosOf(index).some((barrio) => barrio.isZone && barrio.key === places[0].place && barrio.town.includes(town))));
 }
 
+/** ¿Es una vereda? Allí no hay calles ni manzanas: basta una referencia. */
+export function namesVereda(index: AddressIndex, text: string): boolean {
+  return /\bvereda\b/.test(normalizeAddress(text)) || text.split(',').some((part) => {
+    const { place } = splitTown(part);
+    // El Carmen también es un barrio.
+    return place !== 'carmen' && barriosOf(index).some((barrio) => barrio.isVereda && barrio.key === place && barrio.town === 'malambo');
+  });
+}
+
 /**
  * Justo antes de un nombre: es una referencia o un negocio, no el barrio ("al
  * lado de Riomar", "tienda La Chinita"). Parques, colegios o estaciones no
@@ -403,6 +412,7 @@ interface Barrio {
   town: string;
   /** También da nombre a la zona de otras vías: es un barrio y no un sitio suelto. */
   isZone: boolean;
+  isVereda: boolean;
 }
 
 const barriosCache = new WeakMap<AddressIndex, Barrio[]>();
@@ -417,6 +427,7 @@ function barriosOf(index: AddressIndex): Barrio[] {
         key: placeKey(entry.title),
         town: normalizePlace(entry.city),
         isZone: zones.has(`${entry.title}|${entry.city}`) && !BUILDING.test(normalizeAddress(entry.title)),
+        isVereda: /^vereda /i.test(entry.title),
       }));
     barriosCache.set(index, barrios);
   }

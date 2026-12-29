@@ -639,6 +639,10 @@ export class Delivery implements OnInit {
   constructor() {
     // Con la lista ya se reconocen los barrios: se revisa lo que hubiera escrito.
     void this.addressSearch.preload().then(() => this.form.controls.address.updateValueAndValidity({ emitEvent: false }));
+    // En una vereda la referencia también puede ir en Indicaciones.
+    this.form.controls.notes.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.form.controls.address.updateValueAndValidity({ emitEvent: false }));
     // Los días cerrados llegan con los ajustes, a veces después de esta pantalla.
     effect(() => {
       this.closedDates();
@@ -791,7 +795,14 @@ export class Delivery implements OnInit {
 
   /** «Malambo» o «El Concorde, Malambo» no dicen a qué casa llevar el pedido. */
   private onlyPlaceValidator(control: AbstractControl<string>): ValidationErrors | null {
-    return this.addressSearch.onlyNamesPlace(control.value ?? '') ? { onlyPlace: true } : null;
+    const text = control.value ?? '';
+    if (!this.addressSearch.onlyNamesPlace(text)) {
+      return null;
+    }
+    if (!this.addressSearch.namesVereda(text)) {
+      return { onlyPlace: true };
+    }
+    return control.parent?.get('notes')?.value?.trim() ? null : { onlyVereda: true };
   }
 
   /** Bajo la dirección siempre va una sola línea: lo que falta o el valor del domicilio. Mientras se elige una sugerencia no estorba. */
@@ -808,7 +819,9 @@ export class Delivery implements OnInit {
       ? 'Falta el número de la casa tras el #.'
       : address.hasError('onlyPlace')
         ? 'Falta calle y número, o manzana y casa.'
-        : 'Escribe la dirección completa y el barrio.';
+        : address.hasError('onlyVereda')
+          ? 'Falta la finca o una referencia.'
+          : 'Escribe la dirección completa y el barrio.';
   }
 
   showError(field: DeliveryField): boolean {

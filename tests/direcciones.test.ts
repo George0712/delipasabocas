@@ -13,6 +13,7 @@ import {
   buildAddressIndex,
   matchesPlace,
   namesOtherTownBarrio,
+  namesVereda,
   onlyNamesPlace,
   pointInIndex,
   searchAddresses,
@@ -213,6 +214,17 @@ test('ninguna sugerencia que no sea un barrio, una vereda o un municipio pide m�
   ]) {
     assert.equal(onlyNamesPlace(index, text), false, text);
   }
+});
+
+test('en una vereda basta una referencia', () => {
+  for (const text of ['Vereda La Bonga, Malambo', 'La Bonga, Malambo', 'vereda tamarindo']) {
+    assert.deepEqual([onlyNamesPlace(index, text), namesVereda(index, text)], [true, true], text);
+  }
+  for (const text of ['Vereda La Bonga, Malambo, frente a la escuela', 'Vereda La Bonga finca San José, Malambo', 'Vereda La Bonga km 2']) {
+    assert.equal(onlyNamesPlace(index, text), false, text);
+  }
+  assert.equal(namesVereda(index, 'El Carmen, Malambo'), false);
+  assert.equal(namesVereda(index, 'El Concorde, Malambo'), false);
 });
 
 test('solo el municipio, el barrio o la vía no alcanza para salir gratis', async () => {

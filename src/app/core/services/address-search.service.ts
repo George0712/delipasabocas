@@ -6,6 +6,7 @@ import {
   AddressSuggestion,
   buildAddressIndex,
   commaBeforePlace,
+  namesVereda,
   onlyNamesPlace,
   pointInIndex,
   searchAddresses,
@@ -38,6 +39,10 @@ export class AddressSearchService {
   /** ¿Solo dice el barrio o el municipio? Sin la lista solo se reconoce el municipio. */
   onlyNamesPlace(text: string): boolean {
     return onlyNamesPlace(this.loaded, text);
+  }
+
+  namesVereda(text: string): boolean {
+    return namesVereda(this.loaded, text);
   }
 
   /** Pone la coma que faltó antes del barrio (ver commaBeforePlace). */
