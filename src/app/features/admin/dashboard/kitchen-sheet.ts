@@ -4,7 +4,7 @@ import { Router } from '@angular/router';
 import { formatFriendlyDate } from '../../../shared/utils/format';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmSheet } from '../shared/adm-sheet';
-import { kitchenDetail, KitchenList, kitchenText } from '../shared/kitchen-list';
+import { kitchenDetail, KitchenList, kitchenText, kitchenTime } from '../shared/kitchen-list';
 import { itemsLine } from '../shared/order-view';
 
 /**
@@ -69,7 +69,7 @@ import { itemsLine } from '../shared/order-view';
           <div class="adm-group">
             @for (view of list().orders; track view.order.id) {
               <button type="button" class="adm-cell adm-cell-when" (click)="openOrder(view.number)">
-                <span class="adm-when">{{ view.timeLabel || 'Sin hora' }}</span>
+                <span class="adm-when" [class.adm-when-late]="view.urgency === 'late'">{{ time(view) }}</span>
                 <span class="adm-cell-main">
                   <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
                   <span class="adm-cell-sub">{{ itemsLine(view) }}</span>
@@ -119,6 +119,7 @@ export class KitchenSheet {
   private next: string | null = null;
 
   protected readonly detail = kitchenDetail;
+  protected readonly time = kitchenTime;
   protected readonly itemsLine = itemsLine;
 
   /** El menú de compartir del celular o, donde no lo hay, copiar el texto. */

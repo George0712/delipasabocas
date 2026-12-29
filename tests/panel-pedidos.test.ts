@@ -114,6 +114,20 @@ test('deshacer con mala señal se puede repetir', async () => {
   assert.deepEqual([base.order['status'], base.paid], ['pending_payment', false]);
 });
 
+test('un «Deshacer» a medias no deja un pedido por pagar como cobrado', async () => {
+  const { base, service } = open();
+  // Se guardó el estado y se cayó la señal antes de tocar el pago.
+  base.network = ['ok', 'lost'];
+  await assert.rejects(service.undoStatus(pending, 'payment_validated'));
+  assert.deepEqual([base.order['status'], base.paid], ['pending_payment', true]);
+  const half = { ...pending, paymentValidated: true, orderNumber: 'DPB-1', customerName: 'Ana', customerPhone: '', address: '', items: [] };
+  assert.equal(toOrderView(half as unknown as Order).paid, false);
+  // Si lo vuelven a confirmar y a deshacer, queda bien.
+  base.order['status'] = 'payment_validated';
+  await service.undoStatus({ ...pending, paymentValidated: true }, 'payment_validated');
+  assert.deepEqual([base.order['status'], base.paid], ['pending_payment', false]);
+});
+
 const view = (number: string, customerName: string, status: Order['status'], extra: Partial<Order> = {}) =>
   toOrderView({
     id: number, orderNumber: `DPB-${number}`, customerName, customerPhone: '+57 300 111 2222', address: 'Calle 1 # 2-3',
@@ -178,7 +192,7 @@ test('la lista de cocina suma por producto y separa lo que está por pagar', () 
     view('6', 'Mar Prueba', 'cancelled', { items: items(9) }),
     view('7', 'Gil Prueba', 'preparing', { items: items(9), deliveryDate: '2099-01-11' }),
   ];
-  const list = kitchenList(views, '2099-01-10');
+  const list = kitchenList(views, '2099-01-10', '2098-12-01');
   const lines = (part: typeof list.confirmed) => part.map((l) => `${l.quantity} ${l.name} ${kitchenDetail(l)}`);
   assert.deepEqual(lines(list.confirmed), ['3 Combo 50 150 unidades · fritos', '1 Combo 50 50 unidades · congelados']);
   assert.deepEqual(lines(list.unpaid), ['8 Combo 50 400 unidades · fritos']);
@@ -205,4 +219,11 @@ test('la lista de cocina suma por producto y separa lo que está por pagar', () 
       '  Nota: Sin picante',
     ].join('\n'),
   );
+
+  // Lo atrasado sin cocinar entra en la lista de hoy, y solo en la de hoy.
+  const late = [...views, view('8', 'Leo Prueba', 'preparing', { items: items(2), deliveryDate: '2020-01-09' })];
+  assert.equal(kitchenList(late, '2099-01-10', '2098-12-01').units.confirmed, 200);
+  const today = kitchenList(late, '2099-01-10', '2099-01-10');
+  assert.deepEqual([today.units.confirmed, today.orders[0].order.id], [300, '8']);
+  assert.match(kitchenText(today), /• Atrasado, jue 9 · 3:00 p\. m\., Leo Prueba/);
 });

@@ -1,5 +1,5 @@
 import { formatFriendlyDate } from '../../../shared/utils/format';
-import { itemsLine, OrderView } from './order-view';
+import { itemsLine, OrderView, shortDay } from './order-view';
 
 /** Un producto por preparar, sumando todos los pedidos del día. */
 export interface KitchenLine {
@@ -48,10 +48,16 @@ export function unitsLabel({ confirmed, unpaid }: KitchenUnits): string {
   return parts.filter(Boolean).join(' · ');
 }
 
-/** Qué preparar para entregar en `day` (YYYY-MM-DD). */
-export function kitchenList(views: OrderView[], day: string): KitchenList {
+/** «4:00 p. m.» o, si va atrasado, con su día: «28 dic · 4:00 p. m.». */
+export function kitchenTime(view: OrderView): string {
+  const time = view.timeLabel || 'Sin hora';
+  return view.urgency === 'late' ? `${shortDay(view.dateIso)} · ${time}` : time;
+}
+
+/** Qué preparar para entregar en `day` (YYYY-MM-DD). Lo atrasado también se prepara hoy. */
+export function kitchenList(views: OrderView[], day: string, today: string): KitchenList {
   const orders = toCook(views)
-    .filter((v) => v.dateIso === day)
+    .filter((v) => v.dateIso === day || (day === today && v.urgency === 'late'))
     .sort((a, b) => a.sortKey.localeCompare(b.sortKey));
   return {
     day,
@@ -98,7 +104,7 @@ export function kitchenText(list: KitchenList): string {
     '',
     'PEDIDOS',
     ...list.orders.flatMap((v) => [
-      `• ${v.timeLabel || 'Sin hora'}, ${v.order.customerName}${v.paid ? '' : ' (por pagar)'}: ${itemsLine(v)}${v.hasParty && v.fried ? ', fritos' : ''}`,
+      `• ${v.urgency === 'late' ? 'Atrasado, ' : ''}${kitchenTime(v)}, ${v.order.customerName}${v.paid ? '' : ' (por pagar)'}: ${itemsLine(v)}${v.hasParty && v.fried ? ', fritos' : ''}`,
       ...(v.order.notes ? [`  Nota: ${v.order.notes.replace(/\s+/g, ' ')}`] : []),
     ]),
   ].join('\n');

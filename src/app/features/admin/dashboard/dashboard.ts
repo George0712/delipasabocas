@@ -333,13 +333,13 @@ export class Dashboard implements OnInit {
   readonly weekUnits = computed(() => this.unitsToCook(this.week()));
 
   readonly todayDate = computed(() => (this.now(), todayIso()));
-  readonly todayToCook = computed(() => this.unitsToCook(this.views().filter((v) => v.urgency === 'today')));
+  readonly todayToCook = computed(() => this.unitsToCook(this.today()));
 
   /** Día abierto en la lista de cocina. */
   readonly kitchenDay = signal<string | null>(null);
   readonly kitchen = computed(() => {
     const day = this.kitchenDay();
-    return day ? kitchenList(this.views(), day) : null;
+    return day ? kitchenList(this.views(), day, todayIso()) : null;
   });
 
   readonly tiles = computed<TodoTile[]>(() => {

@@ -819,7 +819,10 @@ export class Orders {
   private showToast(toast: Omit<Toast, 'id'>): void {
     this.clearToastTimer();
     this.toast.set({ ...toast, id: ++this.toastSeq });
-    this.toastTimer = setTimeout(() => this.toast.set(null), 9000);
+    // Un «Deshacer» que falló se queda hasta que se repita o se cierre.
+    if (!(toast.error && toast.undo)) {
+      this.toastTimer = setTimeout(() => this.toast.set(null), 9000);
+    }
   }
 
   private clearToastTimer(): void {

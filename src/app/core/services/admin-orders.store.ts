@@ -276,7 +276,7 @@ export class AdminOrdersStore {
       return;
     }
     await this.write(() => this.orderService.undoStatus(before, applied));
-    this.showStatus(before.id, before.status, before.paymentValidated);
+    this.showStatus(before.id, before.status, before.status !== 'pending_payment' && before.paymentValidated);
     if (applied === 'delivered') {
       void this.load(true);
     }

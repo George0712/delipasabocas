@@ -391,7 +391,8 @@ export class OrderService {
    */
   async undoStatus(before: Order, applied: OrderStatus): Promise<void> {
     await this.patchOrder(before, { status: applied, total: before.total }, { status: before.status });
-    if (applied === 'payment_validated' && !before.paymentValidated) {
+    // Aunque el pago ya figure confirmado: pudo quedar así de un «Deshacer» a medias.
+    if (before.status === 'pending_payment') {
       const { error } = await this.supabase.client
         .from('payments')
         .update({ validated: false, validated_at: null })

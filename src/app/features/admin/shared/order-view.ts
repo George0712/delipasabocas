@@ -265,7 +265,8 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     )}`,
     shippingToConfirm: !!order.shippingReview || isShippingToConfirm(order.shippingLabel),
     paymentLabel,
-    paid: !!order.paymentValidated || (order.status !== 'pending_payment' && order.status !== 'cancelled'),
+    // Manda el estado: mientras esté «Pendiente pago» no se cocina ni se da por cobrado.
+    paid: order.status === 'cancelled' ? !!order.paymentValidated : order.status !== 'pending_payment',
     balance: 0,
     amountPaid: 0,
     refund: 0,
