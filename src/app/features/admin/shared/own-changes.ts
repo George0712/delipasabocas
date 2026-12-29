@@ -33,10 +33,11 @@ export async function ownChanges<T extends object>(
     if (sameValue(now[key], seen[key]) || answers.has(label)) {
       continue;
     }
-    const text = (value: unknown) => (sameValue(value, null) || value === '' ? 'vacío' : show(value));
+    const [theirs, own] = [now[key], mine[key]].map((v) => (sameValue(v, null) || v === '' ? 'vacío' : show(v)));
     const keepMine = await admChoose({
       title: `Otra persona cambió ${label}`,
-      text: `Ahora: ${text(now[key])}. Tú pusiste: ${text(mine[key])}. ¿Cuál dejamos?`,
+      // Dos fotos no se distinguen con palabras.
+      text: `${theirs === own ? '' : `Ahora: ${theirs}. Tú pusiste: ${own}. `}¿Cuál dejamos?`,
       cancel: 'El suyo',
       ok: 'El mío',
     });

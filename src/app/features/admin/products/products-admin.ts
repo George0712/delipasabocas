@@ -25,6 +25,7 @@ import {
   ProductImageService,
 } from '../../../core/services/product-image.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
+import { formatCop } from '../../../shared/utils/format';
 import { AppImg } from '../../../shared/components/app-img/app-img';
 import { productPhotoUrl } from '../../../shared/data/stock-photos';
 import { admAsk } from '../shared/adm-ask';
@@ -32,8 +33,15 @@ import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet } from '../shared/adm-sheet';
+import { FieldText, ownChanges } from '../shared/own-changes';
 
 type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
+
+/** Lo que se cambia en la hoja. Sin `stock`: la tienda no lo usa y al editar se conserva lo que haya guardado. */
+type ProductFields = Omit<Product, 'id' | 'stock' | 'deleted' | 'createdAt' | 'updatedAt'>;
+
+/** Ya no está en la base: lo eliminaron mientras se editaba. */
+class ProductGoneError extends Error {}
 
 @Component({
   selector: 'app-products-admin',
@@ -296,8 +304,8 @@ export class ProductsAdmin implements OnInit {
   readonly filter = signal<Filter>('all');
   readonly togglingId = signal<string | null>(null);
 
-  /** Foto guardada del producto en edición (o null). */
-  private originalPhoto: string | null = null;
+  /** El producto como estaba al abrir la hoja: lo distinto es lo que cambió esta persona. */
+  private seen: ProductFields | null = null;
   /** Foto que quedará al guardar si no se elige una nueva (la guardada o ninguna). */
   private readonly keptPhoto = signal<string | null>(null);
   private readonly photoFile = signal<File | null>(null);
@@ -377,6 +385,7 @@ export class ProductsAdmin implements OnInit {
   openCreate(): void {
     this.error.set(null);
     this.editingId.set(null);
+    this.seen = null;
     this.resetPhoto(null);
     this.form.reset({
       kind: 'tray',
@@ -397,7 +406,14 @@ export class ProductsAdmin implements OnInit {
     this.error.set(null);
     this.editingId.set(product.id);
     this.resetPhoto(product.imageUrl);
-    this.form.reset({
+    const value = this.formValue(product);
+    this.form.reset(value);
+    this.seen = this.fieldsOf(value, product.imageUrl);
+    this.showForm.set(true);
+  }
+
+  private formValue(product: Product): ReturnType<typeof this.form.getRawValue> {
+    return {
       kind: product.kind,
       category: product.category,
       units: product.units || 1,
@@ -408,9 +424,44 @@ export class ProductsAdmin implements OnInit {
       referencePrice: product.referencePrice,
       trayCount: product.trayCount,
       available: product.available,
-    });
-    this.showForm.set(true);
+    };
   }
+
+  /** Lo que se guarda con esos valores en la hoja. */
+  private fieldsOf(v: ReturnType<typeof this.form.getRawValue>, imageUrl: string | null): ProductFields {
+    const referencePrice =
+      v.kind === 'combo' && v.referencePrice !== null && v.referencePrice !== ('' as unknown as number)
+        ? Number(v.referencePrice)
+        : null;
+    return {
+      name: v.name,
+      description: v.description,
+      price: Number(v.price),
+      imageUrl,
+      available: v.available,
+      kind: v.kind,
+      category: v.category,
+      units: Number(v.units),
+      campaignId: v.campaignId || null,
+      referencePrice,
+      trayCount: v.kind === 'tray' ? 1 : v.trayCount,
+    };
+  }
+
+  /** Cómo se nombra cada dato si otra persona también lo cambió. */
+  private readonly fieldTexts: Record<keyof ProductFields, FieldText> = {
+    name: { label: 'el nombre' },
+    description: { label: 'la descripción' },
+    price: { label: 'el precio', show: (value) => formatCop(Number(value)) },
+    imageUrl: { label: 'la foto', show: () => 'una foto' },
+    available: { label: 'si se ve en la tienda', show: (value) => (value ? 'visible' : 'oculto') },
+    kind: { label: 'el tipo', show: (value) => this.kindOptions.find((o) => o.value === value)?.label ?? '' },
+    category: { label: 'la línea', show: (value) => PRODUCT_CATEGORY_LABELS[value as ProductCategory] },
+    units: { label: 'las unidades' },
+    campaignId: { label: 'la campaña', show: (value) => this.campaignName(value as string) ?? '' },
+    referencePrice: { label: 'el precio sin combo', show: (value) => formatCop(Number(value)) },
+    trayCount: { label: 'las bandejas que incluye' },
+  };
 
   /** Cierra la hoja con su animación (closeForm llega en su evento closed). */
   private closeSheet(): void {
@@ -463,7 +514,6 @@ export class ProductsAdmin implements OnInit {
   }
 
   private resetPhoto(url: string | null): void {
-    this.originalPhoto = url;
     this.keptPhoto.set(url);
     this.photoFile.set(null);
     this.photoError.set(null);
@@ -489,7 +539,7 @@ export class ProductsAdmin implements OnInit {
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
     const id = this.editingId();
-    const originalPhoto = this.originalPhoto;
+    const seen = this.seen;
     const v = this.form.getRawValue();
     let imageUrl = this.keptPhoto();
     let uploaded: string | null = null;
@@ -509,37 +559,28 @@ export class ProductsAdmin implements OnInit {
       }
     }
 
-    const referencePrice =
-      v.kind === 'combo' && v.referencePrice !== null && v.referencePrice !== ('' as unknown as number)
-        ? Number(v.referencePrice)
-        : null;
-
-    // Sin `stock`: la tienda no lo usa y al editar se conserva lo que haya guardado.
-    const payload: Omit<Product, 'id' | 'stock'> = {
-      name: v.name,
-      description: v.description,
-      price: Number(v.price),
-      imageUrl,
-      available: v.available,
-      deleted: false,
-      kind: v.kind,
-      category: v.category,
-      units: Number(v.units),
-      campaignId: v.campaignId || null,
-      referencePrice,
-      trayCount: v.kind === 'tray' ? 1 : v.trayCount,
-    };
+    const mine = this.fieldsOf(v, imageUrl);
 
     try {
-      if (id) {
-        const updated = await this.productService.update(id, payload);
-        this.products.update((list) => list.map((p) => (p.id === id ? updated : p)));
+      if (id && seen) {
+        // Solo lo que se cambió, y sobre lo de ahora: otra persona pudo cambiar algo mientras tanto.
+        const list = await this.productService.getAll();
+        const now = list.find((p) => p.id === id);
+        if (!now) {
+          throw new ProductGoneError();
+        }
+        const changes = await ownChanges(seen, mine, this.fieldsOf(this.formValue(now), now.imageUrl), this.fieldTexts);
+        if (!changes) {
+          void this.images.remove(uploaded);
+          return;
+        }
+        const updated = Object.keys(changes).length > 0 ? await this.productService.update(id, changes) : now;
+        this.products.set(list.map((p) => (p.id === id ? updated : p)));
+        const unused = 'imageUrl' in changes ? now.imageUrl : uploaded;
+        void this.images.remove(unused);
       } else {
-        const created = await this.productService.create({ ...payload, stock: null });
+        const created = await this.productService.create({ ...mine, deleted: false, stock: null });
         this.products.update((list) => [...list, created]);
-      }
-      if (originalPhoto && originalPhoto !== imageUrl) {
-        void this.images.remove(originalPhoto);
       }
       if (this.editingId() === id) {
         this.closeSheet();
@@ -550,7 +591,9 @@ export class ProductsAdmin implements OnInit {
       }
       const message = err instanceof Error ? err.message : '';
       this.error.set(
-        /column|schema cache/i.test(message)
+        err instanceof ProductGoneError
+          ? 'Otra persona eliminó este producto. Ciérralo y revisa la lista.'
+          : /column|schema cache/i.test(message)
           ? 'Falta aplicar la migración de base de datos (supabase/migrations) en Supabase.'
           : 'No se pudo guardar. Verifica la conexión con Supabase.',
       );
