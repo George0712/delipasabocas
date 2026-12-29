@@ -1022,6 +1022,23 @@ button.adm-cell:active,
   width: 18px;
 }
 
+.adm-link,
+.adm-quick {
+  position: relative;
+}
+
+/* Se tocan en unos 44 px aunque se vean más pequeños. */
+.adm-link::after,
+.adm-quick::after {
+  content: '';
+  position: absolute;
+  inset: -12px -8px;
+}
+
+.adm-quick::after {
+  inset: -3px;
+}
+
 .adm-link {
   flex: none;
   font-size: 15px;
