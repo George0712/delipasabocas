@@ -18,6 +18,7 @@ import { AdminThemeChoice, AdminThemeService } from '../../../core/services/admi
 import { AuthService } from '../../../core/services/auth.service';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
 import { formatCop } from '../../../shared/utils/format';
+import { admAsk } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmPushCard } from '../shared/adm-push-card';
@@ -318,8 +319,8 @@ export class Settings implements OnInit {
   }
 
   /** Lo pregunta la ruta antes de salir de Ajustes. */
-  canLeave(): boolean {
-    if (this.leaveConfirmed || this.confirmLeave()) {
+  async canLeave(): Promise<boolean> {
+    if (this.leaveConfirmed || (await this.confirmLeave())) {
       return true;
     }
     // Con el gesto de volver, el historial ya retrocedió: la flecha no puede contar con él.
@@ -327,14 +328,18 @@ export class Settings implements OnInit {
     return false;
   }
 
-  private confirmLeave(): boolean {
-    return !this.form.dirty || this.auth.leaving || confirm('Tienes cambios sin guardar. ¿Salir y descartarlos?');
+  private async confirmLeave(): Promise<boolean> {
+    return (
+      !this.form.dirty ||
+      this.auth.leaving ||
+      admAsk({ title: '¿Descartar los cambios?', text: 'Todavía no los has guardado.', ok: 'Descartar', danger: true })
+    );
   }
 
-  goBack(): void {
+  async goBack(): Promise<void> {
     if (!this.meta()) {
       // Se pregunta antes de tocar el historial: cancelar después lo dejaría un paso atrás.
-      if (!this.confirmLeave()) {
+      if (!(await this.confirmLeave())) {
         return;
       }
       this.leaveConfirmed = true;
@@ -349,7 +354,13 @@ export class Settings implements OnInit {
 
   async logout(): Promise<void> {
     const unsaved = this.form.dirty ? ' Los cambios sin guardar se pierden.' : '';
-    if (!confirm(`¿Cerrar sesión? Este dispositivo dejará de recibir avisos de pedidos nuevos.${unsaved}`)) {
+    const ok = await admAsk({
+      title: '¿Cerrar sesión?',
+      text: `Este dispositivo dejará de recibir avisos de pedidos nuevos.${unsaved}`,
+      ok: 'Cerrar sesión',
+      danger: true,
+    });
+    if (!ok) {
       return;
     }
     this.auth.leaving = true;
@@ -381,9 +392,11 @@ export class Settings implements OnInit {
       return;
     }
 
-    const ok = confirm(
-      '¿Guardar los cambios? Tus clientes los verán de inmediato.',
-    );
+    const ok = await admAsk({
+      title: '¿Guardar los cambios?',
+      text: 'Tus clientes los verán de inmediato.',
+      ok: 'Guardar',
+    });
     if (!ok) {
       return;
     }

@@ -27,6 +27,7 @@ import {
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { AppImg } from '../../../shared/components/app-img/app-img';
 import { productPhotoUrl } from '../../../shared/data/stock-photos';
+import { admAsk } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
@@ -615,7 +616,12 @@ export class ProductsAdmin implements OnInit {
   /** false: se arrepintió. */
   private async remove(product: Product): Promise<boolean> {
     this.notice.set(null);
-    const ok = confirm(`¿Eliminar "${product.name}"?`);
+    const ok = await admAsk({
+      title: `¿Eliminar «${product.name}»?`,
+      text: 'Deja de verse en la tienda. Los pedidos que ya lo tienen no cambian.',
+      ok: 'Eliminar',
+      danger: true,
+    });
     if (!ok) {
       return false;
     }

@@ -36,6 +36,7 @@ import { CampaignOverlapError, CampaignService } from '../../../core/services/ca
 import { formatDateCo } from '../../../shared/utils/format';
 import { ProductService } from '../../../core/services/product.service';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
+import { admAsk } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
@@ -552,9 +553,12 @@ export class CampaignsAdmin implements OnInit {
       this.notice.set(`«${campaign.name}» está activa: páusala primero y luego podrás eliminarla.`);
       return true;
     }
-    const ok = confirm(
-      `¿Eliminar la campaña "${campaign.name}"? Sus combos se ocultarán de la tienda (siguen en Productos).`,
-    );
+    const ok = await admAsk({
+      title: `¿Eliminar «${campaign.name}»?`,
+      text: 'Sus combos se ocultan de la tienda, pero siguen en Productos.',
+      ok: 'Eliminar',
+      danger: true,
+    });
     if (!ok) {
       return false;
     }

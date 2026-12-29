@@ -20,6 +20,7 @@ import {
 import { CouponService } from '../../../core/services/coupon.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
+import { admAsk } from '../shared/adm-ask';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet } from '../shared/adm-sheet';
@@ -369,7 +370,13 @@ export class CouponsAdmin implements OnInit {
 
   /** false: se arrepintió. */
   private async remove(coupon: Coupon): Promise<boolean> {
-    if (!confirm(`¿Eliminar el cupón ${coupon.code}? Los pedidos que ya lo usaron no cambian.`)) {
+    const ok = await admAsk({
+      title: `¿Eliminar el cupón ${coupon.code}?`,
+      text: 'Los pedidos que ya lo usaron no cambian.',
+      ok: 'Eliminar',
+      danger: true,
+    });
+    if (!ok) {
       return false;
     }
     try {
