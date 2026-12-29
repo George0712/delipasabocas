@@ -334,11 +334,23 @@ export function commaBeforePlace(index: AddressIndex, text: string): { address: 
   return { address, clear: !unknown };
 }
 
-/** ¿Solo dice el barrio o el municipio? "Malambo", "El Concorde, Malambo": falta dónde queda la casa. */
+/** Con estas palabras el nombre ya es un sitio al que se puede llegar, no un barrio. */
+const BUILDING = /\b(?:conjunto|condominio|edificio|unidad|residencial|apartamentos|torres?|towers?|club|house|village|plaza|colegio)\b|^parques?\b/;
+
+/**
+ * ¿Solo dice el barrio o el municipio? "Malambo", "El Concorde, Malambo": falta
+ * dónde queda la casa. Fuera de Malambo la lista mezcla barrios con colegios,
+ * centros comerciales y conjuntos: allí solo cuentan los barrios.
+ */
 export function onlyNamesPlace(index: AddressIndex, text: string): boolean {
-  const parts = text.split(',').map(splitTown);
+  const parts = text.split(',').map((part) => ({ ...splitTown(part), name: normalizeAddress(part) })).filter((part) => part.name);
   const town = parts.find((part) => part.town)?.town ?? 'malambo';
-  return text.trim() !== '' && parts.every(({ place }) => !place || isBarrio(index, place, town));
+  const places = parts.filter((part) => part.place);
+  if (town === 'malambo') {
+    return parts.length > 0 && places.every(({ place }) => isBarrio(index, place, town));
+  }
+  return places.length === 0 || (places.length === 1 && !BUILDING.test(places[0].name)
+    && (places[0].place === 'centro' || barriosOf(index).some((barrio) => barrio.isZone && barrio.key === places[0].place && barrio.town.includes(town))));
 }
 
 /** ¿Nombra un barrio que solo hay en Barranquilla o Soledad? "Calle 10 #5-20, Rebolo". */
@@ -369,14 +381,26 @@ function isBarrio(index: AddressIndex, place: string, town: string): boolean {
     && (barrio.key === place || (barrio.key.startsWith(`${place} `) && /^ (?:etapa )?(?:\d+|[ivx]+)$/.test(barrio.key.slice(place.length)))));
 }
 
-const barriosCache = new WeakMap<AddressIndex, { key: string; town: string }[]>();
+interface Barrio {
+  key: string;
+  town: string;
+  /** También da nombre a la zona de otras vías: es un barrio y no un sitio suelto. */
+  isZone: boolean;
+}
 
-function barriosOf(index: AddressIndex): { key: string; town: string }[] {
+const barriosCache = new WeakMap<AddressIndex, Barrio[]>();
+
+function barriosOf(index: AddressIndex): Barrio[] {
   let barrios = barriosCache.get(index);
   if (!barrios) {
+    const zones = new Set(index.map((entry) => `${entry.zone}|${entry.city}`));
     barrios = index
       .filter((entry) => entry.kind === 'place' && entry.zone === '')
-      .map((entry) => ({ key: placeKey(entry.title), town: normalizePlace(entry.city) }));
+      .map((entry) => ({
+        key: placeKey(entry.title),
+        town: normalizePlace(entry.city),
+        isZone: zones.has(`${entry.title}|${entry.city}`) && !BUILDING.test(normalizeAddress(entry.title)),
+      }));
     barriosCache.set(index, barrios);
   }
   return barrios;

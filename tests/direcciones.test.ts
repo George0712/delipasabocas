@@ -169,6 +169,33 @@ test('un barrio de otro municipio no sale gratis porque el cruce exista en Malam
   assert.ok(index.some((e) => e.city === 'Soledad' && namesOtherTownBarrio(e.title)));
 });
 
+test('ninguna sugerencia que no sea un barrio, una vereda o un municipio pide más datos', () => {
+  const plain = (text: string) => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/^(el|la|los|las) /, '');
+  const zones = new Set(data.zonas.map(([zone, town]) => `${plain(zone)}|${data.municipios[town]}`));
+  const wrong: string[] = [];
+  let blocked = 0;
+  for (const { title, zone, city, kind } of index) {
+    const street = kind === 'street';
+    const { value } = addressFromSuggestion({ id: '', title, subtitle: [zone, city].filter(Boolean).join(', '), city, lat: 0, lng: 0, kind }, street ? 'Calle 1 #2-3' : '');
+    if (!onlyNamesPlace(index, value)) {
+      continue;
+    }
+    blocked++;
+    // En Malambo, los lugares sin zona son sus barrios y veredas.
+    if (street || zone || (city !== 'Malambo' && !zones.has(`${plain(title)}|${city}`))) {
+      wrong.push(value);
+    }
+  }
+  assert.deepEqual(wrong, []);
+  assert.ok(blocked > 0);
+  for (const text of [
+    'Colegio Marymount, Puerto Colombia', 'Caribe Plaza, Barranquilla', 'C.C. Muelle 1888, Puerto Colombia', 'Club Lagunamar, Baranoa',
+    'Conjunto Residencial Coralina, Barranquilla', 'Hospital de Tubará, Tubará',
+  ]) {
+    assert.equal(onlyNamesPlace(index, text), false, text);
+  }
+});
+
 test('solo el municipio, el barrio o la vía no alcanza para salir gratis', async () => {
   // El mapa ubica cualquier cosa junto al local.
   const quote = await quoteWith((q) => [{ lat: `${local.lat}`, lon: `${local.lng}`, display_name: q }]);
