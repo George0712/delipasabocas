@@ -68,6 +68,8 @@ export interface OrderView {
   balance: number;
   /** Lo que el cliente ya pagó (0 si no se ha confirmado su pago). */
   amountPaid: number;
+  /** Pedido cancelado y pagado: el pago por devolver, sin contar el saldo del domicilio (va en `balance`). */
+  refund: number;
   nextStatus: OrderStatus | null;
 }
 
@@ -254,11 +256,13 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     paid: !!order.paymentValidated || (order.status !== 'pending_payment' && order.status !== 'cancelled'),
     balance: 0,
     amountPaid: 0,
+    refund: 0,
     nextStatus: nextStatusOf(order.status),
   };
   // De un pedido cancelado ya no se cobra nada, pero sí queda lo que hay que devolver.
   view.balance = order.status === 'cancelled' ? Math.min(0, order.balanceDue ?? 0) : (order.balanceDue ?? 0);
   view.amountPaid = view.paid ? order.total - (order.balanceDue ?? 0) : 0;
+  view.refund = order.status === 'cancelled' ? view.amountPaid + view.balance : 0;
   view.whatsappHref = whatsappLink(
     phone,
     view.balance > 0 ? balanceMessage(view) : customerMessage(view, order.status, order.total),

@@ -170,18 +170,17 @@ interface Toast {
                   @if (view.order.notes) {
                     <span class="adm-oc-line adm-oc-note">«{{ view.order.notes }}»</span>
                   }
-                  @if (view.active && view.shippingToConfirm || view.balance !== 0 || (view.paid && view.order.status === 'cancelled')) {
+                  @if (view.active && view.shippingToConfirm || view.balance !== 0 || view.refund > 0) {
                     <span class="adm-oc-tags">
                       @if (view.active && view.shippingToConfirm) {
                         <span class="adm-tag adm-tone-warning"><adm-icon name="map" /> Verificar domicilio</span>
                       }
-                      @if (view.balance > 0) {
+                      @if (view.refund > 0) {
+                        <span class="adm-tag adm-tone-danger"><adm-icon name="wallet" /> Por devolver {{ view.amountPaid | cop }}</span>
+                      } @else if (view.balance > 0) {
                         <span class="adm-tag adm-tone-warning"><adm-icon name="wallet" /> Falta cobrar {{ view.balance | cop }}</span>
                       } @else if (view.balance < 0) {
                         <span class="adm-tag adm-tone-danger"><adm-icon name="wallet" /> Por devolver {{ -view.balance | cop }}</span>
-                      }
-                      @if (view.paid && view.order.status === 'cancelled') {
-                        <span class="adm-tag adm-tone-danger"><adm-icon name="wallet" /> Pago por devolver</span>
                       }
                     </span>
                   }
@@ -337,14 +336,14 @@ interface Toast {
               <p class="adm-cell">
                 <span class="adm-cell-main capitalize">{{ view.paymentLabel }}</span>
                 <span class="adm-state" [class]="view.order.status === 'cancelled' ? 'adm-tone-danger' : view.paid ? 'adm-tone-success' : 'adm-tone-warning'">
-                  {{ view.order.status === 'cancelled' ? 'Por devolver' : view.paid ? 'Verificado' : 'Por verificar' }}
+                  {{ view.order.status === 'cancelled' ? 'Por devolver ' + (view.refund | cop) : view.paid ? 'Verificado' : 'Por verificar' }}
                 </span>
               </p>
             }
             @if (view.balance !== 0) {
               <div class="adm-cell">
                 <span class="adm-cell-main">
-                  {{ view.balance > 0 ? 'Falta cobrar' : 'Por devolver' }}
+                  {{ view.balance > 0 ? 'Falta cobrar' : view.refund > 0 ? 'Domicilio por devolver' : 'Por devolver' }}
                   <strong class="adm-cell-sub !font-semibold !text-[var(--adm-orange-ink)]">{{ (view.balance > 0 ? view.balance : -view.balance) | cop }}</strong>
                 </span>
                 <button type="button" class="adm-btn" (click)="switchTo(settling, view)">
@@ -411,7 +410,7 @@ interface Toast {
           <h2 id="settle-title">
             ¿{{ view.balance > 0 ? 'Recibiste' : 'Devolviste' }} {{ (view.balance > 0 ? view.balance : -view.balance) | cop }}?
           </h2>
-          <p>Domicilio del pedido #{{ view.number }} de {{ view.order.customerName }}. Quedará sin saldo pendiente.</p>
+          <p>Domicilio del pedido #{{ view.number }} de {{ view.order.customerName }}. {{ view.refund > 0 ? 'El pago del pedido (' + (view.refund | cop) + ') se devuelve aparte.' : 'Quedará sin saldo pendiente.' }}</p>
           <div class="adm-ask-actions">
             <button
               type="button"
@@ -714,7 +713,7 @@ export class Orders {
   async settle(view: OrderView): Promise<void> {
     await this.write(view, () => this.store.settleBalance(view.order), () =>
       this.showToast({
-        title: `#${view.number} · Sin saldo pendiente`,
+        title: `#${view.number} · ${view.refund > 0 ? 'Domicilio devuelto' : 'Sin saldo pendiente'}`,
         text: view.balance > 0 ? 'El domicilio ya cuenta en las ventas.' : 'Quedó registrada la devolución.',
         whatsappHref: null,
       }),
