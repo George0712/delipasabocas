@@ -517,6 +517,21 @@ app-time-picker {
   opacity: 0.35;
 }
 
+/* Día en que el negocio cierra: se lee, pero no se elige. */
+.app-day-closed:disabled {
+  align-content: center;
+  opacity: 1;
+  line-height: 1.15;
+  color: color-mix(in srgb, var(--app-text-muted) 62%, transparent);
+}
+
+.app-day-note {
+  font-size: 0.66rem;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--app-text-muted);
+}
+
 .app-day-today {
   font-weight: 700;
   color: var(--app-primary);

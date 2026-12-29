@@ -25,6 +25,8 @@ export class BusinessSettingsService {
     environment.business.shipping,
   );
   readonly fryingConfig = signal<FryingConfig>(environment.business.frying);
+  /** Días en que el negocio no entrega (YYYY-MM-DD). */
+  readonly closedDates = signal<readonly string[]>([]);
 
   /** Termina cuando acaba la primera carga, haya podido o no. */
   readonly ready: Promise<void>;
@@ -57,6 +59,7 @@ export class BusinessSettingsService {
     this.whatsappNumber.set(settings.whatsappNumber);
     this.shippingConfig.set(settings.shipping);
     this.fryingConfig.set(settings.frying);
+    this.closedDates.set(settings.closedDates ?? []);
   }
 
   private normalizeWhatsapp(value: string): string {
@@ -95,6 +98,7 @@ export class BusinessSettingsService {
       shipping_soledad_cost: shipping.soledadCost,
       shipping_far_cost: shipping.farCost,
       fry_price_per_100: frying.pricePer100,
+      ...(settings.closedDates ? { closed_dates: settings.closedDates } : {}),
       updated_at: new Date().toISOString(),
     };
 

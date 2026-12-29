@@ -167,6 +167,7 @@ function open(server: Server, extra: { provide: unknown; useValue?: unknown; use
           refresh: () => Promise.resolve({}),
           shippingConfig: signal({ origin: { lat: 0, lng: 0 }, freeRadiusKm: 1, localCost: 0, malamboCost: 4000 }),
           fryingConfig: signal({ pricePer100: 1000 }),
+          closedDates: signal<string[]>([]),
         },
       },
       { provide: CatalogService, useValue: { reload: () => Promise.resolve(), products: () => [], isIncomplete: () => true } },
@@ -469,6 +470,39 @@ test('lo mismo si volvió con el envío anterior todavía en curso', async () =>
   await new Promise((resolve) => setImmediate(resolve));
   await second.placeOrder();
   assert.deepEqual([server.saved.length, visited], [0, ['/entrega']]);
+});
+
+test('cerraron el día mientras compraba: vuelve a elegir fecha sin perder lo escrito', async () => {
+  const server = new Server();
+  server.rejection = 'delivery_date_closed';
+  const { state, payment, visited, injector } = open(server);
+  fill(state);
+  await payment().placeOrder();
+  assert.deepEqual(visited, ['/entrega']);
+  assert.deepEqual(injector.get(BusinessSettingsService).closedDates(), [delivery.deliveryDate]);
+  assert.deepEqual([state.deliveryDraft(), state.items(), state.hasOpenAttempt()], [delivery, [item], false]);
+  // Ya se sabe cerrado: no se vuelve a enviar ese día.
+  await payment().placeOrder();
+  assert.deepEqual([server.calls.length, visited.length], [1, 2]);
+  // Con otra fecha, el pedido sale.
+  server.rejection = null;
+  const otherDay = { ...delivery, deliveryDate: '2099-01-11' };
+  state.setDeliveryDraft(otherDay);
+  state.setDelivery(otherDay);
+  await payment().placeOrder();
+  assert.deepEqual(server.saved.map((o) => o['delivery_date']), ['2099-01-11']);
+});
+
+test('un reenvío no se frena porque cerraran el día: el pedido pudo quedar guardado', async () => {
+  const server = new Server();
+  server.network = ['lost-answer', 'lost-answer'];
+  const { state, payment, visited, injector } = open(server);
+  fill(state);
+  const screen = payment();
+  await screen.placeOrder();
+  injector.get(BusinessSettingsService).closedDates.set([delivery.deliveryDate]);
+  await screen.placeOrder();
+  assert.deepEqual([server.saved.length, visited], [1, ['/confirmacion']]);
 });
 
 test('sin las campañas no se quitan sus combos del pedido', async () => {

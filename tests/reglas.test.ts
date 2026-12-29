@@ -4,7 +4,15 @@ import { test } from 'node:test';
 import { Campaign, campaignsOverlap, campaignStatus, findActiveOverlap } from '../src/app/core/models/campaign.model';
 import { calculateFryCost } from '../src/app/core/models/frying.model';
 import { inferUnits } from '../src/app/core/models/product.model';
-import { addDaysIso, businessTodayIso, earliestDeliveryIso, isDeliveryDateAllowed } from '../src/app/shared/utils/delivery-dates';
+import {
+  addDaysIso,
+  businessTodayIso,
+  earliestDeliveryIso,
+  firstOpenDeliveryIso,
+  isDeliveryDateAllowed,
+  nearbyHolidays,
+  upcomingClosedDates,
+} from '../src/app/shared/utils/delivery-dates';
 
 test('entrega: «hoy» es el de Colombia y se agenda desde mañana', () => {
   // 11 p. m. del 31 en Colombia ya es 1 de enero en UTC.
@@ -15,6 +23,23 @@ test('entrega: «hoy» es el de Colombia y se agenda desde mañana', () => {
   assert.equal(isDeliveryDateAllowed('2027-01-01', noche), true);
   assert.equal(isDeliveryDateAllowed('', noche), false);
   assert.equal(addDaysIso('2028-02-28', 1), '2028-02-29');
+});
+
+test('días cerrados: la primera fecha los salta y los pasados no se guardan', () => {
+  const hoy = new Date('2026-12-30T15:00:00Z');
+  assert.equal(firstOpenDeliveryIso([], hoy), '2026-12-31');
+  assert.equal(firstOpenDeliveryIso(['2027-01-01'], hoy), '2026-12-31');
+  assert.equal(firstOpenDeliveryIso(['2027-01-01', '2026-12-31'], hoy), '2027-01-02');
+  assert.deepEqual(upcomingClosedDates(['2027-01-01', '2026-12-25', '2026-12-31', '2027-01-01'], hoy), ['2026-12-31', '2027-01-01']);
+});
+
+test('fiestas cercanas para cerrar de un toque', () => {
+  const en = (dia: string, cerrados: string[] = []) => nearbyHolidays(cerrados, new Date(`${dia}T15:00:00Z`));
+  assert.deepEqual(en('2026-12-29'), ['2026-12-31', '2027-01-01']);
+  assert.deepEqual(en('2026-12-29', ['2026-12-31']), ['2027-01-01']);
+  assert.deepEqual(en('2026-12-01'), ['2026-12-25', '2026-12-31', '2027-01-01']);
+  assert.deepEqual(en('2026-12-31'), ['2027-01-01']);
+  assert.deepEqual(en('2027-03-10'), []);
 });
 
 test('freír: valor completo por cada 100 unidades o fracción', () => {

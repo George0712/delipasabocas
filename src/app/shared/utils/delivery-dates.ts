@@ -44,6 +44,34 @@ export function earliestDeliveryIso(now = new Date()): string {
   return addDaysIso(businessTodayIso(now), MIN_LEAD_DAYS);
 }
 
+/** Primer día que se puede agendar, saltando los que el negocio cerró. */
+export function firstOpenDeliveryIso(closed: readonly string[], now = new Date()): string {
+  let day = earliestDeliveryIso(now);
+  while (closed.includes(day)) {
+    day = addDaysIso(day, 1);
+  }
+  return day;
+}
+
+/** Tope de la lista (el mismo de la base). */
+export const MAX_CLOSED_DATES = 60;
+
+/** Días cerrados como se guardan: en orden, sin repetir y sin los que ya pasaron. */
+export function upcomingClosedDates(dates: readonly string[], now = new Date()): string[] {
+  const today = businessTodayIso(now);
+  return [...new Set(dates)].filter((day) => day >= today).sort();
+}
+
+/** Fiestas de fin de año cercanas que todavía se pueden cerrar. */
+export function nearbyHolidays(closed: readonly string[], now = new Date()): string[] {
+  const first = earliestDeliveryIso(now);
+  const last = addDaysIso(first, 45);
+  const year = Number(first.slice(0, 4));
+  return [`${year}-01-01`, `${year}-12-25`, `${year}-12-31`, `${year + 1}-01-01`].filter(
+    (day) => day >= first && day <= last && !closed.includes(day),
+  );
+}
+
 export function isDeliveryDateAllowed(iso: string | null | undefined, now = new Date()): boolean {
   return !!iso && iso >= earliestDeliveryIso(now);
 }

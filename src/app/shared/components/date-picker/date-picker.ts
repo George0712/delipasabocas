@@ -17,6 +17,7 @@ interface DayCell {
   day: number;
   iso: string;
   disabled: boolean;
+  closed: boolean;
   isToday: boolean;
 }
 
@@ -97,7 +98,8 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
               <button
                 type="button"
                 class="app-day"
-                [class.app-day-selected]="cell.iso === value()"
+                [class.app-day-selected]="cell.iso === value() && !cell.closed"
+                [class.app-day-closed]="cell.closed"
                 [class.app-day-today]="cell.isToday"
                 [disabled]="cell.disabled"
                 (click)="pick(cell)"
@@ -105,6 +107,9 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
                 [attr.aria-pressed]="cell.iso === value()"
               >
                 {{ cell.day }}
+                @if (cell.closed) {
+                  <span class="app-day-note">Cerrado</span>
+                }
               </button>
             }
           </div>
@@ -117,6 +122,8 @@ export class DatePicker implements ControlValueAccessor {
   readonly label = input('Fecha');
   /** Primer día elegible (YYYY-MM-DD). Vacío: desde hoy. */
   readonly minDate = input<string>('');
+  /** Días que no se pueden elegir porque el negocio cierra (YYYY-MM-DD). */
+  readonly closedDates = input<readonly string[]>([]);
   /** Nota corta bajo el título del calendario. */
   readonly hint = input<string>('');
   /** Marca el campo en rojo (por ejemplo, al intentar continuar sin fecha). */
@@ -158,7 +165,7 @@ export class DatePicker implements ControlValueAccessor {
 
   ariaLabel(cell: DayCell): string {
     const date = this.fromIso(cell.iso);
-    return date ? FRIENDLY.format(date) : cell.iso;
+    return `${date ? FRIENDLY.format(date) : cell.iso}${cell.closed ? ', cerrado' : ''}`;
   }
 
   monthName(): string {
@@ -182,10 +189,12 @@ export class DatePicker implements ControlValueAccessor {
       const day = i + 1;
       const date = new Date(year, month, day);
       const iso = this.toIso(date);
+      const closed = date > this.today && this.closedDates().includes(iso);
       return {
         day,
         iso,
-        disabled: date < this.firstDay(),
+        disabled: closed || date < this.firstDay(),
+        closed,
         isToday: iso === todayIso,
       };
     });

@@ -322,9 +322,10 @@ export class Payment implements OnInit, OnDestroy {
       }
     }
 
-    if (!attempt.retry && !isDeliveryDateAllowed(order.deliveryDate)) {
-      // Se quedó en esta pantalla hasta después de medianoche: que elija otro
-      // día. Al reenviar no: el pedido pudo quedar guardado antes.
+    const closed = this.settingsService.closedDates().includes(order.deliveryDate);
+    if (!attempt.retry && (closed || !isDeliveryDateAllowed(order.deliveryDate))) {
+      // Se quedó en esta pantalla hasta después de medianoche, o ese día está
+      // cerrado: que elija otro. Al reenviar no: el pedido pudo quedar guardado antes.
       this.goToDelivery();
       return;
     }
@@ -371,6 +372,16 @@ export class Payment implements OnInit, OnDestroy {
       if (err instanceof OrderRejectedError && err.reason === 'delivery_date_too_soon') {
         if (this.left) {
           this.error.set('No alcanzamos a preparar tu pedido para ese día. Elige otra fecha de entrega.');
+        } else {
+          this.goToDelivery();
+        }
+      } else if (err instanceof OrderRejectedError && err.reason === 'delivery_date_closed') {
+        // Cerraron el día mientras compraba: «Entrega» lo muestra cerrado aunque
+        // no se puedan volver a leer los ajustes, y conserva lo demás.
+        this.settingsService.closedDates.update((days) => [...days, order.deliveryDate]);
+        void this.settingsService.refresh().catch(() => undefined);
+        if (this.left) {
+          this.error.set('Ese día no hacemos entregas. Elige otra fecha de entrega.');
         } else {
           this.goToDelivery();
         }
