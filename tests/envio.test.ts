@@ -7,6 +7,7 @@ import { beforeEach, mock, test } from 'node:test';
 import { Subject } from 'rxjs';
 
 import { OrderItem } from '../src/app/core/models/order.model';
+import { AddressSearchService } from '../src/app/core/services/address-search.service';
 import { BusinessSettingsService } from '../src/app/core/services/business-settings.service';
 import { CampaignService } from '../src/app/core/services/campaign.service';
 import { CampaignSkinService } from '../src/app/core/services/campaign-skin.service';
@@ -134,6 +135,7 @@ function open(server: Server, extra: { provide: unknown; useValue?: unknown; use
       real(CouponService),
       real(OrderStateService),
       real(ShippingService),
+      { provide: AddressSearchService, useValue: { point: () => Promise.resolve(null) } },
       {
         provide: BusinessSettingsService,
         useValue: {
