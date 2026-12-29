@@ -63,7 +63,7 @@ export class WhatsappButton {
         return `${base} h-11 w-11 rounded-full bg-[#25D366] text-white shadow-lg shadow-green-500/30 ring-4 ring-white/60`;
       case 'link':
         // Discreto: para pasos donde lo importante es terminar el pedido.
-        return `${base} min-h-10 px-2 text-[13px] text-[#15803d] underline-offset-4 hover:underline`;
+        return `${base} min-h-10 px-2 text-[13px] text-[#137a39] underline-offset-4 hover:underline`;
       case 'soft':
         return `${base} ${width} rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700`;
       default:

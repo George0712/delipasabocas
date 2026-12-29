@@ -833,7 +833,15 @@
   transform-origin: right center;
 }
 
+/* Se tocan en unos 44 px aunque se vean más pequeños. */
+.app-stepper button::after {
+  content: '';
+  position: absolute;
+  inset: -0.4rem -0.3rem;
+}
+
 .app-stepper button {
+  position: relative;
   display: grid;
   height: 2.05rem;
   width: 2.05rem;

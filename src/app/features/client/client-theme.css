@@ -21,7 +21,7 @@
 
   --app-text: #22160f;
   --app-text-secondary: #4b3a31;
-  --app-text-muted: #8b7a6e;
+  --app-text-muted: #6e5d52;
 
   --app-header: rgba(246, 240, 231, 0.8);
   --app-footer: rgba(246, 240, 231, 0.92);
@@ -206,7 +206,7 @@
 
 .app-input::placeholder {
   color: var(--app-text-muted);
-  opacity: 0.65;
+  opacity: 0.8;
 }
 
 .app-input:focus {

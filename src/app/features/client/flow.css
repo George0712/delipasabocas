@@ -260,7 +260,8 @@
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
-  margin: 0.55rem 0.95rem 0.95rem;
+  min-height: 2.75rem;
+  margin: 0 0.95rem 0.25rem;
   font-size: 0.82rem;
   font-weight: 600;
   color: var(--app-primary);
@@ -371,7 +372,7 @@ app-time-picker {
 
 .app-field-input::placeholder {
   color: var(--app-text-muted);
-  opacity: 0.6;
+  opacity: 0.8;
 }
 
 .app-field-value {
@@ -385,7 +386,7 @@ app-time-picker {
 
 .app-field-placeholder {
   color: var(--app-text-muted);
-  opacity: 0.75;
+  opacity: 0.85;
 }
 
 .app-field-button {
