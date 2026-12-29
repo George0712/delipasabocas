@@ -7,6 +7,8 @@ import { test } from 'node:test';
 import { Order } from '../src/app/core/models/order.model';
 import { OrderChangedError, OrderService } from '../src/app/core/services/order.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
+import { groupByStage, matchingOrders, searchText } from '../src/app/features/admin/orders/order-stages';
+import { toOrderView } from '../src/app/features/admin/shared/order-view';
 
 type Row = Record<string, string | number | boolean | null>;
 
@@ -108,4 +110,27 @@ test('deshacer con mala señal se puede repetir', async () => {
   assert.deepEqual([base.order['status'], base.paid], ['pending_payment', true]);
   await service.undoStatus(pending, 'payment_validated');
   assert.deepEqual([base.order['status'], base.paid], ['pending_payment', false]);
+});
+
+const view = (number: string, customerName: string, status: Order['status'], extra: Partial<Order> = {}) =>
+  toOrderView({
+    id: number, orderNumber: `DPB-${number}`, customerName, customerPhone: '+57 300 111 2222', address: 'Calle 1 # 2-3',
+    deliveryDate: '2099-01-10', deliveryTime: '15:00', items: [], subtotal: 0, shippingCost: 0, total: 0, status, ...extra,
+  });
+
+test('la búsqueda mira todas las pestañas y dice dónde está cada pedido', () => {
+  const views = [
+    view('100001', 'Ana Prueba', 'delivered', { updatedAt: '2099-01-01' }),
+    view('100002', 'Ana Prueba', 'preparing'),
+    view('100003', 'Luis Prueba', 'pending_payment', { customerPhone: '310 999 8877' }),
+    view('100004', 'Ana Prueba', 'cancelled', { updatedAt: '2099-01-02' }),
+  ];
+  const search = (query: string, limit = 24) =>
+    groupByStage(matchingOrders(views, searchText(query)), limit).map((g) => [g.label, ...g.views.map((v) => v.order.id)].join(' '));
+  assert.deepEqual(search('ana'), ['En cocina 100002', 'Historial 100004 100001']);
+  assert.deepEqual(search('#DPB-100001'), ['Historial 100001']);
+  assert.deepEqual(search('9998877'), ['Verificar pago 100003']);
+  assert.deepEqual(search('nadie'), []);
+  const [, history] = groupByStage(matchingOrders(views, 'ana'), 1);
+  assert.deepEqual([history.views.length, history.total], [1, 2]);
 });
