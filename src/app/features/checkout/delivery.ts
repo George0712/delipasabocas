@@ -508,6 +508,8 @@ export class Delivery implements OnInit {
   readonly paymentSeen = signal(this.orderState.hasOpenAttempt() || this.orderState.sending !== null);
   private readonly paymentBlock = viewChild<ElementRef<HTMLElement>>('paymentBlock');
   private paymentTimer?: ReturnType<typeof setTimeout>;
+  /** Una ráfaga de toques en «Continuar» no confirma: el botón acaba de cambiar bajo el dedo. */
+  private confirmFrom = 0;
   private readonly addressValue = signal('');
 
   readonly closedDates = this.settingsService.closedDates;
@@ -707,7 +709,7 @@ export class Delivery implements OnInit {
         ([entry]) => {
           clearTimeout(timer);
           if (entry.isIntersecting) {
-            timer = setTimeout(() => this.paymentSeen.set(true), 500);
+            timer = setTimeout(() => this.seePayment(), 500);
           }
         },
         // Lo que tapa la barra del total no se ve.
@@ -966,7 +968,7 @@ export class Delivery implements OnInit {
       return;
     }
     // El total que se confirma es siempre el que se está viendo.
-    if (!this.calculating()) {
+    if (!this.calculating() && Date.now() >= this.confirmFrom) {
       void this.submission.placeOrder().then(() => this.showDateProblem());
     }
   }
@@ -978,7 +980,14 @@ export class Delivery implements OnInit {
   private goToPayment(): void {
     this.paymentBlock()?.nativeElement.scrollIntoView({ block: 'center', behavior: 'smooth' });
     clearTimeout(this.paymentTimer);
-    this.paymentTimer = setTimeout(() => this.paymentSeen.set(true), 900);
+    this.paymentTimer = setTimeout(() => this.seePayment(), 900);
+  }
+
+  private seePayment(): void {
+    if (!this.paymentSeen()) {
+      this.paymentSeen.set(true);
+      this.confirmFrom = Date.now() + 500;
+    }
   }
 
   /** El pedido no salió por el día (cerraron, o pasó la medianoche): se muestra dónde cambiarlo. */
