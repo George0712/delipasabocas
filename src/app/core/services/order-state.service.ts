@@ -5,6 +5,8 @@ import {
   OrderItem,
   PaymentMethod,
 } from '../models/order.model';
+import { ShippingQuote } from '../models/shipping.model';
+import { forgetOrderDraft, readOrderDraft, writeOrderDraft } from '../../shared/utils/order-draft';
 
 /** Calle o lugar elegido de las sugerencias (para cotizar el domicilio exacto). */
 export interface DeliveryPlace {
@@ -39,16 +41,22 @@ export interface ConfirmedOrder {
   customerName?: string;
   /** Se guardó en un envío anterior con otro total que el que se veía al reenviar. */
   totalDiffers?: boolean;
+  /** Ya estaba guardado de un envío anterior a los últimos cambios del cliente. */
+  keptPrevious?: boolean;
+  /** Viene de un envío anterior sin respuesta: el negocio pudo atenderlo mientras tanto. */
+  recovered?: boolean;
+  /** No se supo la zona: el negocio confirma el valor del domicilio. */
+  shippingToConfirm?: boolean;
 }
 
 /** ¿El cliente pide lo mismo? Compara solo lo que él elige. */
-function isSameRequest(a: Order, b: Order): boolean {
+export function isSameRequest(a: Order, b: Order): boolean {
   const chosen = (o: Order) =>
     JSON.stringify([
-      o.customerName,
+      o.customerName.trim(),
       o.customerPhone,
-      o.address,
-      o.notes ?? '',
+      o.address.trim(),
+      (o.notes ?? '').trim(),
       o.deliveryDate,
       o.deliveryTime,
       o.paymentMethod,
@@ -57,19 +65,26 @@ function isSameRequest(a: Order, b: Order): boolean {
   return chosen(a) === chosen(b) && (!b.couponCode || b.couponCode === a.couponCode);
 }
 
+/** ¿Se cobra lo mismo y por los mismos conceptos? */
+function chargesTheSame(a: Order, b: Order): boolean {
+  return a.subtotal === b.subtotal && a.shippingCost === b.shippingCost && a.total === b.total && a.couponCode === b.couponCode;
+}
+
 /**
  * Mantiene el estado del pedido en curso mientras el cliente avanza por
  * los pasos del flujo (catálogo → entrega → pago → confirmación).
- * Es estado de UI, no toca la base de datos.
+ * Es estado de UI, no toca la base de datos. Cada cambio se guarda en la
+ * pestaña: si el celular recarga la página, el pedido sigue ahí.
  */
 @Injectable({ providedIn: 'root' })
 export class OrderStateService {
   private readonly _items = signal<OrderItem[]>([]);
   private readonly _delivery = signal<DeliveryInfo | null>(null);
+  private readonly _deliveryDraft = signal<DeliveryInfo | null>(null);
   private readonly _paymentMethod = signal<PaymentMethod>('nequi');
   private readonly _shippingCost = signal<number>(0);
   private readonly _shippingLabel = signal<string>('Según dirección');
-  /** No se pudo estimar el domicilio: el valor lo confirma el negocio. */
+  /** No se supo la zona o el domicilio: el valor lo confirma el negocio. */
   private readonly _shippingUnknown = signal(false);
   private readonly _shippingPoint = signal<{ lat: number; lng: number } | null>(null);
   private readonly _shippingTown = signal('');
@@ -85,6 +100,8 @@ export class OrderStateService {
 
   readonly items = this._items.asReadonly();
   readonly delivery = this._delivery.asReadonly();
+  /** Lo último escrito en «Entrega», aunque haya vuelto atrás sin continuar. */
+  readonly deliveryDraft = this._deliveryDraft.asReadonly();
   readonly paymentMethod = this._paymentMethod.asReadonly();
   readonly shippingCost = this._shippingCost.asReadonly();
   readonly shippingLabel = this._shippingLabel.asReadonly();
@@ -110,6 +127,46 @@ export class OrderStateService {
 
   readonly hasItems = computed(() => this._items().length > 0);
 
+  constructor() {
+    const saved = readOrderDraft();
+    if (!saved) {
+      return;
+    }
+    this._cart.set(saved.cart);
+    this._fried.set(saved.fried);
+    this._items.set(saved.items);
+    this._delivery.set(saved.delivery);
+    this._deliveryDraft.set(saved.deliveryDraft);
+    this._paymentMethod.set(saved.paymentMethod);
+    this._shippingCost.set(saved.shipping.cost);
+    this._shippingLabel.set(saved.shipping.label);
+    this._shippingUnknown.set(saved.shipping.unknown);
+    this._shippingPoint.set(saved.shipping.point);
+    this._shippingTown.set(saved.shipping.town);
+    this._coupon.set(saved.coupon);
+    this.attempt = saved.attempt;
+  }
+
+  private save(): void {
+    writeOrderDraft({
+      cart: this._cart(),
+      fried: this._fried(),
+      items: this._items(),
+      delivery: this._delivery(),
+      deliveryDraft: this._deliveryDraft(),
+      paymentMethod: this._paymentMethod(),
+      shipping: {
+        cost: this._shippingCost(),
+        label: this._shippingLabel(),
+        unknown: this._shippingUnknown(),
+        point: this._shippingPoint(),
+        town: this._shippingTown(),
+      },
+      coupon: this._coupon(),
+      attempt: this.attempt,
+    });
+  }
+
   quantityOf(productId: string): number {
     return this._cart()[productId] ?? 0;
   }
@@ -124,61 +181,98 @@ export class OrderStateService {
       }
       return next;
     });
+    this.save();
+  }
+
+  /** Para saber si la selección del menú cambió. */
+  selectionKey(): string {
+    return JSON.stringify([Object.entries(this._cart()).sort(([a], [b]) => a.localeCompare(b)), this._fried()]);
   }
 
   /** Vacía la selección del catálogo sin tocar datos de entrega. */
   clearSelection(): void {
     this._cart.set({});
     this._fried.set(false);
+    this.save();
   }
 
   setFried(fried: boolean): void {
     this._fried.set(fried);
+    this.save();
   }
 
   setItems(items: OrderItem[]): void {
     this._items.set(items.filter((item) => item.quantity > 0));
+    this.save();
   }
 
-  setShipping(cost: number, label: string, point: { lat: number; lng: number } | null = null, town = ''): void {
-    this._shippingUnknown.set(false);
-    this._shippingCost.set(Math.max(0, cost));
-    this._shippingLabel.set(label);
-    this._shippingPoint.set(point);
-    this._shippingTown.set(town);
+  setShipping(quote: Pick<ShippingQuote, 'cost' | 'label'> & Partial<ShippingQuote>): void {
+    this._shippingUnknown.set(quote.zone === 'unknown');
+    this._shippingCost.set(Math.max(0, quote.cost));
+    this._shippingLabel.set(quote.label);
+    this._shippingPoint.set(quote.point ?? null);
+    this._shippingTown.set(quote.town ?? '');
+    this.save();
   }
 
   /** No se pudo estimar: se cobra en 0 y el negocio lo confirma por WhatsApp. */
   setShippingUnknown(): void {
-    this.setShipping(0, 'No se pudo estimar el domicilio');
-    this._shippingUnknown.set(true);
+    this.setShipping({ cost: 0, label: 'No se pudo estimar el domicilio', zone: 'unknown' });
   }
 
   setCoupon(coupon: AppliedCoupon | null): void {
     this._coupon.set(coupon);
+    this.save();
   }
 
   setDelivery(info: DeliveryInfo): void {
     this._delivery.set(info);
+    this.save();
+  }
+
+  setDeliveryDraft(info: DeliveryInfo): void {
+    this._deliveryDraft.set(info);
+    this.save();
   }
 
   setPaymentMethod(method: PaymentMethod): void {
     this._paymentMethod.set(method);
+    this.save();
   }
+
+  /**
+   * Envío en curso, aunque el cliente haya salido de la pantalla de pago:
+   * nunca hay dos a la vez. Termina con el mensaje de error, si lo hubo.
+   */
+  sending: Promise<string | null> | null = null;
 
   /**
    * Prepara el envío. Si el cliente no cambió nada desde un envío sin
    * respuesta, repite aquel tal cual (mismo identificador): el servidor
-   * devuelve el que ya guardó. Lo que recalcula la tienda (domicilio, precios,
-   * cupón que ahora sale usado) no cuenta como cambio.
+   * devuelve el que ya guardó.
+   *
+   * Si cambió algo, `previous` es el envío anterior: antes de mandar este hay
+   * que saber si aquel quedó guardado. Lleva el mismo identificador, por si
+   * aquel todavía viene en camino. `changed` dice si lo cambió el cliente; si
+   * no, solo lo recalculó la tienda (domicilio, precios o cupón) y nunca se
+   * manda un total distinto al que está viendo.
    */
-  startAttempt(order: Order): { id: string; order: Order; retry: boolean } {
+  startAttempt(order: Order): { id: string; order: Order; retry: boolean; previous: Order | null; changed: boolean } {
     const last = this.attempt;
-    if (last && isSameRequest(last.order, order)) {
-      return { ...last, retry: true };
+    if (!last) {
+      return { id: crypto.randomUUID(), order, retry: false, previous: null, changed: false };
     }
-    this.attempt = { id: crypto.randomUUID(), order };
-    return { ...this.attempt, retry: false };
+    const changed = !isSameRequest(last.order, order);
+    if (!changed && chargesTheSame(last.order, order)) {
+      return { ...last, retry: true, previous: null, changed };
+    }
+    return { id: last.id, order, retry: false, previous: last.order, changed };
+  }
+
+  /** El pedido sale hacia el servidor: desde aquí pudo quedar guardado. */
+  markSent(id: string, order: Order): void {
+    this.attempt = { id, order };
+    this.save();
   }
 
   /** Hay un envío del que no se sabe si quedó guardado. */
@@ -189,6 +283,7 @@ export class OrderStateService {
   /** El servidor respondió (lo guardó o lo rechazó): el siguiente envío es nuevo. */
   endAttempt(): void {
     this.attempt = null;
+    this.save();
   }
 
   setConfirmedOrder(order: ConfirmedOrder): void {
@@ -205,12 +300,16 @@ export class OrderStateService {
     this._cart.set({});
     this._fried.set(false);
     this._delivery.set(null);
+    this._deliveryDraft.set(null);
     this._paymentMethod.set('nequi');
     this._shippingCost.set(0);
     this._shippingUnknown.set(false);
     this._shippingLabel.set('Según dirección');
+    this._shippingPoint.set(null);
+    this._shippingTown.set('');
     this._coupon.set(null);
     this.attempt = null;
+    forgetOrderDraft();
   }
 
   reset(): void {

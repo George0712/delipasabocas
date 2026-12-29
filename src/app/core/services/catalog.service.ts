@@ -11,9 +11,13 @@ export interface CampaignSection {
   products: Product[];
 }
 
+/** Al volver a la tienda después de este rato se trae el menú de nuevo. */
+const STALE_MS = 10 * 60 * 1000;
+
 /**
  * Catálogo público en memoria. Se carga una sola vez por sesión para que
- * volver al catálogo desde otros pasos sea instantáneo.
+ * volver al catálogo desde otros pasos sea instantáneo. La pestaña puede
+ * quedar abierta días: al volver a ella se actualiza sin que se note.
  *
  * Los productos ligados a una campaña solo se venden mientras la campaña
  * esté vigente y se muestran en su sección especial, no en la regular.
@@ -39,6 +43,7 @@ export class CatalogService {
   readonly failed = this._failed.asReadonly();
   /** Falta algo por traer (el menú o las campañas): se reintenta solo. */
   private incomplete = false;
+  private fetchedAt = 0;
 
   /** Campañas vigentes hoy (con la regla de una a la vez, como mucho una). */
   readonly liveCampaigns = computed(() =>
@@ -78,8 +83,13 @@ export class CatalogService {
     inject(CampaignSkinService).follow(this.liveCampaigns);
     // Se abrió la tienda sin señal: al volver, se carga sola.
     const retry = () => {
-      if (this.incomplete && document.visibilityState === 'visible') {
+      if (document.visibilityState !== 'visible' || !this.loadPromise) {
+        return;
+      }
+      if (this.incomplete) {
         void this.load();
+      } else if (Date.now() - this.fetchedAt > STALE_MS) {
+        this.loadPromise = this.fetch(true);
       }
     };
     window.addEventListener('online', retry);
@@ -97,6 +107,11 @@ export class CatalogService {
     }
     this.loadPromise ??= this.fetch();
     return this.loadPromise;
+  }
+
+  /** Falta el menú o las campañas: no se puede saber qué dejó de venderse. */
+  isIncomplete(): boolean {
+    return this.incomplete;
   }
 
   /** Trae de nuevo productos y campañas (precios o disponibilidad cambiaron). */
@@ -119,6 +134,7 @@ export class CatalogService {
 
   /** `keep`: si el menú ya estaba y ahora falla, se deja el que había. */
   private async fetch(keep = false): Promise<void> {
+    this.fetchedAt = Date.now();
     const [products, campaigns] = await Promise.all([
       this.productService.getAvailable().catch((err) => this.unavailable('el menú', err)),
       this.campaignService.getForStorefront().catch((err) => this.unavailable('las campañas', err)),

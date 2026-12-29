@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   inject,
+  OnDestroy,
   OnInit,
   signal,
 } from '@angular/core';
@@ -10,11 +11,12 @@ import { Router, RouterLink } from '@angular/router';
 import { Order, PaymentMethod } from '../../core/models/order.model';
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CouponProblem } from '../../core/models/coupon.model';
+import { isShippingToConfirm } from '../../core/models/shipping.model';
 import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
 import { OrderRejectedError, OrderService, OrderUnconfirmedError, ServerPrices } from '../../core/services/order.service';
-import { OrderStateService } from '../../core/services/order-state.service';
+import { ConfirmedOrder, DeliveryInfo, isSameRequest, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
@@ -22,7 +24,22 @@ import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
 import { isFryServiceItem } from '../../shared/utils/format';
 import { savePendingPayment } from '../../shared/utils/pending-payments';
+import { colombianMobile } from '../../shared/utils/phone';
 import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messages';
+
+const UNCONFIRMED_MESSAGE =
+  'No pudimos confirmar si tu pedido quedó guardado. Revisa tu conexión y toca de nuevo: no se duplica.';
+
+/** Los datos de entrega como se envían. */
+function normalized(info: DeliveryInfo): DeliveryInfo {
+  return {
+    ...info,
+    customerName: info.customerName.trim(),
+    customerPhone: colombianMobile(info.customerPhone) ?? info.customerPhone.trim(),
+    address: info.address.trim(),
+    notes: info.notes.trim(),
+  };
+}
 
 @Component({
   selector: 'app-payment',
@@ -59,7 +76,7 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
           <dt>Domicilio</dt>
           <dd>
             @if (orderState.shippingUnknown()) {
-              Por confirmar
+              {{ orderState.shippingCost() > 0 ? (orderState.shippingCost() | cop) + ' · por confirmar' : 'Por confirmar' }}
             } @else {
               {{ orderState.shippingCost() > 0 ? (orderState.shippingCost() | cop) : 'Gratis' }}
             }
@@ -134,7 +151,7 @@ import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messa
   `,
 })
 
-export class Payment implements OnInit {
+export class Payment implements OnInit, OnDestroy {
   private readonly orderService = inject(OrderService);
   private readonly settingsService = inject(BusinessSettingsService);
   private readonly coupons = inject(CouponService);
@@ -152,12 +169,37 @@ export class Payment implements OnInit {
   readonly selected = this.orderState.paymentMethod;
   readonly submitting = signal(false);
   readonly error = signal<string | null>(null);
+  /** El cliente salió de esta pantalla con el envío en curso. */
+  private left = false;
 
   ngOnInit(): void {
     if (!this.orderState.hasItems() || !this.orderState.delivery()) {
       this.router.navigate(['/']);
       return;
     }
+    if (!this.orderState.sending && this.deliveryChanged()) {
+      // Cambió la entrega y llegó aquí con «Adelante», sin continuar: el
+      // domicilio ya es de la dirección nueva y el pedido saldría con la vieja.
+      this.goToDelivery();
+      return;
+    }
+    if (this.orderState.sending) {
+      // Volvió atrás y entró otra vez con el envío en curso: se espera su respuesta.
+      void this.waitFor(this.orderState.sending);
+    } else if (this.orderState.hasOpenAttempt()) {
+      // El celular recargó la página en pleno envío, o volvió después de un fallo.
+      this.error.set(UNCONFIRMED_MESSAGE);
+    }
+  }
+
+  ngOnDestroy(): void {
+    this.left = true;
+  }
+
+  private async waitFor(sending: Promise<string | null>): Promise<void> {
+    this.submitting.set(true);
+    this.error.set(await sending);
+    this.submitting.set(false);
   }
 
   selectMethod(method: PaymentMethod): void {
@@ -173,12 +215,29 @@ export class Payment implements OnInit {
   }
 
   async placeOrder(): Promise<void> {
-    const delivery = this.orderState.delivery();
-    if (!delivery) {
-      this.router.navigate(['/']);
+    if (this.submitting()) {
       return;
     }
-    const attempt = this.orderState.startAttempt({
+    if (this.deliveryChanged()) {
+      // Entró aquí con un envío en curso y la entrega a medio cambiar.
+      this.goToDelivery();
+      return;
+    }
+    this.submitting.set(true);
+    this.error.set(null);
+    const sending = this.send().then(() => this.error());
+    this.orderState.sending = sending;
+    try {
+      await sending;
+    } finally {
+      this.orderState.sending = null;
+      this.submitting.set(false);
+    }
+  }
+
+  /** El pedido como está ahora en pantalla. */
+  private currentOrder(delivery: DeliveryInfo): Order {
+    return {
       customerName: delivery.customerName,
       customerPhone: delivery.customerPhone,
       address: delivery.address,
@@ -196,19 +255,79 @@ export class Payment implements OnInit {
       // Sin domicilio que regalar el cupón no se envía (no gasta un uso).
       couponCode: this.orderState.shippingDiscount() > 0 ? (this.orderState.coupon()?.code ?? null) : null,
       deliveryPoint: this.orderState.shippingPoint(),
-    });
+    };
+  }
+
+  /** Ocupa el lugar de esta pantalla: si no, la flecha de «Entrega» volvería aquí sin fin. */
+  private goToDelivery(): void {
+    void this.router.navigate(['/entrega'], { replaceUrl: true });
+  }
+
+  /** Lo escrito en «Entrega», haya continuado o no. */
+  private writtenDelivery(): DeliveryInfo | null {
+    const now = this.orderState.deliveryDraft();
+    return now && normalized(now);
+  }
+
+  private deliveryChanged(): boolean {
+    const written = this.writtenDelivery();
+    const current = this.orderState.delivery();
+    return (
+      !!written && !!current && !isSameRequest(this.currentOrder(written), this.currentOrder(normalized(current)))
+    );
+  }
+
+  /** Mientras se enviaba, ¿salió de aquí y cambió algo? */
+  private changedSince(sent: Order, selection: string): boolean {
+    const now = this.writtenDelivery();
+    if (!this.left || !now) {
+      return false;
+    }
+    return selection !== this.orderState.selectionKey() || !isSameRequest(sent, this.currentOrder(now));
+  }
+
+  private async send(): Promise<void> {
+    const delivery = this.orderState.delivery();
+    if (!delivery) {
+      this.router.navigate(['/']);
+      return;
+    }
+    let attempt = this.orderState.startAttempt(this.currentOrder(delivery));
     const order = attempt.order;
+    // Antes de cualquier espera: desde aquí, lo que toque en el menú es un cambio.
+    const selection = this.orderState.selectionKey();
+
+    // Cambió algo desde un envío sin respuesta: primero se pregunta si aquel
+    // quedó guardado. Si sí, ese es su pedido; mandar otro lo duplicaría.
+    if (attempt.previous) {
+      try {
+        const saved = await this.orderService.findByRequest(attempt.id);
+        if (saved && !(attempt.changed && (await this.alreadyHandled(saved)))) {
+          this.confirm(saved, attempt.previous, {
+            keptPrevious: attempt.changed,
+            totalDiffers: !attempt.changed && attempt.previous.total !== order.total,
+            recovered: true,
+          });
+          return;
+        }
+        if (saved) {
+          // Aquel ya se pagó o se canceló: este es otro pedido.
+          this.orderState.endAttempt();
+          attempt = this.orderState.startAttempt(order);
+        }
+      } catch (err) {
+        console.error('No se pudo saber si el envío anterior quedó guardado:', err);
+        this.error.set(UNCONFIRMED_MESSAGE);
+        return;
+      }
+    }
 
     if (!attempt.retry && !isDeliveryDateAllowed(order.deliveryDate)) {
       // Se quedó en esta pantalla hasta después de medianoche: que elija otro
       // día. Al reenviar no: el pedido pudo quedar guardado antes.
-      this.orderState.endAttempt();
-      this.router.navigate(['/entrega']);
+      this.goToDelivery();
       return;
     }
-
-    this.submitting.set(true);
-    this.error.set(null);
 
     // El cupón se confirma con el celular justo antes de pedir: así el
     // servidor sabe que este número puede usarlo. Al reenviar no: si el pedido
@@ -219,18 +338,14 @@ export class Payment implements OnInit {
         const check = await this.coupons.check(coupon.code, this.orderState.subtotal(), delivery.customerPhone);
         if (!check.valid) {
           this.orderState.setCoupon(null);
-          this.orderState.endAttempt();
           this.error.set(
             `${couponProblemMessage(check.reason, check.minSubtotal)} Quitamos el cupón: revisa el total y vuelve a intentarlo.`,
           );
-          this.submitting.set(false);
           return;
         }
       } catch (err) {
         console.warn('No se pudo confirmar el cupón', err);
-        this.orderState.endAttempt();
         this.error.set('No pudimos confirmar tu cupón y no se registró nada. Revisa tu conexión e inténtalo de nuevo.');
-        this.submitting.set(false);
         return;
       }
     }
@@ -238,32 +353,27 @@ export class Payment implements OnInit {
     try {
       // El servidor crea el pedido de forma atómica y devuelve el número
       // real (el mismo que queda guardado). No se generan números locales.
+      this.orderState.markSent(attempt.id, order);
       const orderNumber = await this.orderService.createOrder(order, attempt.id);
-      const confirmed = {
-        orderNumber,
-        total: order.total,
-        deliveryDate: order.deliveryDate,
-        deliveryTime: order.deliveryTime,
-        paymentMethod: order.paymentMethod ?? this.selected(),
-      };
-      savePendingPayment(confirmed);
-      this.orderState.setConfirmedOrder({
-        ...confirmed,
-        customerName: order.customerName,
-        totalDiffers: order.total !== this.orderState.total(),
+      const keptPrevious = this.changedSince(order, selection);
+      this.confirm(orderNumber, order, {
+        keptPrevious,
+        totalDiffers: !keptPrevious && order.total !== this.orderState.total(),
+        recovered: attempt.retry,
       });
-      // Limpiar el pedido en curso para que el siguiente empiece en blanco.
-      this.orderState.clearCart();
-      this.router.navigate(['/confirmacion']);
     } catch (err) {
       console.error('No se pudo registrar el pedido:', err);
       if (err instanceof OrderUnconfirmedError) {
-        this.error.set('No pudimos confirmar si tu pedido quedó guardado. Revisa tu conexión y toca de nuevo: no se duplica.');
+        this.error.set(UNCONFIRMED_MESSAGE);
         return;
       }
       this.orderState.endAttempt();
       if (err instanceof OrderRejectedError && err.reason === 'delivery_date_too_soon') {
-        this.router.navigate(['/entrega']);
+        if (this.left) {
+          this.error.set('No alcanzamos a preparar tu pedido para ese día. Elige otra fecha de entrega.');
+        } else {
+          this.goToDelivery();
+        }
       } else if (err instanceof OrderRejectedError && err.reason === 'coupon_invalid') {
         // El cupón dejó de servir (se agotó o venció): se quita y el total se actualiza.
         this.orderState.setCoupon(null);
@@ -295,9 +405,38 @@ export class Payment implements OnInit {
           'No pudimos registrar tu pedido. Inténtalo de nuevo o escríbenos por WhatsApp.',
         );
       }
-    } finally {
-      this.submitting.set(false);
     }
+  }
+
+  /** ¿El negocio ya lo atendió o lo canceló? Si no se sabe, no: mandar otro lo duplicaría. */
+  private async alreadyHandled(orderNumber: string): Promise<boolean> {
+    try {
+      const status = (await this.orderService.getStatusByNumber(orderNumber))?.status;
+      return !!status && status !== 'pending_payment';
+    } catch {
+      return false;
+    }
+  }
+
+  /** El pedido quedó guardado: se muestra y el siguiente empieza en blanco. */
+  private confirm(
+    orderNumber: string,
+    order: Order,
+    extra: Pick<ConfirmedOrder, 'totalDiffers' | 'keptPrevious' | 'recovered'>,
+  ): void {
+    const confirmed = {
+      orderNumber,
+      total: order.total,
+      deliveryDate: order.deliveryDate,
+      deliveryTime: order.deliveryTime,
+      paymentMethod: order.paymentMethod ?? this.selected(),
+      shippingToConfirm: isShippingToConfirm(order.shippingLabel),
+      keptPrevious: extra.keptPrevious,
+    };
+    savePendingPayment(confirmed);
+    this.orderState.setConfirmedOrder({ ...confirmed, customerName: order.customerName, ...extra });
+    this.orderState.clearCart();
+    this.router.navigate(['/confirmacion']);
   }
 
   /** Vuelve a armar el pedido con los precios y ajustes actuales del negocio. */
@@ -307,7 +446,7 @@ export class Payment implements OnInit {
       this.settingsService.refresh().catch(() => null),
     ]);
     // Sin señal el catálogo llega vacío: no se borra el pedido por eso.
-    if (this.catalog.products().length === 0 || !settings) {
+    if (this.catalog.isIncomplete() || this.catalog.products().length === 0 || !settings) {
       return false;
     }
     this.cart.commit();
@@ -326,7 +465,7 @@ export class Payment implements OnInit {
       return;
     }
     const quote = this.shipping.requote(this.orderState.shippingPoint(), this.orderState.shippingTown());
-    this.orderState.setShipping(quote.cost, quote.label, quote.point, quote.town);
+    this.orderState.setShipping(quote);
     const stillDiffers = !!prices && prices.subtotal !== this.orderState.subtotal();
     this.error.set(
       stillDiffers

@@ -11,7 +11,7 @@ import {
 } from '../models/order.model';
 import { inferUnits } from '../models/product.model';
 import { SupabaseService } from './supabase.service';
-import { formatOrderItemName } from '../../shared/utils/format';
+import { formatOrderItemName, normalizeOrderNumber } from '../../shared/utils/format';
 
 interface OrderItemRow {
   id: string;
@@ -105,6 +105,7 @@ export class OrderUnconfirmedError extends Error {
 }
 
 const CREATE_TIMEOUT_MS = 15000;
+const STATUS_TIMEOUT_MS = 8000;
 const CREATE_RETRY_MS = 1500;
 
 const ORDER_REJECTIONS = [
@@ -195,6 +196,21 @@ export class OrderService {
       throw new Error('No se recibió el número de pedido del servidor.');
     }
     return result.data as string;
+  }
+
+  /**
+   * ¿Quedó guardado el envío con este identificador? Devuelve su número, o
+   * `null` si no. El servidor mira el identificador antes que los datos: sin
+   * ellos responde el pedido que ya tenga o rechaza este, sin crear nada.
+   */
+  async findByRequest(requestId: string): Promise<string | null> {
+    const { data, error, status } = await this.supabase.client
+      .rpc('create_order', { p_order: { request_id: requestId }, p_items: [], p_payment_method: null })
+      .abortSignal(AbortSignal.timeout(CREATE_TIMEOUT_MS));
+    if (error && !new OrderRejectedError(error.message, null).reason) {
+      throw this.isUnanswered(status) ? new OrderUnconfirmedError() : new Error(error.message);
+    }
+    return (data as string | null) ?? null;
   }
 
   /** Sin conexión, sin respuesta a tiempo o con el servidor caído o saturado. */
@@ -294,9 +310,9 @@ export class OrderService {
 
   /** Consulta pública del estado de un pedido por su número. */
   async getStatusByNumber(orderNumber: string): Promise<OrderTracking | null> {
-    const { data, error } = await this.supabase.client.rpc('get_order_status', {
-      p_order_number: orderNumber.trim(),
-    });
+    const { data, error } = await this.supabase.client
+      .rpc('get_order_status', { p_order_number: normalizeOrderNumber(orderNumber) })
+      .abortSignal(AbortSignal.timeout(STATUS_TIMEOUT_MS));
 
     if (error) {
       throw new Error(error.message);

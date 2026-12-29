@@ -3,6 +3,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   input,
   OnInit,
@@ -83,12 +84,18 @@ import { environment } from '../../../environments/environment';
           </dl>
         </section>
 
+        @if (order()?.keptPrevious) {
+          <p class="mt-4 rounded-2xl bg-[color-mix(in_srgb,var(--app-primary)_8%,transparent)] px-4 py-3 text-sm" role="status">
+            Tu pedido ya había quedado guardado en el primer envío, antes de tus últimos cambios. Si quieres cambiar algo, escríbenos por WhatsApp.
+          </p>
+        }
+
         <!-- Lo que sigue -->
         <h2 class="app-done-h2">Lo que sigue</h2>
         <ol class="app-done-steps">
           <li>
             <p class="app-done-step">Paga {{ order()?.total | cop }} por {{ method() }}</p>
-            <p class="app-done-note">Si ya pagaste, sigue al paso 2.@if (returning()) { Si te confirmamos otro valor por WhatsApp, paga ese.}@if (order()?.totalDiffers) { Este es el total con el que quedó guardado tu pedido.}</p>
+            <p class="app-done-note">Si ya pagaste, sigue al paso 2.@if (order()?.shippingToConfirm) { El domicilio está por confirmar: si te damos otro valor por WhatsApp, paga ese.} @else if (returning()) { Si te confirmamos otro valor por WhatsApp, paga ese.}@if (order()?.totalDiffers) { Este es el total con el que quedó guardado tu pedido.}</p>
             @if (business(); as account) {
               <div class="app-done-pay">
                 @if (order()?.paymentMethod === 'bancolombia') {
@@ -165,10 +172,14 @@ export class Confirmation implements OnInit {
     return number ? findPendingPayment(number) : (readPendingPayments()[0] ?? null);
   });
 
-  /** Volvió después: el valor es el de cuando pidió y el negocio pudo corregirlo. */
-  readonly returning = computed(() => !!this.pedido() || this.order() !== this.orderState.confirmedOrder());
+  /** Volvió después (también desde la app del banco): el negocio pudo corregir el valor. */
+  readonly returning = computed(
+    () => this.cameBack() || !!this.pedido() || this.order() !== this.orderState.confirmedOrder(),
+  );
+  private readonly cameBack = signal(false);
   /** Ya abrió WhatsApp para enviar el comprobante. */
   readonly sent = signal(false);
+  private left = false;
 
   protected readonly nequiQrImage = environment.business.nequiQrImage;
   /** Datos de pago del negocio. Sin ellos no se muestra ninguna cuenta. */
@@ -202,6 +213,19 @@ export class Confirmation implements OnInit {
         launchConfetti();
       }
     });
+
+    const onVisible = () => {
+      const number = this.order()?.orderNumber;
+      if (document.visibilityState === 'visible' && number) {
+        this.cameBack.set(true);
+        void this.checkStillUnpaid(number);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    inject(DestroyRef).onDestroy(() => {
+      this.left = true;
+      document.removeEventListener('visibilitychange', onVisible);
+    });
   }
 
   ngOnInit(): void {
@@ -213,7 +237,7 @@ export class Confirmation implements OnInit {
     rememberOrder(number);
     this.sent.set(findPendingPayment(number)?.receiptSent === true);
     void this.loadBusiness();
-    if (this.returning()) {
+    if (this.returning() || this.order()?.recovered) {
       void this.checkStillUnpaid(number);
     }
   }
@@ -232,7 +256,8 @@ export class Confirmation implements OnInit {
   private async checkStillUnpaid(number: string): Promise<void> {
     try {
       const status = (await this.orderService.getStatusByNumber(number))?.status;
-      if (status !== 'pending_payment') {
+      // Pudo ir a otra pantalla mientras se consultaba.
+      if (!this.left && status !== 'pending_payment') {
         forgetPendingPayment(number);
         this.router.navigate(['/seguimiento', number], { replaceUrl: true });
       }

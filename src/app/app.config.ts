@@ -11,6 +11,8 @@ import {
   provideRouter,
   withComponentInputBinding,
   withInMemoryScrolling,
+  withNavigationErrorHandler,
+  withPreloading,
   withViewTransitions,
 } from '@angular/router';
 
@@ -19,6 +21,8 @@ import { NEVER } from 'rxjs';
 
 import { routes } from './app.routes';
 import { AuthService } from './core/services/auth.service';
+import { FlowPreloading } from './core/services/flow-preloading';
+import { ScreenRecoveryService } from './core/services/screen-recovery.service';
 
 /** Ruta completa de una pantalla, sin query params. */
 function routePath(snapshot: ActivatedRouteSnapshot): string {
@@ -36,6 +40,8 @@ export const appConfig: ApplicationConfig = {
     provideRouter(
       routes,
       withComponentInputBinding(),
+      withPreloading(FlowPreloading),
+      withNavigationErrorHandler(({ error, url }) => void inject(ScreenRecoveryService).handle(error, url)),
       // Transición suave entre pantallas (estilo app nativa).
       withViewTransitions({
         skipInitialTransition: true,

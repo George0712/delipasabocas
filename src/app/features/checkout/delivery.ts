@@ -24,8 +24,9 @@ import { debounceTime, distinctUntilChanged } from 'rxjs';
 import { COUPON_CODE_PATTERN, normalizeCouponCode } from '../../core/models/coupon.model';
 import { AddressSearchService } from '../../core/services/address-search.service';
 import { CatalogService } from '../../core/services/catalog.service';
+import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
-import { DeliveryPlace, OrderStateService } from '../../core/services/order-state.service';
+import { DeliveryInfo, DeliveryPlace, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
@@ -36,12 +37,18 @@ import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { DatePicker } from '../../shared/components/date-picker/date-picker';
 import { TimePicker } from '../../shared/components/time-picker/time-picker';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
+import { colombianMobile } from '../../shared/utils/phone';
 import { whatsappDeliveryMessage } from '../../shared/utils/whatsapp-messages';
 import { earliestDeliveryIso, isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
 
 /** Dirección armada desde una calle sugerida sin el número de la casa ("Calle 12 # , ..."). */
 function houseNumberValidator(control: AbstractControl<string>): ValidationErrors | null {
   return missingHouseNumber(control.value ?? '') ? { missingNumber: true } : null;
+}
+
+/** Con un número incompleto no se le puede avisar de su pedido. */
+function mobileValidator(control: AbstractControl<string>): ValidationErrors | null {
+  return !control.value || colombianMobile(control.value) ? null : { notMobile: true };
 }
 
 function normalizeText(value: string): string {
@@ -189,7 +196,9 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             </span>
           </label>
         </div>
-        @if (showError('customerName') || showError('customerPhone')) {
+        @if (showError('customerPhone') && form.controls.customerPhone.hasError('notMobile')) {
+          <p class="app-field-error">Revisa el celular: son 10 números y empieza por 3.</p>
+        } @else if (showError('customerName') || showError('customerPhone')) {
           <p class="app-field-error">Escribe tu nombre y un celular para avisarte de tu pedido.</p>
         }
 
@@ -414,6 +423,7 @@ export class Delivery implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly shippingService = inject(ShippingService);
+  private readonly settingsService = inject(BusinessSettingsService);
   private readonly catalog = inject(CatalogService);
   private readonly coupons = inject(CouponService);
   private readonly addressSearch = inject(AddressSearchService);
@@ -455,7 +465,7 @@ export class Delivery implements OnInit {
 
   readonly form = this.fb.nonNullable.group({
     customerName: ['', [Validators.required, Validators.minLength(3)]],
-    customerPhone: ['', [Validators.required, Validators.minLength(7)]],
+    customerPhone: ['', [Validators.required, mobileValidator]],
     address: ['', [Validators.required, Validators.minLength(5), houseNumberValidator]],
     deliveryDate: ['', [Validators.required, deliveryDateValidator]],
     deliveryTime: ['', Validators.required],
@@ -503,7 +513,8 @@ export class Delivery implements OnInit {
       return 'Domicilio gratis con tu cupón';
     }
     if (this.orderState.shippingUnknown()) {
-      return 'Domicilio por confirmar';
+      const cost = this.orderState.shippingCost();
+      return cost > 0 ? `Incluye ${formatCop(cost)} de domicilio, por confirmar` : 'Domicilio por confirmar';
     }
     const cost = this.orderState.shippingCost();
     return cost === 0 ? 'Domicilio gratis incluido' : 'Incluye el domicilio';
@@ -544,6 +555,11 @@ export class Delivery implements OnInit {
       .pipe(debounceTime(250), distinctUntilChanged(), takeUntilDestroyed(this.destroyRef))
       .subscribe((address) => void this.searchAddress(address));
 
+    // Volver al menú o cerrar la página a medias no borra lo escrito.
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.orderState.setDeliveryDraft(this.info()));
+
     this.destroyRef.onDestroy(() => this.searchAbort?.abort());
 
     this.form.controls.address.valueChanges
@@ -563,8 +579,9 @@ export class Delivery implements OnInit {
       return;
     }
     void this.catalog.load();
-    const existing = this.orderState.delivery();
+    const existing = this.orderState.deliveryDraft() ?? this.orderState.delivery();
     if (existing) {
+      this.selectedPlace.set(existing.place ?? null);
       this.form.patchValue(existing);
       if (existing.deliveryDate && !isDeliveryDateAllowed(existing.deliveryDate)) {
         // La fecha guardada ya no sirve (es hoy o ya pasó): que elija otra.
@@ -572,10 +589,9 @@ export class Delivery implements OnInit {
       }
       this.addressValue.set(existing.address);
       this.selectedDate.set(existing.deliveryDate);
-      this.selectedPlace.set(existing.place ?? null);
       void this.updateShipping(existing.address);
     } else {
-      this.orderState.setShipping(0, 'Ingresa la dirección');
+      this.orderState.setShipping({ cost: 0, label: 'Ingresa la dirección' });
     }
     void this.revalidateCoupon();
   }
@@ -616,28 +632,25 @@ export class Delivery implements OnInit {
     const seq = ++this.quoteSeq;
     const trimmed = address.trim();
     if (trimmed.length < 5) {
-      this.orderState.setShipping(0, 'Ingresa la dirección');
+      this.orderState.setShipping({ cost: 0, label: 'Ingresa la dirección' });
       this.quotedAddress = trimmed;
       this.shippingLoading.set(false);
       return Promise.resolve();
     }
 
     const place = this.selectedPlace();
-    if (place && matchesPlace(trimmed, place)) {
-      const quote = this.shippingService.estimateAt(place, place.city || undefined);
-      this.orderState.setShipping(quote.cost, quote.label, quote.point, quote.town);
-      this.quotedAddress = trimmed;
-      this.shippingLoading.set(false);
-      return Promise.resolve();
-    }
-
+    const exact = place && matchesPlace(trimmed, place) ? place : null;
     this.shippingLoading.set(true);
     const run = (async () => {
       try {
-        const quote = await this.shippingService.estimate(trimmed);
+        // Al recargar aquí las tarifas del negocio pueden no haber llegado.
+        await this.settingsService.ready;
+        const quote = exact
+          ? this.shippingService.estimateAt(exact, exact.city || undefined)
+          : await this.shippingService.estimate(trimmed);
         // Una respuesta lenta de una dirección anterior no pisa la actual.
         if (seq === this.quoteSeq) {
-          this.orderState.setShipping(quote.cost, quote.label, quote.point, quote.town);
+          this.orderState.setShipping(quote);
           this.quotedAddress = trimmed;
         }
       } catch {
@@ -790,11 +803,20 @@ export class Delivery implements OnInit {
       } else if (this.shippingLoading() && this.pendingQuote) {
         await this.pendingQuote;
       }
-      this.orderState.setDelivery({ ...this.form.getRawValue(), place: this.selectedPlace() });
+      // Salió mientras se calculaba, o el pedido anterior acaba de confirmarse.
+      if (this.destroyRef.destroyed) {
+        return;
+      }
+      const info = this.info();
+      this.orderState.setDelivery({ ...info, customerPhone: colombianMobile(info.customerPhone) ?? info.customerPhone });
       await this.router.navigate(['/pago']);
     } finally {
       this.submitting.set(false);
     }
+  }
+
+  private info(): DeliveryInfo {
+    return { ...this.form.getRawValue(), place: this.selectedPlace() };
   }
 
   private focusFirstInvalid(): void {

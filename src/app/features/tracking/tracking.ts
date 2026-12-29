@@ -17,7 +17,7 @@ import { OrderLiveService } from '../../core/services/order-live.service';
 import { OrderService } from '../../core/services/order.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
-import { formatFriendlyDate, formatStampCo, formatTime12 } from '../../shared/utils/format';
+import { formatFriendlyDate, formatStampCo, formatTime12, normalizeOrderNumber } from '../../shared/utils/format';
 import { findPendingPayment, forgetPendingPayment } from '../../shared/utils/pending-payments';
 import { readRecentOrders, rememberOrder } from '../../shared/utils/recent-orders';
 import { whatsappTrackingMessage } from '../../shared/utils/whatsapp-messages';
@@ -264,7 +264,7 @@ export class Tracking {
   /** Bind al parámetro de ruta :orderNumber (withComponentInputBinding). */
   readonly orderNumber = input<string | undefined>('');
   /** Sin parámetro en la ruta, Angular enlaza undefined: se normaliza aquí. */
-  private readonly routeNumber = computed(() => (this.orderNumber() ?? '').trim().toUpperCase());
+  private readonly routeNumber = computed(() => normalizeOrderNumber(this.orderNumber() ?? ''));
 
   readonly query = signal('');
   readonly lastSearched = signal('');
@@ -371,7 +371,7 @@ export class Tracking {
   }
 
   search(): void {
-    const number = this.query().trim().toUpperCase();
+    const number = normalizeOrderNumber(this.query());
     if (!number) {
       this.numberInput()?.nativeElement.focus();
       return;

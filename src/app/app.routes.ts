@@ -22,12 +22,14 @@ export const routes: Routes = [
     loadComponent: () =>
       import('./features/checkout/delivery').then((m) => m.Delivery),
     title: 'Información de entrega | DelisAna',
+    data: { preload: true },
   },
   {
     path: 'pago',
     loadComponent: () =>
       import('./features/checkout/payment').then((m) => m.Payment),
     title: 'Pago | DelisAna',
+    data: { preload: true },
   },
   {
     path: 'confirmacion',
@@ -36,6 +38,7 @@ export const routes: Routes = [
         (m) => m.Confirmation,
       ),
     title: 'Pedido recibido | DelisAna',
+    data: { preload: true },
   },
   {
     path: 'seguimiento',
