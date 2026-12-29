@@ -87,6 +87,23 @@ test('un pedido vencido no pide pagar desde el inicio ni en la confirmación, au
   assert.deepEqual(await confirmation(ayer), ['/seguimiento/DPB-1']);
 });
 
+test('abrir WhatsApp para el comprobante no borra el recordatorio del inicio', async () => {
+  const reminded = async () => {
+    const { screen } = open(Home, 'DPB-1', manana);
+    screen.ngOnInit();
+    await settle();
+    return screen.unpaid()?.orderNumber;
+  };
+  savePendingPayment(pending('DPB-1'));
+  open(Confirmation, 'DPB-1', manana).screen.receiptSent();
+  assert.equal(readPendingPayments()[0].receiptSent, true);
+  assert.equal(await reminded(), 'DPB-1');
+  // Primero el que falta por pagar.
+  savePendingPayment(pending('DPB-2'));
+  savePendingPayment(pending('DPB-3', { receiptSent: true }));
+  assert.equal(await reminded(), 'DPB-2');
+});
+
 test('el pedido por pagar se olvida al terminar el día en Colombia, no en la zona del celular', (t) => {
   const zone = process.env['TZ'];
   process.env['TZ'] = 'Europe/Madrid';

@@ -13,7 +13,7 @@ export interface PendingPayment {
   deliveryDate: string;
   deliveryTime: string;
   paymentMethod: PaymentMethod;
-  /** Ya abrió WhatsApp para enviar el comprobante: no se le insiste en el inicio. */
+  /** Ya abrió WhatsApp para enviar el comprobante: en el inicio solo se le pregunta. */
   receiptSent?: boolean;
   /** No se supo la zona: el valor del domicilio lo confirma el negocio. */
   shippingToConfirm?: boolean;
@@ -55,6 +55,12 @@ export function readPendingPayments(): PendingPayment[] {
 
 export function findPendingPayment(orderNumber: string): PendingPayment | null {
   return readPendingPayments().find((p) => p.orderNumber === orderNumber) ?? null;
+}
+
+/** El que se recuerda en el inicio: primero el que falta por pagar; si no, el que espera revisión. */
+export function pendingToRemind(): PendingPayment | null {
+  const pending = readPendingPayments();
+  return pending.find((p) => !p.receiptSent) ?? pending[0] ?? null;
 }
 
 export function savePendingPayment(payment: PendingPayment): void {
