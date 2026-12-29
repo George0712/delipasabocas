@@ -58,6 +58,16 @@ const TOWNS = [
   // Fuera de la lista de direcciones, pero no son barrios de Malambo.
   'ponedera', 'usiacuri', 'juan de acosta', 'sabanalarga', 'piojo', 'campo de la cruz', 'manati', 'luruaco', 'repelon',
 ];
+/**
+ * Barrios de Barranquilla y Soledad con nombre propio, que no se confunden con
+ * uno de Malambo. La lista de direcciones no alcanza para saberlo: le faltan
+ * barrios de Malambo (Bellavista, Loma Fresca) que también hay en Barranquilla.
+ */
+const OTHER_TOWN_BARRIOS = [
+  'rebolo', 'barranquillita', 'evaristo sourdis', 'me quejo', 'siape', 'riomar', 'alto prado', 'villa country', 'villa santos', 'lipaya', 'carlos meisel',
+  'ciudad modesto', 'caribe verde', 'alameda del rio', 'villas de san pablo', 'juan mina', 'ciudadela 20 de julio', 'la chinita',
+  'ciudad bolivar', 'hipodromo', 'villa katanga', 'villa estadio', 'ciudad salitre', 'villa muvdi', 'ciudadela metropolitana', 'costa hermosa',
+];
 /** Palabras que no ayudan a ubicar: "Barrio El Carmen" → "carmen". */
 const FILLER_WORDS = new Set(['barrio', 'sector', 'urbanizacion', 'urb', 'conjunto', 'vereda', 'atlantico', 'colombia', 'municipio']);
 
@@ -329,6 +339,12 @@ export function onlyNamesPlace(index: AddressIndex, text: string): boolean {
   const parts = text.split(',').map(splitTown);
   const town = parts.find((part) => part.town)?.town ?? 'malambo';
   return text.trim() !== '' && parts.every(({ place }) => !place || isBarrio(index, place, town));
+}
+
+/** ¿Nombra un barrio que solo hay en Barranquilla o Soledad? "Calle 10 #5-20, Rebolo". */
+export function namesOtherTownBarrio(text: string): boolean {
+  const plain = normalizeAddress(text);
+  return OTHER_TOWN_BARRIOS.some((barrio) => containsPhrase(plain, barrio));
 }
 
 /** ¿Es solo la vía, sin casa ni barrio? "Calle 10, Malambo": tiene tramos dentro y fuera de la zona gratis. */

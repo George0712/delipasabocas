@@ -12,6 +12,7 @@ import {
   addressFromSuggestion,
   buildAddressIndex,
   matchesPlace,
+  namesOtherTownBarrio,
   onlyNamesPlace,
   pointInIndex,
   searchAddresses,
@@ -150,6 +151,22 @@ test('una lectura sin «#» que no cuadra con lo escrito no sale gratis', async 
   assert.equal((await quote('calle 10 9 39 baranoa')).cost, 15_000);
   assert.equal((await quote('Calle 10 #9-39 Puerto Colombia')).cost, 15_000);
   assert.equal((await quote('Calle 10 #9-39 centro baranoa')).cost, 15_000);
+});
+
+test('un barrio de otro municipio no sale gratis porque el cruce exista en Malambo', async () => {
+  const quote = await quoteWith(downtown);
+  for (const address of ['Calle 10 #5-20, Rebolo', 'Calle 10 #5-20 rebolo', 'Cra 14 #9-20, barrio Ciudad Bolívar, apto 2', 'Calle 10 #5-20, Hipódromo']) {
+    const result = await quote(address);
+    assert.deepEqual([result.cost, result.label, result.point], [5000, 'Zona por confirmar', null], address);
+  }
+  // Si dice Malambo, manda. Los nombres que se repiten o que no sabemos no cambian.
+  for (const address of ['Calle 10 #5-20, Rebolo, Malambo', 'Calle 10 #5-20, Centro', 'Calle 10 #5-20, El Carmen', 'Calle 10 #5-20, Villa Rosa', 'Calle 10 #5-20, Bellavista', 'Calle 10 #5-20, San José']) {
+    assert.equal((await quote(address)).cost, 0, address);
+  }
+  assert.equal((await quote('Calle 10 #5-20, Rebolo, Barranquilla')).cost, 15_000);
+  // Nada de Malambo en la lista (barrios, vías ni sitios) cae en esos nombres.
+  assert.deepEqual(index.filter((e) => e.city === 'Malambo' && namesOtherTownBarrio(`${e.title}, ${e.zone}`)).map((e) => e.title), []);
+  assert.ok(index.some((e) => e.city === 'Soledad' && namesOtherTownBarrio(e.title)));
 });
 
 test('solo el municipio, el barrio o la vía no alcanza para salir gratis', async () => {

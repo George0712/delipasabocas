@@ -5,7 +5,7 @@ import {
   ShippingQuote,
   ShippingZone,
 } from '../models/shipping.model';
-import { onlyNamesStreet, placeAfterComma, streetName } from '../../shared/utils/address-index';
+import { namesOtherTownBarrio, onlyNamesStreet, placeAfterComma, streetName } from '../../shared/utils/address-index';
 import { AddressSearchService } from './address-search.service';
 import { BusinessSettingsService } from './business-settings.service';
 
@@ -243,7 +243,9 @@ export class ShippingService {
       const written = this.matchCityHint(read);
       // Con solo el barrio o la vía no se sabe en qué parte queda la casa.
       const vague = this.addresses.onlyNamesPlace(address) || onlyNamesStreet(address);
-      const located = vague
+      // «Calle 10 #5-20, Rebolo»: ese cruce también existe en Malambo, dentro de la zona gratis.
+      const elsewhere = !written && namesOtherTownBarrio(address);
+      const located = vague || elsewhere
         ? null
         : await Promise.race([this.locate(address, read, comma?.clear ?? false, map.signal), limit]);
       return { written, located, late: map.signal.aborted };
