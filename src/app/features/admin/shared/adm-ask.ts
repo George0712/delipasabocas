@@ -9,6 +9,16 @@ export interface AdmQuestion {
 
 const LEAVE_MS = 180;
 
+let dismissCurrent: (() => void) | undefined;
+
+/**
+ * Al cambiar de pantalla (por ejemplo, al tocar la notificación de un pedido) lo
+ * que preguntaba la anterior ya no se ve: cuenta como «Cancelar».
+ */
+export function admAskDismiss(): void {
+  dismissCurrent?.();
+}
+
 /**
  * Aviso de confirmación como los de iOS, en lugar del `confirm()` del navegador,
  * que muestra la dirección web y no sigue el tema del panel. Se dibuja encima de
@@ -20,7 +30,6 @@ export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolea
   dialog.setAttribute('role', 'alertdialog');
   dialog.setAttribute('aria-labelledby', 'adm-confirm-title');
   dialog.tabIndex = -1;
-  dialog.autofocus = true;
 
   const heading = document.createElement('h2');
   heading.id = 'adm-confirm-title';
@@ -57,6 +66,9 @@ export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolea
       return;
     }
     answered = true;
+    if (dismissCurrent === onBack) {
+      dismissCurrent = undefined;
+    }
     window.removeEventListener('popstate', onBack);
     dialog.classList.add('adm-confirm-out');
     setTimeout(() => {
@@ -81,5 +93,8 @@ export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolea
   // Dentro del panel, para heredar su tema.
   (document.querySelector('.admin-shell') ?? document.body).append(dialog);
   dialog.showModal();
+  // El foco va al aviso: en un botón, a veces se dibuja un borde.
+  dialog.focus();
+  dismissCurrent = onBack;
   return answer;
 }

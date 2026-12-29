@@ -20,6 +20,7 @@ import { AdminTheme, AdminThemeService } from '../../core/services/admin-theme.s
 import { AuthService } from '../../core/services/auth.service';
 import { AdminOrderAlert } from '../../shared/components/admin-order-alert/admin-order-alert';
 import { PwaInstall } from '../../shared/components/pwa-install/pwa-install';
+import { admAskDismiss } from './shared/adm-ask';
 import { AdmIcon, AdmIconName } from './shared/adm-icon';
 import { AdmPullRefresh, AdmRefresh } from './shared/adm-refresh';
 
@@ -196,6 +197,7 @@ export class AdminLayout {
 
     const sub = this.router.events.subscribe((event) => {
       if (event instanceof NavigationStart) {
+        admAskDismiss();
         positions.set(current.key, window.scrollY);
         return;
       }
