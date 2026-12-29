@@ -8,7 +8,7 @@ import {
 
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
 
-type WhatsappVariant = 'solid' | 'soft' | 'icon' | 'link';
+type WhatsappVariant = 'solid' | 'soft' | 'bar' | 'link';
 
 @Component({
   selector: 'app-whatsapp-button',
@@ -59,8 +59,8 @@ export class WhatsappButton {
     const width = this.fullWidth() ? 'w-full' : '';
 
     switch (this.variant()) {
-      case 'icon':
-        return `${base} h-11 w-11 rounded-full bg-[#25D366] text-white shadow-lg shadow-green-500/30 ring-4 ring-white/60`;
+      case 'bar':
+        return 'app-topbar-action app-topbar-whatsapp';
       case 'link':
         // Discreto: para pasos donde lo importante es terminar el pedido.
         return `${base} min-h-10 px-2 text-[13px] text-[#15803d] underline-offset-4 hover:underline`;
