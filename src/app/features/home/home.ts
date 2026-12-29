@@ -138,8 +138,8 @@ const HERO_VISIBLE_RATIO = 0.2;
             <app-img
               [imgClass]="heroLoaded() ? 'app-hero-img app-hero-img-loaded' : 'app-hero-img'"
               src="/images/hero-picada-600.webp"
-              srcset="/images/hero-picada-600.webp 600w, /images/hero-picada.webp 1200w"
-              sizes="(min-width: 40rem) 40rem, 100vw"
+              srcset="/images/hero-picada-600.webp 600w, /images/hero-picada-900.webp 900w, /images/hero-picada.webp 1200w"
+              sizes="(min-width: 40rem) 40rem, 75vw"
               alt="Picada de empanadas, deditos de queso, bolitas de carne y ojitos de buey de DelisAna"
               tone="dark"
               [priority]="true"
@@ -364,7 +364,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                 <p class="app-teaser-msg">{{ next.campaign.message }}</p>
               }
               <div class="app-teaser-when">
-                <app-campaign-seal class="app-teaser-seal" aria-hidden="true" [text]="'Muy pronto ✦ ' + next.campaign.name + ' ✦ Solo por temporada'">
+                <app-campaign-seal class="app-teaser-seal" aria-hidden="true" [text]="'Muy pronto ✦ ' + next.campaign.name">
                   <b>{{ daysToStart(next.campaign) }}</b>
                   <small>{{ daysToStart(next.campaign) === 1 ? 'día' : 'días' }}</small>
                 </app-campaign-seal>

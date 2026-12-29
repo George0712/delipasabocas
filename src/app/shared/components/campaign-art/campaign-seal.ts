@@ -41,7 +41,7 @@ import { ChangeDetectionStrategy, Component, computed, input } from '@angular/co
     :host::before {
       content: '';
       position: absolute;
-      inset: 22%;
+      inset: var(--seal-inset, 22%);
       border-radius: 9999px;
       border: 1px solid color-mix(in srgb, var(--skin-deep) 30%, transparent);
     }
