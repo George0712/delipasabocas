@@ -180,7 +180,7 @@ export class Payment implements OnInit, OnDestroy {
     if (!this.orderState.sending && this.deliveryChanged()) {
       // Cambió la entrega y llegó aquí con «Adelante», sin continuar: el
       // domicilio ya es de la dirección nueva y el pedido saldría con la vieja.
-      this.router.navigate(['/entrega']);
+      this.goToDelivery();
       return;
     }
     if (this.orderState.sending) {
@@ -218,6 +218,11 @@ export class Payment implements OnInit, OnDestroy {
     if (this.submitting()) {
       return;
     }
+    if (this.deliveryChanged()) {
+      // Entró aquí con un envío en curso y la entrega a medio cambiar.
+      this.goToDelivery();
+      return;
+    }
     this.submitting.set(true);
     this.error.set(null);
     const sending = this.send().then(() => this.error());
@@ -251,6 +256,11 @@ export class Payment implements OnInit, OnDestroy {
       couponCode: this.orderState.shippingDiscount() > 0 ? (this.orderState.coupon()?.code ?? null) : null,
       deliveryPoint: this.orderState.shippingPoint(),
     };
+  }
+
+  /** Ocupa el lugar de esta pantalla: si no, la flecha de «Entrega» volvería aquí sin fin. */
+  private goToDelivery(): void {
+    void this.router.navigate(['/entrega'], { replaceUrl: true });
   }
 
   /** Lo escrito en «Entrega», haya continuado o no. */
@@ -315,7 +325,7 @@ export class Payment implements OnInit, OnDestroy {
     if (!attempt.retry && !isDeliveryDateAllowed(order.deliveryDate)) {
       // Se quedó en esta pantalla hasta después de medianoche: que elija otro
       // día. Al reenviar no: el pedido pudo quedar guardado antes.
-      this.router.navigate(['/entrega']);
+      this.goToDelivery();
       return;
     }
 
@@ -362,7 +372,7 @@ export class Payment implements OnInit, OnDestroy {
         if (this.left) {
           this.error.set('No alcanzamos a preparar tu pedido para ese día. Elige otra fecha de entrega.');
         } else {
-          this.router.navigate(['/entrega']);
+          this.goToDelivery();
         }
       } else if (err instanceof OrderRejectedError && err.reason === 'coupon_invalid') {
         // El cupón dejó de servir (se agotó o venció): se quita y el total se actualiza.

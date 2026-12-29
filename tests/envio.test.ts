@@ -147,7 +147,14 @@ function open(server: Server, extra: { provide: unknown; useValue?: unknown; use
   const injector = Injector.create({
     providers: [
       { provide: SupabaseService, useValue: server },
-      { provide: Router, useValue: { navigate: (to: string[]) => (visited.push(to[0]), Promise.resolve(true)) } },
+      { provide: Router, useValue: {
+          navigate: (to: string[], extras?: { replaceUrl?: boolean }) => {
+            // Sin reemplazar, la flecha de «Entrega» volvería a Pago sin fin.
+            assert.equal(extras?.replaceUrl === true, to[0] === '/entrega');
+            visited.push(to[0]);
+            return Promise.resolve(true);
+          },
+        } },
       real(OrderService),
       real(CouponService),
       real(OrderStateService),
@@ -403,6 +410,7 @@ test('el envío anterior ya se pagó o se canceló: lo nuevo es otro pedido', as
     server.status = status;
     touch(state);
     await payment().placeOrder();
+    assert.equal(server.limited.includes('get_order_status'), touch === change);
     const ids = new Set(server.saved.map((o) => o['request_id']));
     assert.equal(ids.size, server.saved.length);
     return [server.saved.map((o) => o['delivery_time']), state.confirmedOrder()?.deliveryTime, state.confirmedOrder()?.recovered];
@@ -444,6 +452,23 @@ test('cambió la entrega y volvió con «Adelante» sin continuar: no se envía 
   state.setDeliveryDraft({ ...delivery, address: 'Calle 9 # 8-7' });
   payment();
   assert.deepEqual(visited, ['/entrega']);
+});
+
+test('lo mismo si volvió con el envío anterior todavía en curso', async () => {
+  const server = new Server();
+  server.network = ['lost', 'lost'];
+  const { state, payment, visited } = open(server);
+  fill(state);
+  const first = payment();
+  const sending = first.placeOrder();
+  first.ngOnDestroy();
+  state.setDeliveryDraft({ ...delivery, address: 'Calle 9 # 8-7' });
+  state.setShipping({ cost: 8000, label: 'Domicilio a Soledad', zone: 'soledad' });
+  const second = payment();
+  await sending;
+  await new Promise((resolve) => setImmediate(resolve));
+  await second.placeOrder();
+  assert.deepEqual([server.saved.length, visited], [0, ['/entrega']]);
 });
 
 test('sin las campañas no se quitan sus combos del pedido', async () => {

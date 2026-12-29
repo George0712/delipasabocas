@@ -105,6 +105,7 @@ export class OrderUnconfirmedError extends Error {
 }
 
 const CREATE_TIMEOUT_MS = 15000;
+const STATUS_TIMEOUT_MS = 8000;
 const CREATE_RETRY_MS = 1500;
 
 const ORDER_REJECTIONS = [
@@ -309,9 +310,9 @@ export class OrderService {
 
   /** Consulta pública del estado de un pedido por su número. */
   async getStatusByNumber(orderNumber: string): Promise<OrderTracking | null> {
-    const { data, error } = await this.supabase.client.rpc('get_order_status', {
-      p_order_number: normalizeOrderNumber(orderNumber),
-    });
+    const { data, error } = await this.supabase.client
+      .rpc('get_order_status', { p_order_number: normalizeOrderNumber(orderNumber) })
+      .abortSignal(AbortSignal.timeout(STATUS_TIMEOUT_MS));
 
     if (error) {
       throw new Error(error.message);
