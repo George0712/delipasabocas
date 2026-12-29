@@ -11,6 +11,7 @@ import {
   CART_KEY,
   forgetOpenOrder,
   forgetOrderDraft,
+  LastOrder,
   OrderDraft,
   readOpenOrder,
   readOrderDraft,
@@ -274,15 +275,24 @@ export class OrderStateService {
     this.save();
   }
 
-  /** Para saber si la selección del menú cambió. */
-  selectionKey(): string {
-    return JSON.stringify([Object.entries(this._cart()).sort(([a], [b]) => a.localeCompare(b)), this._fried()]);
+  /** Para saber si la selección del menú cambió, o si es igual a otra. */
+  selectionKey(cart = this._cart(), fried = this._fried()): string {
+    return JSON.stringify([Object.entries(cart).sort(([a], [b]) => a.localeCompare(b)), fried]);
   }
 
   /** Vacía la selección del catálogo sin tocar datos de entrega. */
   clearSelection(): void {
     this._cart.set({});
     this._fried.set(false);
+    this.saveCart();
+  }
+
+  /** Cambia todo lo elegido por lo de un pedido anterior. */
+  replaceSelection(last: LastOrder): void {
+    this.names = { ...last.names };
+    this._removed.set([]);
+    this._cart.set(last.cart);
+    this._fried.set(last.fried);
     this.saveCart();
   }
 

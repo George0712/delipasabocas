@@ -19,6 +19,7 @@ import { OrderLiveService } from '../../core/services/order-live.service';
 import { OrderService } from '../../core/services/order.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
 import { CopyField } from '../../shared/components/copy-field/copy-field';
+import { RepeatOrder } from '../../shared/components/repeat-order/repeat-order';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { formatFriendlyDate, formatStampCo, formatTime12, normalizeOrderNumber } from '../../shared/utils/format';
 import { findPendingPayment, forgetPendingPayment } from '../../shared/utils/pending-payments';
@@ -81,7 +82,7 @@ interface Step {
 @Component({
   selector: 'app-tracking',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CampaignGarland, CopyField, RouterLink, WhatsappButton],
+  imports: [CampaignGarland, CopyField, RepeatOrder, RouterLink, WhatsappButton],
   template: `
     <div class="app-shell app-page">
       <header class="app-flow-header">
@@ -137,6 +138,10 @@ interface Step {
               </div>
             }
           </section>
+
+          @if (t.status === 'delivered') {
+            <app-repeat-order class="mt-4 block empty:hidden" (repeated)="router.navigate(['/'])" />
+          }
 
           @if (payable(); as pending) {
             <a
@@ -278,7 +283,7 @@ export class Tracking {
   private readonly orderService = inject(OrderService);
   private readonly orderLive = inject(OrderLiveService);
   private readonly settings = inject(BusinessSettingsService);
-  private readonly router = inject(Router);
+  protected readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
   private readonly numberInput = viewChild<ElementRef<HTMLInputElement>>('numberInput');

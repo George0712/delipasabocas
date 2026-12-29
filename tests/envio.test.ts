@@ -21,6 +21,7 @@ import { ScreenRecoveryService } from '../src/app/core/services/screen-recovery.
 import { ShippingService } from '../src/app/core/services/shipping.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { OrderSubmission } from '../src/app/features/checkout/order-submission';
+import { readLastOrder } from '../src/app/shared/utils/order-draft';
 import { readPendingPayments } from '../src/app/shared/utils/pending-payments';
 import { removedNotice } from '../src/app/shared/utils/removed-notice';
 
@@ -616,6 +617,47 @@ test('un producto que dejó de venderse sale del pedido con aviso, también al v
   assert.deepEqual(reloaded.removed(), ['Combo 50']);
   reloaded.dismissRemoved();
   assert.deepEqual(open(server, catalog).state.removed(), []);
+});
+
+test('pedir lo mismo: a precios de hoy y con aviso de lo que ya no se vende', async () => {
+  const product = (id: string, name: string, price: number) => ({
+    id, name, price, category: 'party', units: 50, campaignId: null, available: true, description: '',
+  });
+  let menu: () => Promise<unknown> = () => Promise.resolve([product('p1', 'Combo 50', 50000), product('p2', 'Bandeja 25', 25000)]);
+  const catalog = [
+    { provide: ProductService, useValue: { getAvailable: () => menu() } },
+    { provide: CampaignService, useValue: { getForStorefront: () => Promise.resolve([]) } },
+    { provide: CampaignSkinService, useValue: { follow: () => undefined } },
+    { provide: CatalogService, useClass: CatalogService, deps: [] as [] },
+    { provide: CartService, useClass: CartService, deps: [] as [] },
+  ];
+  const server = new Server();
+  const first = open(server, catalog);
+  fill(first.state);
+  first.state.setItems([{ ...item, quantity: 2 }, { ...item, productId: 'p2', productName: 'Bandeja 25' }]);
+  await first.payment().placeOrder();
+  const last = readLastOrder();
+  assert.deepEqual(last?.cart, { p1: 2, p2: 1 });
+
+  // Vuelve otro día: subió el precio y la bandeja ya no está.
+  menu = () => Promise.resolve([product('p1', 'Combo 50', 60000), product('p3', 'Combo 100', 100000)]);
+  world['sessionStorage'] = memory();
+  const again = open(server, catalog);
+  const cart = again.injector.get(CartService);
+  assert.equal(await cart.repeat(last!), true);
+  assert.deepEqual([again.state.cart(), cart.total()], [{ p1: 2 }, 120000]);
+  assert.equal(removedNotice(again.state.removed()), 'Bandeja 25 ya no está disponible y lo quitamos.');
+
+  // Sin nada que repetir, o sin menú, el carrito se queda como estaba.
+  for (const other of [() => Promise.resolve([product('p3', 'Combo 100', 100000)]), () => Promise.reject(new Error('sin red'))]) {
+    menu = other;
+    world['sessionStorage'] = memory();
+    world['localStorage'] = memory();
+    const later = open(server, catalog);
+    later.state.setQuantity('p3', 1);
+    assert.equal(await later.injector.get(CartService).repeat(last!), false);
+    assert.deepEqual([later.state.cart(), later.state.removed()], [{ p3: 1 }, []]);
+  }
 });
 
 test('aviso de lo retirado: uno, varios o sin nombre', () => {

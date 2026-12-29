@@ -38,6 +38,7 @@ import { OrderService } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
 import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { ProductCard } from '../../shared/components/product-card/product-card';
+import { RepeatOrder } from '../../shared/components/repeat-order/repeat-order';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
@@ -69,6 +70,7 @@ const HERO_VISIBLE_RATIO = 0.2;
     RouterLink,
     CartNotice,
     ProductCard,
+    RepeatOrder,
     WhatsappButton,
     AppImg,
     CampaignArt,
@@ -128,6 +130,8 @@ const HERO_VISIBLE_RATIO = 0.2;
             </span>
             <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
           </a>
+        } @else {
+          <app-repeat-order class="mb-3 mt-2 block empty:hidden" (repeated)="openSheet()" />
         }
 
         <!-- Banners de campaña o hero fotográfico -->

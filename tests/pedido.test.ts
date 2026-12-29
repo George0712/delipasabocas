@@ -7,7 +7,7 @@ import { isShippingToConfirm } from '../src/app/core/models/shipping.model';
 import { OrderStateService } from '../src/app/core/services/order-state.service';
 import { normalizeOrderNumber } from '../src/app/shared/utils/format';
 import { isMissingScreen } from '../src/app/shared/utils/missing-screen';
-import { CART_KEY, readOrderDraft, readSavedCart } from '../src/app/shared/utils/order-draft';
+import { CART_KEY, readLastOrder, readOrderDraft, readSavedCart, writeLastOrder } from '../src/app/shared/utils/order-draft';
 import { colombianMobile } from '../src/app/shared/utils/phone';
 
 const store = new Map<string, string>();
@@ -134,6 +134,34 @@ test('si cierra la pestaña sin saber si el pedido quedó guardado, no crea otro
   back.endAttempt();
   store.clear();
   assert.notEqual(new OrderStateService().startAttempt(order).id, 'otro');
+});
+
+test('el último pedido se recuerda para repetirlo: productos, cantidades y nada del cliente', () => {
+  assert.equal(readLastOrder(), null);
+  const line = (productId: string | null, productName: string, quantity: number) => ({ ...item, productId, productName, quantity });
+  writeLastOrder([
+    line('p1', 'Combo 50 · 25 empanadas + 25 deditos', 2),
+    line('p2', 'Desayuno · Mixta · 12 und', 1),
+    line(null, 'Picadas fritas (100 und)', 1),
+  ]);
+  const last = readLastOrder();
+  assert.deepEqual(last, { cart: { p1: 2, p2: 1 }, names: { p1: 'Combo 50', p2: 'Mixta' }, fried: true });
+  assert.doesNotMatch([...phone.values()].join(), /Ana|300111|Calle|50000/);
+
+  // Cambia lo que había, y el aviso de lo retirado empieza de cero.
+  const state = new OrderStateService();
+  state.setQuantity('p3', 4, 'Bandeja');
+  state.removeUnavailable(['p3']);
+  state.setQuantity('p4', 1);
+  state.replaceSelection(last!);
+  assert.deepEqual([state.cart(), state.fried(), state.removed()], [{ p1: 2, p2: 1 }, true, []]);
+  assert.equal(state.selectionKey(), state.selectionKey({ p2: 1, p1: 2 }, true));
+  // También al cerrar la pestaña.
+  store.clear();
+  assert.deepEqual(new OrderStateService().cart(), { p1: 2, p2: 1 });
+
+  phone.forEach((_, key) => phone.set(key, '{"version":1,"cart":{"a":-1,"b":"x"}}'));
+  assert.equal(readLastOrder(), null);
 });
 
 test('un carrito guardado dañado no rompe la tienda ni pide cantidades imposibles', () => {

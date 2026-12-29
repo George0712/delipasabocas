@@ -1,6 +1,7 @@
 import type { AppliedCoupon, DeliveryInfo } from '../../core/services/order-state.service';
 import type { Order, OrderItem, PaymentMethod } from '../../core/models/order.model';
 import { environment } from '../../../environments/environment';
+import { isFryServiceItem } from './format';
 
 /**
  * El pedido que se está armando, guardado mientras la pestaña siga abierta.
@@ -107,13 +108,59 @@ export function readSavedCart(now = Date.now()): SavedCart | null {
     ) {
       return null;
     }
-    const lines = Object.entries(raw.cart)
-      .filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)
-      .map(([id, quantity]) => [id, Math.min(quantity, environment.business.maxPerProduct)]);
-    const names = Object.entries(raw.names ?? {}).filter(([, name]) => typeof name === 'string');
-    return { cart: Object.fromEntries(lines), names: Object.fromEntries(names), savedAt: raw.savedAt };
+    return { ...validLines(raw.cart, raw.names), savedAt: raw.savedAt };
   } catch {
     return null;
+  }
+}
+
+/** Solo cantidades posibles, por si lo guardado está dañado. */
+function validLines(cart: object, names: unknown): Pick<SavedCart, 'cart' | 'names'> {
+  const lines = Object.entries(cart)
+    .filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)
+    .map(([id, quantity]) => [id, Math.min(quantity, environment.business.maxPerProduct)]);
+  const known = Object.entries(names ?? {}).filter(([, name]) => typeof name === 'string');
+  return { cart: Object.fromEntries(lines), names: Object.fromEntries(known) };
+}
+
+/** El último pedido de este celular, para repetirlo: solo productos, cantidades y si iban fritos. */
+export interface LastOrder {
+  cart: Record<string, number>;
+  names: Record<string, string>;
+  fried: boolean;
+}
+
+const LAST_KEY = 'delisana.last-order';
+
+export function readLastOrder(): LastOrder | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LAST_KEY) ?? 'null') as
+      | { version?: unknown; cart?: unknown; names?: unknown; fried?: unknown }
+      | null;
+    if (raw?.version !== VERSION || !raw.cart || typeof raw.cart !== 'object') {
+      return null;
+    }
+    const lines = validLines(raw.cart, raw.names);
+    return Object.keys(lines.cart).length > 0 ? { ...lines, fried: raw.fried === true } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function writeLastOrder(items: OrderItem[]): void {
+  const products = items.filter((item) => item.productId);
+  const last: LastOrder = {
+    cart: Object.fromEntries(products.map((item) => [item.productId, item.quantity])),
+    // El nombre del pedido trae la línea y la descripción: «Desayuno · Mixta · 12 empanadas».
+    names: Object.fromEntries(
+      products.map((item) => [item.productId, item.productName.replace(/^Desayuno · /, '').split(' · ')[0]]),
+    ),
+    fried: items.some((item) => isFryServiceItem(item)),
+  };
+  try {
+    localStorage.setItem(LAST_KEY, JSON.stringify({ version: VERSION, ...last }));
+  } catch {
+    /* Almacenamiento no disponible (modo privado): se omite. */
   }
 }
 

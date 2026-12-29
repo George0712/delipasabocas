@@ -13,6 +13,7 @@ import { ConfirmedOrder, DeliveryInfo, isSameRequest, OrderStateService } from '
 import { ShippingService } from '../../core/services/shipping.service';
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
 import { isFryServiceItem } from '../../shared/utils/format';
+import { writeLastOrder } from '../../shared/utils/order-draft';
 import { savePendingPayment } from '../../shared/utils/pending-payments';
 import { colombianMobile } from '../../shared/utils/phone';
 
@@ -302,6 +303,7 @@ export class OrderSubmission implements OnDestroy {
       keptPrevious: extra.keptPrevious,
     };
     savePendingPayment(confirmed);
+    writeLastOrder(order.items);
     this.orderState.setConfirmedOrder({ ...confirmed, customerName: order.customerName, ...extra });
     // Si se envió desde otra pestaña, lo de esta que no iba en él sigue en el carrito.
     const ordered = Object.fromEntries(order.items.map((item) => [item.productId ?? '', item.quantity]));

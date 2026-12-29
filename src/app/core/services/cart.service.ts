@@ -7,6 +7,7 @@ import { Product } from '../models/product.model';
 import { BusinessSettingsService } from './business-settings.service';
 import { CatalogService } from './catalog.service';
 import { OrderStateService } from './order-state.service';
+import { LastOrder } from '../../shared/utils/order-draft';
 
 export interface CartLine {
   product: Product;
@@ -104,6 +105,21 @@ export class CartService {
     if (gone.length > 0) {
       this.orderState.removeUnavailable(gone);
     }
+  }
+
+  /**
+   * Pone lo de un pedido anterior, a los precios de hoy; lo que ya no se vende
+   * queda anotado para avisar. `false` si no se pudo traer el menú o de aquello
+   * ya no se vende nada: el carrito se queda como estaba.
+   */
+  async repeat(last: LastOrder): Promise<boolean> {
+    await this.catalog.load();
+    if (this.catalog.isIncomplete() || !this.catalog.products().some((p) => last.cart[p.id])) {
+      return false;
+    }
+    this.orderState.replaceSelection(last);
+    this.dropUnavailable();
+    return true;
   }
 
   /** Convierte la selección en items del pedido y los guarda en el estado. */
