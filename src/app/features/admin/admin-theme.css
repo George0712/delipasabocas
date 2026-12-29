@@ -1023,13 +1023,15 @@ button.adm-cell:active,
 }
 
 .adm-link,
-.adm-quick {
+.adm-quick,
+.adm-sheet-bar .adm-btn {
   position: relative;
 }
 
 /* Se tocan en unos 44 px aunque se vean más pequeños. */
 .adm-link::after,
-.adm-quick::after {
+.adm-quick::after,
+.adm-sheet-bar .adm-btn::after {
   content: '';
   position: absolute;
   inset: -12px -8px;
@@ -1037,6 +1039,10 @@ button.adm-cell:active,
 
 .adm-quick::after {
   inset: -3px;
+}
+
+.adm-sheet-bar .adm-btn::after {
+  inset: -4px 0;
 }
 
 .adm-link {
@@ -1638,6 +1644,21 @@ html.adm-sheet-open {
   color: var(--adm-text-2);
 }
 
+/* Con «Deshacer», el aviso al cliente baja a su propia fila. */
+.adm-toast-undo {
+  flex-wrap: wrap;
+}
+
+.adm-toast-undo .adm-btn,
+.adm-toast-undo .adm-toast-close {
+  height: 44px;
+}
+
+.adm-toast-undo .adm-btn-whatsapp {
+  order: 1;
+  flex: 1 0 100%;
+}
+
 @keyframes adm-toast-in {
   from {
     opacity: 0;
@@ -2059,6 +2080,14 @@ html.adm-sheet-open {
   min-width: 26px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+
+/* Lista de cocina: la cantidad se lee de lejos. */
+.adm-kitchen-qty {
+  min-width: 40px;
+  font: 700 26px/1.1 var(--adm-font-round);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
 }
 
 /* Deslizar para pasar al siguiente estado. */

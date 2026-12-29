@@ -14,12 +14,14 @@ import { DashboardMetrics, ORDER_STATUS_LABELS } from '../../../core/models/orde
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { OrderService } from '../../../core/services/order.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
-import { formatCop } from '../../../shared/utils/format';
+import { formatCop, formatFriendlyDate } from '../../../shared/utils/format';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmPushCard } from '../shared/adm-push-card';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
+import { kitchenList, kitchenUnits, toCook, unitsLabel } from '../shared/kitchen-list';
 import { addDaysIso, OrderView, shortDay, STATUS_TONES, todayIso, toOrderView } from '../shared/order-view';
+import { KitchenSheet } from './kitchen-sheet';
 
 interface TodoTile {
   key: string;
@@ -48,7 +50,7 @@ let lastMetrics: DashboardMetrics | null = null;
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, RouterLink, AdmBar, AdmIcon, AdmPushCard, AdmSpinner],
+  imports: [CopPipe, RouterLink, AdmBar, AdmIcon, AdmPushCard, AdmSpinner, KitchenSheet],
   template: `
     <adm-bar [heading]="greeting()" [eyebrow]="dateLabel()" [detail]="summary()" />
 
@@ -102,6 +104,16 @@ let lastMetrics: DashboardMetrics | null = null;
             </div>
           } @else {
             <div class="adm-group">
+              @if (todayToCook(); as units) {
+                <button type="button" class="adm-cell adm-cell-icon" (click)="kitchenDay.set(todayDate())">
+                  <span class="adm-glyph adm-tone-accent"><adm-icon name="pot" /></span>
+                  <span class="adm-cell-main">
+                    <span class="adm-cell-title font-semibold">Para preparar hoy</span>
+                    <span class="adm-cell-sub">{{ units }}</span>
+                  </span>
+                  <adm-icon name="chevron" class="adm-chevron" />
+                </button>
+              }
               @for (view of today(); track view.order.id) {
                 <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
                   <span class="adm-when" [class.adm-when-late]="view.urgency === 'late'">
@@ -128,7 +140,7 @@ let lastMetrics: DashboardMetrics | null = null;
           </div>
           @if (!store.loaded()) {
             <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
-          } @else if (upcoming().length === 0) {
+          } @else if (days().length === 0) {
             <div class="adm-group">
               <div class="adm-empty">
                 <adm-icon name="clock" />
@@ -138,23 +150,18 @@ let lastMetrics: DashboardMetrics | null = null;
             </div>
           } @else {
             <div class="adm-group">
-              @for (view of upcoming(); track view.order.id) {
-                <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
-                  <span class="adm-when">
-                    {{ shortDay(view.dateIso) }}
-                    <small>{{ view.timeLabel || 'Sin hora' }}</small>
-                  </span>
+              @for (day of days(); track day.iso) {
+                <button type="button" class="adm-cell" (click)="kitchenDay.set(day.iso)">
                   <span class="adm-cell-main">
-                    <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
-                    <span class="adm-cell-sub">{{ view.prepSummary || '#' + view.number }}</span>
-                    <span class="adm-cell-sub adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                    <span class="adm-cell-title font-semibold">{{ day.label }}</span>
+                    <span class="adm-cell-sub">{{ day.orders }} {{ day.orders === 1 ? 'pedido' : 'pedidos' }}@if (day.units) { · {{ day.units }}}</span>
                   </span>
                   <adm-icon name="chevron" class="adm-chevron" />
-                </a>
+                </button>
               }
             </div>
-            @if (upcomingUnits() > 0) {
-              <p class="adm-group-foot">Producción de la semana: {{ upcomingUnits() }} unidades.</p>
+            @if (weekUnits(); as units) {
+              <p class="adm-group-foot">Producción de la semana (unidades): {{ units }}.</p>
             }
           }
         </section>
@@ -274,6 +281,10 @@ let lastMetrics: DashboardMetrics | null = null;
         </div>
       }
     </div>
+
+    @if (kitchen(); as list) {
+      <app-kitchen-sheet [list]="list" (closed)="kitchenDay.set(null)" />
+    }
   `,
 })
 export class Dashboard implements OnInit {
@@ -310,12 +321,26 @@ export class Dashboard implements OnInit {
     return this.views().filter((v) => v.dateIso > today && v.dateIso <= limit);
   });
 
-  readonly upcoming = computed(() => this.week().slice(0, 8));
-
-  /** Toda la semana, no solo los 8 que caben en la lista. */
-  readonly upcomingUnits = computed(() =>
-    this.week().reduce((acc, v) => acc + v.partyUnits + v.breakfastUnits, 0),
+  /** Los próximos días con pedidos, cada uno con lo que hay que preparar. */
+  readonly days = computed(() =>
+    [...new Set(this.week().map((v) => v.dateIso))].map((iso) => {
+      const views = this.week().filter((v) => v.dateIso === iso);
+      return { iso, label: formatFriendlyDate(iso), orders: views.length, units: this.unitsToCook(views) };
+    }),
   );
+
+  /** Lo confirmado aparte de lo que está por pagar: así no se cocina de más. */
+  readonly weekUnits = computed(() => this.unitsToCook(this.week()));
+
+  readonly todayDate = computed(() => (this.now(), todayIso()));
+  readonly todayToCook = computed(() => this.unitsToCook(this.today()));
+
+  /** Día abierto en la lista de cocina. */
+  readonly kitchenDay = signal<string | null>(null);
+  readonly kitchen = computed(() => {
+    const day = this.kitchenDay();
+    return day ? kitchenList(this.views(), day, todayIso()) : null;
+  });
 
   readonly tiles = computed<TodoTile[]>(() => {
     const c = this.store.counts();
@@ -449,6 +474,12 @@ export class Dashboard implements OnInit {
   }
 
   readonly shortDay = shortDay;
+
+  /** "400 confirmadas · 400 por pagar", o vacío si no queda nada por preparar. */
+  private unitsToCook(views: OrderView[]): string {
+    const units = kitchenUnits(toCook(views));
+    return units.confirmed + units.unpaid > 0 ? unitsLabel(units) : '';
+  }
 
   /** $185.000 → "185 mil"; $1.250.000 → "1,3 M". */
   compact(value: number): string {

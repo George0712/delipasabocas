@@ -3,7 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Order, OrderStatus } from '../models/order.model';
 import { AdminOrderNotifyService } from './admin-order-notify.service';
 import { AuthService } from './auth.service';
-import { DeliveryChange, NotAdminError, OrderChangedError, OrderService } from './order.service';
+import { DeliveryChange, NotAdminError, OrderService } from './order.service';
 
 /** Al volver al panel tras este tiempo se recarga (el tiempo real se corta en segundo plano). */
 const STALE_AFTER_MS = 30_000;
@@ -263,24 +263,34 @@ export class AdminOrdersStore {
     }
     const id = order.id;
     await this.write(() => this.orderService.updateStatus(id, status, order.status));
-    this.orders.update((list) =>
-      list.map((o) =>
-        o.id === order.id
-          ? { ...o, status, paymentValidated: o.paymentValidated || status === 'payment_validated' }
-          : o,
-      ),
-    );
-    // Una carga que leyó antes de este cambio pisaría el estado nuevo al terminar.
-    if (this.inFlight) {
-      this.reloadQueued = true;
-    }
+    this.showStatus(id, status, order.paymentValidated || status === 'payment_validated');
     // Los totales del historial vienen del servidor: se actualizan al terminar un pedido.
     if (status === 'delivered' || status === 'cancelled') {
       void this.load(true);
     }
   }
 
-  /** Corrige dirección y domicilio; espera la lista con los valores del servidor. */
+  /** Deshace un cambio de estado: el pedido vuelve a como estaba en `before`. */
+  async undoStatus(before: Order, applied: OrderStatus): Promise<void> {
+    if (!before.id) {
+      return;
+    }
+    await this.write(() => this.orderService.undoStatus(before, applied));
+    this.showStatus(before.id, before.status, before.status !== 'pending_payment' && before.paymentValidated);
+    if (applied === 'delivered') {
+      void this.load(true);
+    }
+  }
+
+  private showStatus(id: string, status: OrderStatus, paymentValidated: boolean | undefined): void {
+    this.orders.update((list) => list.map((o) => (o.id === id ? { ...o, status, paymentValidated } : o)));
+    // Una carga que leyó antes de este cambio pisaría el estado nuevo al terminar.
+    if (this.inFlight) {
+      this.reloadQueued = true;
+    }
+  }
+
+  /** Cambia fecha, dirección o domicilio; espera la lista con los valores del servidor. */
   async setDelivery(order: Order, change: DeliveryChange): Promise<void> {
     await this.write(() => this.orderService.updateDelivery(order, change));
     await this.reload(order);
@@ -309,17 +319,16 @@ export class AdminOrdersStore {
     }
   }
 
-  /** Marca el panel como ocupado mientras guarda y recarga si el pedido había cambiado. */
+  /** Marca el panel como ocupado mientras guarda y recarga si algo falló. */
   private async write(action: () => Promise<void>): Promise<void> {
     this.writes += 1;
     this.lastWriteAt = Date.now();
     try {
       await action();
     } catch (err) {
-      if (err instanceof OrderChangedError) {
-        // Se trae el estado real para que la tarjeta deje de estar desactualizada.
-        void this.load(true);
-      }
+      // El pedido había cambiado, o sin señal pudo guardarse sin que llegara la
+      // respuesta: se trae el estado real.
+      void this.load(true);
       throw err;
     } finally {
       this.writes -= 1;

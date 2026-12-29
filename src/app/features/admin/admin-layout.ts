@@ -160,6 +160,9 @@ export class AdminLayout {
     effect(() => {
       const theme = this.theme.theme();
       root.dataset['admTheme'] = theme;
+      // La del arranque (index.html) sigue puesta en el login al cerrar sesión.
+      root.classList.toggle('adm-boot-dark', theme === 'dark');
+      root.classList.toggle('adm-boot', theme === 'light');
       themeColor?.setAttribute('content', ADMIN_THEME_COLOR[theme]);
     });
 

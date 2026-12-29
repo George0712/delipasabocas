@@ -160,11 +160,23 @@ export function balanceMessage(view: Pick<OrderView, 'firstName' | 'number' | 'b
   return `${hi} De tu pedido #${view.number} en DelisAna está pendiente el domicilio: ${formatCop(view.balance)}. Puedes transferirlo a la misma cuenta y enviarnos el comprobante por aquí.`;
 }
 
-/** Aviso al cliente después de corregir la dirección o el domicilio. */
-export function deliveryChangeMessage(view: OrderView, previousTotal: number): string {
+/** Cierra la frase con un solo punto: "a. m." ya trae el suyo. */
+export function endSentence(text: string): string {
+  return text.endsWith('.') ? text : `${text}.`;
+}
+
+/** Aviso al cliente después de cambiar el día o la hora de entrega. */
+export function rescheduleMessage(view: Pick<OrderView, 'firstName' | 'number' | 'deliveryPhrase'>): string {
+  const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
+  return `${hi} Tu pedido #${view.number} quedó para ${endSentence(view.deliveryPhrase)} Puedes seguirlo aquí: ${trackingUrl(view.number)}`;
+}
+
+/** Aviso al cliente después de corregir la dirección o el domicilio (y quizá también la fecha). */
+export function deliveryChangeMessage(view: OrderView, previousTotal: number, rescheduled = false): string {
   const { order } = view;
   const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
-  const intro = `${hi} Verificamos la dirección de tu pedido #${view.number}: ${order.address}.`;
+  const when = rescheduled ? ` La entrega queda para ${endSentence(view.deliveryPhrase)}` : '';
+  const intro = `${hi} Verificamos la dirección de tu pedido #${view.number}: ${order.address}.${when}`;
   const cost = `El domicilio ${order.shippingCost > 0 ? `cuesta ${formatCop(order.shippingCost)}` : 'es gratis'}`;
   const difference = order.total - previousTotal;
   if (difference === 0) {
@@ -253,7 +265,8 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     )}`,
     shippingToConfirm: !!order.shippingReview || isShippingToConfirm(order.shippingLabel),
     paymentLabel,
-    paid: !!order.paymentValidated || (order.status !== 'pending_payment' && order.status !== 'cancelled'),
+    // Manda el estado: mientras esté «Pendiente pago» no se cocina ni se da por cobrado.
+    paid: order.status === 'cancelled' ? !!order.paymentValidated : order.status !== 'pending_payment',
     balance: 0,
     amountPaid: 0,
     refund: 0,
@@ -268,6 +281,11 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     view.balance > 0 ? balanceMessage(view) : customerMessage(view, order.status, order.total),
   );
   return view;
+}
+
+/** "2× Combo 50 · 1× Bandeja de queso". */
+export function itemsLine(view: OrderView): string {
+  return view.lines.map(({ item }) => `${item.quantity}× ${item.productName}`).join(' · ');
 }
 
 /** "hoy a las 3:00 p. m." · "mañana" · "el lunes 8 de diciembre a las 7:30 a. m.". */

@@ -90,11 +90,26 @@ export class MissingMigrationError extends Error {
   }
 }
 
-/** Corrección de la entrega de un pedido. `shipping` es el valor antes del cupón. */
+/** Columnas del pedido y su valor, como están en la base. */
+type OrderColumns = Record<string, string | number | null>;
+
+/** Solo las filas que tienen esos valores. */
+function where<Q extends { filter(column: string, operator: string, value: unknown): unknown }>(
+  query: Q,
+  columns: OrderColumns,
+): Q {
+  return Object.entries(columns).reduce(
+    (q, [column, value]) => q.filter(column, value === null ? 'is' : 'eq', value) as Q,
+    query,
+  );
+}
+
+/** Cambios en la entrega de un pedido; null en lo que se queda como estaba. */
 export interface DeliveryChange {
-  address: string;
-  shipping: number;
-  label: string;
+  /** Día (YYYY-MM-DD) y hora (HH:mm). */
+  when: { date: string; time: string } | null;
+  /** `shipping` es el valor antes del cupón. */
+  place: { address: string; shipping: number; label: string } | null;
 }
 
 /** No hubo respuesta: el pedido pudo quedar guardado o no. Reenviarlo no lo duplica. */
@@ -371,18 +386,72 @@ export class OrderService {
   }
 
   /**
-   * Corrige la dirección y el domicilio. Solo si el pedido sigue con el
-   * estado y el total que se veían en pantalla.
+   * Deshace un cambio de estado: el pedido vuelve a como estaba en `before`,
+   * solo si nadie lo ha movido desde entonces.
    */
-  async updateDelivery(order: Order, change: DeliveryChange): Promise<void> {
-    await this.adminWrite('admin_set_order_delivery', {
-      p_order: order.id,
-      p_address: change.address,
-      p_shipping: change.shipping,
-      p_label: change.label,
-      p_from: order.status,
-      p_total: order.total,
-    });
+  async undoStatus(before: Order, applied: OrderStatus): Promise<void> {
+    await this.patchOrder(before, { status: applied, total: before.total }, { status: before.status });
+    // Aunque el pago ya figure confirmado: pudo quedar así de un «Deshacer» a medias.
+    if (before.status === 'pending_payment') {
+      const { error } = await this.supabase.client
+        .from('payments')
+        .update({ validated: false, validated_at: null })
+        .eq('order_id', before.id);
+      if (error) {
+        throw new Error(error.message);
+      }
+    }
+  }
+
+  /**
+   * Cambia columnas del pedido solo si sigue como se veía en pantalla (`seen`).
+   * Si ya quedó así (se guardó, pero se perdió la respuesta), repetirlo no es un error.
+   */
+  private async patchOrder(order: Order, seen: OrderColumns, changes: OrderColumns): Promise<void> {
+    const orders = () => this.supabase.client.from('orders');
+    const saved = await where(orders().update(changes).eq('id', order.id), seen).select('id');
+    if (saved.error) {
+      throw new Error(saved.error.message);
+    }
+    if (saved.data.length > 0) {
+      return;
+    }
+    const current = await where(orders().select('id').eq('id', order.id), { ...seen, ...changes });
+    if (current.error) {
+      throw new Error(current.error.message);
+    }
+    if (current.data.length === 0) {
+      throw new OrderChangedError();
+    }
+  }
+
+  /**
+   * Cambia cuándo y a dónde se entrega. Solo si el pedido sigue con el
+   * estado, el total y la fecha que se veían en pantalla.
+   */
+  async updateDelivery(order: Order, { when, place }: DeliveryChange): Promise<void> {
+    if (when) {
+      await this.patchOrder(
+        order,
+        {
+          status: order.status,
+          total: order.total,
+          delivery_date: order.deliveryDate,
+          delivery_time: order.deliveryTime,
+        },
+        { delivery_date: when.date, delivery_time: when.time },
+      );
+    }
+    if (place) {
+      await this.adminWrite('admin_set_order_delivery', {
+        p_order: order.id,
+        p_address: place.address,
+        p_shipping: place.shipping,
+        p_label: place.label,
+        p_from: order.status,
+        p_total: order.total,
+      });
+    }
   }
 
   /** El saldo del pedido ya se cobró (o se devolvió). */

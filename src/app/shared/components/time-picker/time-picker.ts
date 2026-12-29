@@ -9,6 +9,7 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 import { DialogFocus } from '../../directives/dialog-focus';
+import { DELIVERY_SLOTS } from '../../utils/delivery-slots';
 import { formatTime12 } from '../../utils/format';
 
 interface TimeSlot {
@@ -22,10 +23,6 @@ interface SlotGroup {
   slots: TimeSlot[];
 }
 
-/** Franja de entregas: de 7:00 a. m. a 8:00 p. m., cada 30 minutos. */
-const FIRST_SLOT_MINUTES = 7 * 60;
-const LAST_SLOT_MINUTES = 20 * 60;
-const SLOT_STEP_MINUTES = 30;
 
 @Component({
   selector: 'app-time-picker',
@@ -130,8 +127,9 @@ export class TimePicker implements ControlValueAccessor {
       { label: 'Noche', slots: [] },
     ];
 
-    for (let t = FIRST_SLOT_MINUTES; t <= LAST_SLOT_MINUTES; t += SLOT_STEP_MINUTES) {
-      const value = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+    for (const value of DELIVERY_SLOTS) {
+      const [h, m] = value.split(':').map(Number);
+      const t = h * 60 + m;
       const slot: TimeSlot = {
         value,
         label: formatTime12(value).replace(/ [ap]\. m\./, ''),

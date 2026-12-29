@@ -25,6 +25,26 @@
     <meta property="og:image:alt" content="Picada de empanadas, deditos, bolitas de carne y ojitos de buey" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="theme-color" content="#f6f0e7" />
+    <!-- Panel: el fondo de su tema desde el primer cuadro (admin-theme.css llega después). Mismos colores que ADMIN_THEME_COLOR. -->
+    <style>
+      html.adm-boot body {
+        background-color: #f2f2f7;
+      }
+      html.adm-boot-dark body {
+        background-color: #000;
+      }
+    </style>
+    <script>
+      if (/^\/admin(\/|$)/.test(location.pathname)) {
+        let choice = null;
+        try {
+          choice = localStorage.getItem('dp-admin-theme');
+        } catch {}
+        const dark = choice === 'dark' || (choice !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
+        document.documentElement.classList.add(dark ? 'adm-boot-dark' : 'adm-boot');
+        document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#f2f2f7';
+      }
+    </script>
     <!-- Ruta de la hoja del panel: scripts/hash-admin-css.mjs le pone el hash al compilar. -->
     <meta name="admin-styles" content="/admin.css" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
