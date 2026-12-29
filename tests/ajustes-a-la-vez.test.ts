@@ -6,6 +6,7 @@ import { EMPTY } from 'rxjs';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { mapBusinessSettingsRow } from '../src/app/core/models/business-settings.model';
 import { AdminOrdersStore } from '../src/app/core/services/admin-orders.store';
 import { AdminPushService } from '../src/app/core/services/admin-push.service';
 import { AdminThemeService } from '../src/app/core/services/admin-theme.service';
@@ -19,8 +20,8 @@ const row = (): Row => ({
   fry_price_per_100: 5000, closed_dates: [], updated_at: '',
 });
 
-async function twoPhones() {
-  const base = new Base({ business_settings: [row()] });
+async function twoPhones(changes: Row = {}) {
+  const base = new Base({ business_settings: [{ ...row(), ...changes }] });
   const open = () =>
     openScreen(base, Settings, [
       { provide: Router, useValue: { events: EMPTY, getCurrentNavigation: () => null } },
@@ -34,8 +35,9 @@ async function twoPhones() {
 }
 
 function type(screen: Settings, control: string, value: unknown): void {
-  screen.form.get(control)?.setValue(value);
+  // En este orden, como al escribir en el campo.
   screen.form.get(control)?.markAsDirty();
+  screen.form.get(control)?.setValue(value);
 }
 
 test('guardar las fritas no devuelve el Nequi que cambió otra persona', async () => {
@@ -86,4 +88,30 @@ test('al volver a la app se trae lo nuevo sin pisar lo que está a medias', asyn
   assert.equal(asked[1].title, 'Otra persona cambió el domicilio a Soledad');
   assert.equal(saved['shipping_soledad_cost'], 9000);
   assert.deepEqual(saved['closed_dates'], ['2099-01-01', '2099-02-02']);
+});
+
+test('un WhatsApp guardado que no sirve no impide cambiar lo demás', async () => {
+  const base = await twoPhones({ whatsapp_number: '12345' });
+  type(base.a, 'payments.nequi', '3105556666');
+  answerWith('Guardar');
+  await base.a.save();
+  assert.deepEqual([base.saved['nequi'], base.saved['whatsapp_number']], ['3105556666', '12345']);
+  // Al tocarlo sí se exige uno bueno.
+  type(base.a, 'contact.whatsappNumber', '1234');
+  assert.equal(base.a.form.invalid, true);
+});
+
+test('WhatsApp: el 57 se agrega solo y no se acepta lo que no es un celular colombiano', async () => {
+  const { base, saved, a } = await twoPhones();
+  for (const wrong of ['', '300123456', '6053331122', '13055551234']) {
+    type(a, 'contact.whatsappNumber', wrong);
+    await a.save();
+    assert.equal(base.writes.length, 0, wrong);
+  }
+  type(a, 'contact.whatsappNumber', '310 555 6666');
+  answerWith('Guardar');
+  await a.save();
+  assert.equal(saved['whatsapp_number'], '573105556666');
+  // Uno que ya estaba guardado sin el 57 también sirve para los enlaces.
+  assert.equal(mapBusinessSettingsRow({ ...saved, whatsapp_number: '3105556666' } as never).whatsappNumber, '573105556666');
 });

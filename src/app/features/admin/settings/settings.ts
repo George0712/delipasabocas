@@ -8,7 +8,7 @@ import {
   signal,
 } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 
 import { environment } from '../../../../environments/environment';
@@ -29,6 +29,7 @@ import {
   upcomingClosedDates,
 } from '../../../shared/utils/delivery-dates';
 import { formatCop, formatFriendlyDate } from '../../../shared/utils/format';
+import { colombianMobile } from '../../../shared/utils/phone';
 import { admAsk } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
@@ -158,10 +159,10 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
             <div formGroupName="contact" class="adm-group">
               <label class="adm-cell">
                 <span class="adm-field-label">WhatsApp</span>
-                <input type="tel" formControlName="whatsappNumber" placeholder="573001234567" class="adm-field" />
+                <input type="tel" formControlName="whatsappNumber" placeholder="300 123 4567" class="adm-field" />
               </label>
             </div>
-            <p class="adm-group-foot">Código de país y celular, sin espacios ni el signo +.</p>
+            <p class="adm-group-foot">El celular donde te escriben tus clientes. El 57 se agrega solo.</p>
           }
 
           @case ('payments') {
@@ -312,7 +313,11 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
           }
         }
         @if (form.dirty && form.invalid) {
-          <p class="adm-form-error">Revisa los datos: falta alguno o no es válido.</p>
+          <p class="adm-form-error">
+            {{ form.controls.contact.invalid
+              ? 'El WhatsApp debe ser un celular colombiano: 10 números que empiezan por 3.'
+              : 'Revisa los datos: falta alguno o no es válido.' }}
+          </p>
         }
       </div>
     }
@@ -353,7 +358,9 @@ export class Settings implements OnInit {
 
   readonly form = this.fb.nonNullable.group({
     contact: this.fb.nonNullable.group({
-      whatsappNumber: ['', [Validators.required, Validators.minLength(10)]],
+      // Uno ya guardado que no sirve no impide cambiar lo demás: solo se exige al escribirlo.
+      whatsappNumber: ['', (control: AbstractControl<string>) =>
+        colombianMobile(control.value) || (control.pristine && control.value) ? null : { notMobile: true }],
     }),
     payments: this.fb.nonNullable.group({
       nequi: ['', [Validators.required, Validators.minLength(10)]],

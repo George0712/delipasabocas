@@ -1,4 +1,5 @@
 import { environment } from '../../../environments/environment';
+import { whatsappDigits } from '../../shared/utils/phone';
 import { FryingConfig } from './frying.model';
 import { ShippingConfig } from './shipping.model';
 
@@ -40,7 +41,7 @@ export function settingsColumns({ shipping, frying, ...settings }: BusinessSetti
     nequi: settings.nequi.trim(),
     bancolombia_account: settings.bancolombiaAccount.trim(),
     bancolombia_holder: settings.bancolombiaHolder.trim(),
-    whatsapp_number: settings.whatsappNumber.replace(/\D/g, ''),
+    whatsapp_number: whatsappDigits(settings.whatsappNumber),
     shipping_origin_lat: shipping.origin.lat,
     shipping_origin_lng: shipping.origin.lng,
     shipping_origin_label: shipping.origin.label.trim(),
@@ -72,7 +73,8 @@ export function mapBusinessSettingsRow(row: BusinessSettingsRow): BusinessSettin
     nequi: row.nequi,
     bancolombiaAccount: row.bancolombia_account,
     bancolombiaHolder: row.bancolombia_holder,
-    whatsappNumber: row.whatsapp_number,
+    // Los enlaces de WhatsApp lo piden con el 57, también si se guardó sin él.
+    whatsappNumber: whatsappDigits(row.whatsapp_number),
     shipping: {
       origin: {
         lat: Number(row.shipping_origin_lat),
