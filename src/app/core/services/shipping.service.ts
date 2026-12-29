@@ -6,7 +6,7 @@ import {
   ShippingZone,
 } from '../models/shipping.model';
 import { placeAfterComma, streetName } from '../../shared/utils/address-index';
-import { AddressSearchService, withTimeout } from './address-search.service';
+import { AddressSearchService } from './address-search.service';
 import { BusinessSettingsService } from './business-settings.service';
 
 interface NominatimPlace {
@@ -17,6 +17,7 @@ interface NominatimPlace {
 }
 
 type LatLng = { lat: number; lng: number };
+type Located = { point: LatLng; town: string | null };
 
 /** "Calle 10 #9-39": la calle 10 cruza con la carrera 9. */
 export interface StreetCrossing {
@@ -29,7 +30,10 @@ const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
 const NEAR_MALAMBO_KM = 8;
 /** Dos tramos que se acercan menos que esto se cruzan (los nodos del mapa coinciden). */
 const CROSSING_TOLERANCE_KM = 0.03;
-const GEOCODE_TIMEOUT_MS = 8000;
+/** El mapa se consulta varias veces seguidas: este es el tope de todas juntas. */
+const MAP_TIMEOUT_MS = 4500;
+/** Un poco más, por si con el barrio alcanza sin el mapa. Después no se hace esperar al cliente. */
+const LOCATE_TIMEOUT_MS = 5000;
 
 /** Tipos de vía y con cuál se cruzan en la nomenclatura colombiana. */
 const STREET_TYPES: { pattern: RegExp; name: string; cross: string }[] = [
@@ -121,9 +125,13 @@ export class ShippingService {
 
     // El municipio escrito manda; si no, el de donde se encontró la dirección.
     const written = this.matchCityHint(normalized);
-    const located = await this.locate(address, normalized);
+    const { located, late } = await this.locateInTime(address, normalized);
     if (located) {
       return this.quoteAt(located.point, written?.label ?? located.town ?? '');
+    }
+    if (late && (!written || written.zone === 'malambo')) {
+      // Pudo caer en la zona gratis: el valor lo confirma el negocio.
+      return this.unknownQuote();
     }
     if (written) {
       // Sin ubicarla no se sabe si cae en la zona gratis: tarifa del municipio.
@@ -202,20 +210,37 @@ export class ShippingService {
     );
   }
 
+  /** Ubica la dirección sin pasar del tope; `late` si se acabó el tiempo. Lo que llegue después no cuenta. */
+  private async locateInTime(address: string, normalized: string): Promise<{ located: Located | null; late: boolean }> {
+    const map = new AbortController();
+    const mapTimer = setTimeout(() => map.abort(), MAP_TIMEOUT_MS);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const located = await Promise.race([
+        this.locate(address, normalized, map.signal),
+        new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), LOCATE_TIMEOUT_MS))),
+      ]);
+      return { located, late: map.signal.aborted };
+    } finally {
+      clearTimeout(mapTimer);
+      clearTimeout(timer);
+    }
+  }
+
   /**
    * Ubica la dirección. Si no nombra otro municipio se busca en Malambo:
    * casi todos los pedidos son de allí, y sin municipio "Calle 10" cae en
    * Barranquilla. Con nomenclatura se usa el cruce de las dos vías
    * (Calle 10 #9-39 → Calle 10 con Carrera 9) y el barrio para elegir.
    */
-  private async locate(address: string, normalized: string): Promise<{ point: LatLng; town: string | null } | null> {
+  private async locate(address: string, normalized: string, signal: AbortSignal): Promise<Located | null> {
     const otherCity = CITY_HINTS.find((hint) => hint.zone !== 'malambo' && namesTown(hint, normalized));
     const town = otherCity?.label ?? 'Malambo';
 
     const barrio = placeAfterComma(address).words;
     const crossing = parseStreetCrossing(address);
     if (crossing) {
-      const point = await this.crossingPoint(crossing, town, barrio);
+      const point = await this.crossingPoint(crossing, town, barrio, signal);
       if (point) {
         return { point, town };
       }
@@ -229,13 +254,13 @@ export class ShippingService {
       const spot =
         (street && (await this.addresses.point({ words: barrio, street, town: townKey }))) ||
         (await this.addresses.point({ words: barrio, town: townKey })) ||
-        (await this.geocode(`${barrio.join(' ')}, ${town}, Atlántico, Colombia`));
+        (await this.geocode(`${barrio.join(' ')}, ${town}, Atlántico, Colombia`, signal));
       if (spot) {
         return { point: spot, town };
       }
     }
 
-    const inTown = await this.geocode(`${address}, ${town}, Atlántico, Colombia`);
+    const inTown = await this.geocode(`${address}, ${town}, Atlántico, Colombia`, signal);
     if (inTown) {
       return { point: inTown, town };
     }
@@ -243,7 +268,7 @@ export class ShippingService {
       return null;
     }
     // Último intento en todo el Atlántico: el municipio sale del resultado.
-    const [hit] = await this.nominatim(`${address}, Atlántico, Colombia`, { limit: '1' });
+    const [hit] = await this.nominatim(`${address}, Atlántico, Colombia`, { limit: '1' }, signal);
     if (!hit) {
       return null;
     }
@@ -253,10 +278,15 @@ export class ShippingService {
   }
 
   /** Punto donde se cruzan las dos vías en el municipio; con varios, el del barrio o el más cercano. */
-  private async crossingPoint(crossing: StreetCrossing, town: string, barrio: string[]): Promise<LatLng | null> {
+  private async crossingPoint(
+    crossing: StreetCrossing,
+    town: string,
+    barrio: string[],
+    signal: AbortSignal,
+  ): Promise<LatLng | null> {
     const [streets, crosses] = await Promise.all([
-      this.streetLines(`${crossing.street}, ${town}, Atlántico, Colombia`),
-      this.streetLines(`${crossing.cross}, ${town}, Atlántico, Colombia`),
+      this.streetLines(`${crossing.street}, ${town}, Atlántico, Colombia`, signal),
+      this.streetLines(`${crossing.cross}, ${town}, Atlántico, Colombia`, signal),
     ]);
     const found: { point: LatLng; place: string }[] = [];
     for (const a of streets) {
@@ -277,8 +307,8 @@ export class ShippingService {
   }
 
   /** Tramos de una vía con su forma en el mapa. */
-  private async streetLines(query: string): Promise<{ place: string; points: LatLng[] }[]> {
-    const results = await this.nominatim(query, { limit: '10', polygon_geojson: '1', dedupe: '0' });
+  private async streetLines(query: string, signal: AbortSignal): Promise<{ place: string; points: LatLng[] }[]> {
+    const results = await this.nominatim(query, { limit: '10', polygon_geojson: '1', dedupe: '0' }, signal);
     const out: { place: string; points: LatLng[] }[] = [];
     for (const result of results) {
       const geo = result.geojson;
@@ -295,12 +325,12 @@ export class ShippingService {
     return out;
   }
 
-  private async geocode(query: string): Promise<LatLng | null> {
-    const [hit] = await this.nominatim(query, { limit: '1' });
+  private async geocode(query: string, signal: AbortSignal): Promise<LatLng | null> {
+    const [hit] = await this.nominatim(query, { limit: '1' }, signal);
     return hit ? { lat: Number(hit.lat), lng: Number(hit.lon) } : null;
   }
 
-  private async nominatim(query: string, params: Record<string, string>): Promise<NominatimPlace[]> {
+  private async nominatim(query: string, params: Record<string, string>, signal: AbortSignal): Promise<NominatimPlace[]> {
     const url = new URL(NOMINATIM_URL);
     url.searchParams.set('q', query);
     url.searchParams.set('format', 'jsonv2');
@@ -311,7 +341,7 @@ export class ShippingService {
     try {
       const response = await fetch(url.toString(), {
         headers: { Accept: 'application/json' },
-        signal: withTimeout(GEOCODE_TIMEOUT_MS),
+        signal,
       });
       return response.ok ? ((await response.json()) as NominatimPlace[]) : [];
     } catch {
