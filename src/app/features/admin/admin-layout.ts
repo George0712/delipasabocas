@@ -305,10 +305,14 @@ export class AdminLayout {
     holder.style.cssText = 'position:fixed;top:0;opacity:0;font-size:16px;pointer-events:none';
     this.document.body.append(holder);
     holder.focus();
-    await this.router.navigate(['/admin/pedidos'], { queryParams: this.tabParams()['pedidos'] });
-    setTimeout(() => {
-      field()?.focus();
-      holder.remove();
-    }, 50);
+    try {
+      await this.router.navigate(['/admin/pedidos'], { queryParams: this.tabParams()['pedidos'] });
+    } finally {
+      // También si la pantalla no se pudo descargar: si no, el teclado se queda abierto.
+      setTimeout(() => {
+        field()?.focus();
+        holder.remove();
+      }, 50);
+    }
   }
 }

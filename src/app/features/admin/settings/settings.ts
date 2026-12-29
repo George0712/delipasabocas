@@ -309,7 +309,9 @@ export class Settings implements OnInit {
 
   /** Si se llegó desde la lista o desde otra pantalla del panel (y no por enlace). */
   protected fromList = false;
-  private readonly fromPanel = !!this.router.getCurrentNavigation()?.previousNavigation;
+  private fromPanel = !!this.router.getCurrentNavigation()?.previousNavigation;
+  /** La flecha ya preguntó: la ruta no vuelve a hacerlo. */
+  private leaveConfirmed = false;
 
   ngOnInit(): void {
     void this.load();
@@ -317,10 +319,26 @@ export class Settings implements OnInit {
 
   /** Lo pregunta la ruta antes de salir de Ajustes. */
   canLeave(): boolean {
+    if (this.leaveConfirmed || this.confirmLeave()) {
+      return true;
+    }
+    // Con el gesto de volver, el historial ya retrocedió: la flecha no puede contar con él.
+    this.fromPanel = false;
+    return false;
+  }
+
+  private confirmLeave(): boolean {
     return !this.form.dirty || this.auth.leaving || confirm('Tienes cambios sin guardar. ¿Salir y descartarlos?');
   }
 
   goBack(): void {
+    if (!this.meta()) {
+      // Se pregunta antes de tocar el historial: cancelar después lo dejaría un paso atrás.
+      if (!this.confirmLeave()) {
+        return;
+      }
+      this.leaveConfirmed = true;
+    }
     // Abierta directo por enlace no hay a dónde volver en el historial.
     if (this.meta() ? this.fromList : this.fromPanel) {
       history.back();
