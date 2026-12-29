@@ -221,15 +221,39 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
                 role="combobox"
                 aria-autocomplete="list"
                 aria-controls="address-suggestions"
+                [attr.aria-describedby]="showAddressNote() ? 'address-note' : null"
+                [attr.aria-invalid]="showError('address')"
                 [attr.aria-expanded]="suggestionsOpen()"
                 [attr.aria-activedescendant]="activeSuggestion() >= 0 ? 'address-option-' + activeSuggestion() : null"
                 (focus)="addressFocused.set(true)"
                 (blur)="addressFocused.set(false)"
                 (keydown)="onAddressKeydown($event)"
-                class="app-field-input"
+                class="app-field-input scroll-mt-32"
               />
             </span>
           </label>
+
+          <!-- Pegado al campo: con el teclado abierto o la pantalla baja, el motivo se ve igual. -->
+          @if (showAddressNote()) {
+            <div id="address-note" class="app-field-note" aria-live="polite">
+              @if (addressProblem(); as problem) {
+                <span class="min-w-0 flex-1" [style.color]="submitted() ? '#b42318' : null">{{ problem }}</span>
+              } @else {
+                <svg viewBox="0 0 24 24" class="h-[17px] w-[17px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.5V7.8A1.8 1.8 0 0 1 4.8 6h8.4A1.8 1.8 0 0 1 15 7.8v8.7M15 10h3.2l2.8 3.4v3.1h-6" /><circle cx="7.5" cy="17.5" r="1.9" /><circle cx="17.5" cy="17.5" r="1.9" /></svg>
+                @if (shippingLoading()) {
+                  <span class="app-text-muted flex-1">Calculando el domicilio…</span>
+                } @else {
+                  <span class="min-w-0 flex-1 truncate">{{ shippingPlace() }}</span>
+                  @if (orderState.shippingDiscount() > 0) {
+                    <s class="app-text-muted shrink-0 tabular-nums">{{ orderState.shippingCost() | cop }}</s>
+                  }
+                  <span class="shrink-0 font-semibold tabular-nums" [style.color]="orderState.shippingToPay() === 0 ? '#1f6b3a' : null">
+                    {{ orderState.shippingToPay() === 0 ? 'Gratis' : (orderState.shippingToPay() | cop) }}
+                  </span>
+                }
+              }
+            </div>
+          }
 
           @if (suggestionsOpen()) {
             <ul
@@ -267,23 +291,6 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             </ul>
           }
 
-          @if (hasAddress()) {
-            <div class="app-field-note" aria-live="polite">
-              <svg viewBox="0 0 24 24" class="h-[17px] w-[17px] shrink-0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 16.5V7.8A1.8 1.8 0 0 1 4.8 6h8.4A1.8 1.8 0 0 1 15 7.8v8.7M15 10h3.2l2.8 3.4v3.1h-6" /><circle cx="7.5" cy="17.5" r="1.9" /><circle cx="17.5" cy="17.5" r="1.9" /></svg>
-              @if (shippingLoading()) {
-                <span class="app-text-muted flex-1">Calculando el domicilio…</span>
-              } @else {
-                <span class="min-w-0 flex-1 truncate">{{ shippingPlace() }}</span>
-                @if (orderState.shippingDiscount() > 0) {
-                  <s class="app-text-muted shrink-0 tabular-nums">{{ orderState.shippingCost() | cop }}</s>
-                }
-                <span class="shrink-0 font-semibold tabular-nums" [style.color]="orderState.shippingToPay() === 0 ? '#1f6b3a' : null">
-                  {{ orderState.shippingToPay() === 0 ? 'Gratis' : (orderState.shippingToPay() | cop) }}
-                </span>
-              }
-            </div>
-          }
-
           <label class="app-field app-field-top">
             <span class="app-field-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" class="h-[18px] w-[18px]" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h14v15H5zM8.5 9h7M8.5 12.5h7M8.5 16h4" /></svg>
@@ -300,13 +307,6 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             </span>
           </label>
         </div>
-        @if (form.controls.address.hasError('missingNumber')) {
-          <p [class]="submitted() ? 'app-field-error' : 'app-field-hint'">Escribe el número de la casa después del #.</p>
-        } @else if (form.controls.address.hasError('onlyPlace')) {
-          <p [class]="submitted() ? 'app-field-error' : 'app-field-hint'">Escribe también la calle y el número, o la manzana y la casa.</p>
-        } @else if (showError('address')) {
-          <p class="app-field-error">Escribe la dirección completa con el barrio.</p>
-        }
 
         <!-- Cuándo -->
         <h2 class="app-form-title">¿Cuándo lo quieres?</h2>
@@ -794,6 +794,23 @@ export class Delivery implements OnInit {
     return this.addressSearch.onlyNamesPlace(control.value ?? '') ? { onlyPlace: true } : null;
   }
 
+  /** Bajo la dirección siempre va una sola línea: lo que falta o el valor del domicilio. Mientras se elige una sugerencia no estorba. */
+  showAddressNote(): boolean {
+    return this.submitted() || (this.addressValue().trim() !== '' && !this.suggestionsOpen());
+  }
+
+  addressProblem(): string | null {
+    const { address } = this.form.controls;
+    if (address.valid || address.disabled) {
+      return null;
+    }
+    return address.hasError('missingNumber')
+      ? 'Falta el número de la casa tras el #.'
+      : address.hasError('onlyPlace')
+        ? 'Falta calle y número, o manzana y casa.'
+        : 'Escribe la dirección completa y el barrio.';
+  }
+
   showError(field: DeliveryField): boolean {
     const control = this.form.controls[field];
     return control.invalid && (this.submitted() || (control.touched && control.dirty));
@@ -1018,7 +1035,8 @@ export class Delivery implements OnInit {
 
   private showField(field: DeliveryField): HTMLElement | null {
     const el = this.host.nativeElement.querySelector<HTMLElement>(`#field-${field}`);
-    el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    // La dirección queda arriba, con su aviso debajo: ahí no lo tapan ni el teclado ni la barra del total.
+    el?.scrollIntoView({ behavior: 'smooth', block: field === 'address' ? 'start' : 'center' });
     return el;
   }
 
