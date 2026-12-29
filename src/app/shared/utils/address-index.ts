@@ -53,7 +53,11 @@ const MAX_RESULTS = 6;
 const MAX_PER_CITY = 4;
 const NUMBERED_STREET = /^(calle|carrera|diagonal|transversal|avenida)\b/;
 /** Municipios que el cliente puede escribir después de la coma. */
-const TOWNS = ['malambo', 'soledad', 'barranquilla', 'galapa', 'puerto colombia', 'sabanagrande', 'santo tomas', 'palmar de varela', 'palmar', 'baranoa', 'tubara', 'polonuevo'];
+const TOWNS = [
+  'malambo', 'soledad', 'barranquilla', 'galapa', 'puerto colombia', 'sabanagrande', 'santo tomas', 'palmar de varela', 'palmar', 'baranoa', 'tubara', 'polonuevo',
+  // Fuera de la lista de direcciones, pero no son barrios de Malambo.
+  'ponedera', 'usiacuri', 'juan de acosta', 'sabanalarga', 'piojo', 'campo de la cruz', 'manati', 'luruaco', 'repelon',
+];
 /** Palabras que no ayudan a ubicar: "Barrio El Carmen" → "carmen". */
 const FILLER_WORDS = new Set(['barrio', 'sector', 'urbanizacion', 'urb', 'conjunto', 'vereda', 'atlantico', 'colombia', 'municipio']);
 

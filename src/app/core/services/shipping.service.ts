@@ -100,6 +100,15 @@ const CITY_HINTS: CityHint[] = [
   { keys: ['santo tomas'], distanceKm: 24, zone: 'far', label: 'Santo Tomás', afterComma: true },
   { keys: ['polonuevo'], distanceKm: 25, zone: 'far', label: 'Polonuevo', afterComma: true },
   { keys: ['baranoa'], distanceKm: 26, zone: 'far', label: 'Baranoa', afterComma: true },
+  { keys: ['ponedera'], distanceKm: 30, zone: 'far', label: 'Ponedera', afterComma: true },
+  { keys: ['usiacuri'], distanceKm: 35, zone: 'far', label: 'Usiacurí', afterComma: true },
+  { keys: ['juan de acosta'], distanceKm: 45, zone: 'far', label: 'Juan de Acosta', afterComma: true },
+  { keys: ['sabanalarga'], distanceKm: 45, zone: 'far', label: 'Sabanalarga', afterComma: true },
+  { keys: ['piojo'], distanceKm: 55, zone: 'far', label: 'Piojó', afterComma: true },
+  { keys: ['campo de la cruz'], distanceKm: 60, zone: 'far', label: 'Campo de la Cruz', afterComma: true },
+  { keys: ['manati'], distanceKm: 65, zone: 'far', label: 'Manatí', afterComma: true },
+  { keys: ['luruaco'], distanceKm: 70, zone: 'far', label: 'Luruaco', afterComma: true },
+  { keys: ['repelon'], distanceKm: 75, zone: 'far', label: 'Repelón', afterComma: true },
 ];
 
 function namesTown(hint: CityHint, address: string): boolean {

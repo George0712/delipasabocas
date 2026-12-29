@@ -95,6 +95,17 @@ test('una dirección de otro municipio se cobra con su tarifa', async () => {
   assert.equal(await cost('Calle 10 #5-20, Baranoa', only('Calle 10, Baranoa, Atlántico', 10.795, -74.916)), 15_000);
 });
 
+test('un municipio que no está en la lista de direcciones no se busca en Malambo', async () => {
+  // «Calle 10» también existe en Malambo, dentro de la zona gratis.
+  const quote = await quoteWith((q) => (/Malambo/.test(q) ? [{ lat: `${local.lat}`, lon: `${local.lng}`, display_name: 'Calle 10, Malambo' }] : []));
+  for (const town of ['Sabanalarga', 'Usiacurí', 'Juan de Acosta', 'Ponedera', 'Repelón']) {
+    assert.equal((await quote(`Calle 10 #9-39, ${town}`)).cost, 15_000, town);
+    assert.equal((await quote(`Calle 10 #9-39, Centro, ${town}`)).cost, 15_000, `Centro, ${town}`);
+  }
+  // Como nombre de vía no manda.
+  assert.equal((await quote('Vía Sabanalarga #9-39, Malambo')).cost, 0);
+});
+
 /** Cotiza con la lista real y un mapa simulado. */
 async function quoteWith(answer: (query: string) => unknown[]) {
   const shippingConfig = () =>
