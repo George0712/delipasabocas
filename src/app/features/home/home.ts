@@ -10,6 +10,7 @@ import {
   Injector,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -35,6 +36,7 @@ import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { OrderService } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
+import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { ProductCard } from '../../shared/components/product-card/product-card';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
@@ -64,6 +66,7 @@ const HERO_VISIBLE_RATIO = 0.2;
     CopPipe,
     NgTemplateOutlet,
     RouterLink,
+    CartNotice,
     ProductCard,
     WhatsappButton,
     AppImg,
@@ -112,6 +115,7 @@ const HERO_VISIBLE_RATIO = 0.2;
       </header>
 
       <main class="app-container app-under-bar px-4 pb-40">
+        <app-cart-notice class="block" />
         @if (unpaid(); as pending) {
           <a routerLink="/confirmacion" [queryParams]="{ pedido: pending.orderNumber }" class="app-track-link !mb-3 !mt-2">
             <span class="app-track-icon" aria-hidden="true">
@@ -505,6 +509,7 @@ const HERO_VISIBLE_RATIO = 0.2;
         </div>
 
         <div class="app-sheet-body">
+          <app-cart-notice class="block" />
           <ul>
             @for (line of cart.lines(); track line.product.id) {
               <li class="app-line-item">
@@ -672,6 +677,14 @@ export class Home implements OnInit {
     inject(DestroyRef).onDestroy(() => {
       if (this.undoTimer) {
         clearTimeout(this.undoTimer);
+      }
+    });
+
+    // Llegó el menú: lo guardado en el carrito pudo dejar de venderse.
+    effect(() => {
+      this.catalog.products();
+      if (!this.orderState.sending) {
+        untracked(() => this.cart.dropUnavailable());
       }
     });
 

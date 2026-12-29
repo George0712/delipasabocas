@@ -111,6 +111,9 @@ export class OrderStateService {
   private readonly _cart = signal<Record<string, number>>({});
   /** El cliente quiere sus pasabocas de fiesta fritos. */
   private readonly _fried = signal(false);
+  /** Nombre de lo elegido: cuando deja de venderse, el menú ya no lo trae. */
+  private names: Record<string, string> = {};
+  private readonly _removed = signal<string[]>([]);
 
   readonly items = this._items.asReadonly();
   readonly delivery = this._delivery.asReadonly();
@@ -126,6 +129,8 @@ export class OrderStateService {
   readonly coupon = this._coupon.asReadonly();
   readonly cart = this._cart.asReadonly();
   readonly fried = this._fried.asReadonly();
+  /** Productos que se quitaron porque ya no se venden; hay que decírselo al cliente. */
+  readonly removed = this._removed.asReadonly();
 
   readonly subtotal = computed(() =>
     this._items().reduce((acc, item) => acc + item.subtotal, 0),
@@ -166,6 +171,7 @@ export class OrderStateService {
     const latest = readSavedCart();
     if (latest && latest.savedAt > since) {
       this._cart.set(latest.cart);
+      this.names = { ...this.names, ...latest.names };
       if (Object.keys(latest.cart).length === 0) {
         this._fried.set(false);
       }
@@ -186,6 +192,8 @@ export class OrderStateService {
     this._shippingTown.set(saved.shipping.town);
     this._coupon.set(saved.coupon);
     this.attempt = saved.attempt;
+    this.names = saved.names ?? {};
+    this._removed.set(saved.removed ?? []);
   }
 
   private save(): void {
@@ -205,6 +213,8 @@ export class OrderStateService {
       },
       coupon: this._coupon(),
       attempt: this.attempt,
+      names: this.names,
+      removed: this._removed(),
     });
   }
 
@@ -212,7 +222,10 @@ export class OrderStateService {
     return this._cart()[productId] ?? 0;
   }
 
-  setQuantity(productId: string, quantity: number): void {
+  setQuantity(productId: string, quantity: number, name?: string): void {
+    if (name) {
+      this.names = { ...this.names, [productId]: name };
+    }
     this._cart.update((cart) => {
       const next = { ...cart };
       if (quantity > 0) {
@@ -227,7 +240,24 @@ export class OrderStateService {
 
   /** Cambió lo elegido: queda guardado también para cuando vuelva. */
   private saveCart(): void {
-    writeSavedCart(this._cart());
+    const cart = this._cart();
+    writeSavedCart(cart, Object.fromEntries(Object.entries(this.names).filter(([id]) => cart[id])));
+    this.save();
+  }
+
+  /** Dejaron de venderse: salen del carrito y queda anotado para avisar. */
+  removeUnavailable(productIds: string[]): void {
+    const cart = { ...this._cart() };
+    for (const id of productIds) {
+      delete cart[id];
+    }
+    this._cart.set(cart);
+    this._removed.update((names) => [...names, ...productIds.map((id) => this.names[id] ?? '')]);
+    this.saveCart();
+  }
+
+  dismissRemoved(): void {
+    this._removed.set([]);
     this.save();
   }
 
@@ -348,6 +378,7 @@ export class OrderStateService {
       writeSavedCart({});
     }
     this._items.set([]);
+    this._removed.set([]);
     this._cart.set({});
     this._fried.set(false);
     this._delivery.set(null);

@@ -79,7 +79,7 @@ export class CartService {
 
   increment(product: Product): void {
     const next = Math.min(this.maxPerProduct, this.quantityOf(product.id) + 1);
-    this.orderState.setQuantity(product.id, next);
+    this.orderState.setQuantity(product.id, next, product.name);
   }
 
   decrement(product: Product): void {
@@ -90,8 +90,25 @@ export class CartService {
     this.orderState.setFried(fried);
   }
 
+  /**
+   * Quita lo que dejó de venderse, para avisarlo: si no, desaparecería en
+   * silencio y se confirmaría un pedido incompleto. Sin el menú completo no
+   * se puede saber y no se toca nada.
+   */
+  dropUnavailable(): void {
+    const onSale = new Set(this.catalog.products().map((p) => p.id));
+    if (onSale.size === 0 || this.catalog.isIncomplete()) {
+      return;
+    }
+    const gone = Object.keys(this.orderState.cart()).filter((id) => !onSale.has(id));
+    if (gone.length > 0) {
+      this.orderState.removeUnavailable(gone);
+    }
+  }
+
   /** Convierte la selección en items del pedido y los guarda en el estado. */
   commit(): boolean {
+    this.dropUnavailable();
     const items: OrderItem[] = this.lines().map(({ product, quantity, subtotal }) => ({
       productId: product.id,
       productName: this.itemName(product),

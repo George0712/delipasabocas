@@ -27,6 +27,10 @@ export interface OrderDraft {
   /** Envío del que no se sabe si quedó guardado: sin él se podría duplicar. */
   attempt: { id: string; order: Order } | null;
   savedAt?: number;
+  /** Nombre de lo elegido, para avisar si deja de venderse. */
+  names?: Record<string, string>;
+  /** Lo que se quitó por eso, hasta que el cliente cierre el aviso. */
+  removed?: string[];
 }
 
 const KEY = 'delisana.order-draft';
@@ -80,6 +84,7 @@ export function forgetOrderDraft(): void {
  */
 export interface SavedCart {
   cart: Record<string, number>;
+  names: Record<string, string>;
   savedAt: number;
 }
 
@@ -89,7 +94,7 @@ const CART_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 export function readSavedCart(now = Date.now()): SavedCart | null {
   try {
     const raw = JSON.parse(localStorage.getItem(CART_KEY) ?? 'null') as
-      | { version?: unknown; savedAt?: unknown; cart?: unknown }
+      | { version?: unknown; savedAt?: unknown; cart?: unknown; names?: unknown }
       | null;
     if (
       raw?.version !== VERSION ||
@@ -103,15 +108,20 @@ export function readSavedCart(now = Date.now()): SavedCart | null {
     const lines = Object.entries(raw.cart)
       .filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)
       .map(([id, quantity]) => [id, Math.min(quantity, environment.business.maxPerProduct)]);
-    return { cart: Object.fromEntries(lines), savedAt: raw.savedAt };
+    const names = Object.entries(raw.names ?? {}).filter(([, name]) => typeof name === 'string');
+    return { cart: Object.fromEntries(lines), names: Object.fromEntries(names), savedAt: raw.savedAt };
   } catch {
     return null;
   }
 }
 
-export function writeSavedCart(cart: Record<string, number>, now = Date.now()): void {
+export function writeSavedCart(
+  cart: Record<string, number>,
+  names: Record<string, string> = {},
+  now = Date.now(),
+): void {
   try {
-    localStorage.setItem(CART_KEY, JSON.stringify({ version: VERSION, savedAt: now, cart }));
+    localStorage.setItem(CART_KEY, JSON.stringify({ version: VERSION, savedAt: now, cart, names }));
   } catch {
     /* Almacenamiento no disponible (modo privado): se omite. */
   }
