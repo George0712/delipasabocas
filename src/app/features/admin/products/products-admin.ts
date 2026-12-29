@@ -31,6 +31,7 @@ import { productPhotoUrl } from '../../../shared/data/stock-photos';
 import { admAsk } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
+import { AdmMoney } from '../shared/adm-money';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet } from '../shared/adm-sheet';
 import { FieldText, ownChanges } from '../shared/own-changes';
@@ -46,7 +47,7 @@ class ProductGoneError extends Error {}
 @Component({
   selector: 'app-products-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, AdmBar, AdmIcon, AdmSpinner, AppImg, AdmSheet],
+  imports: [ReactiveFormsModule, CopPipe, AdmBar, AdmIcon, AdmMoney, AdmSpinner, AppImg, AdmSheet],
   template: `
     <adm-bar heading="Productos">
       <button type="button" class="adm-round" aria-label="Nuevo producto" (click)="openCreate()"><adm-icon name="plus" /></button>
@@ -212,12 +213,12 @@ class ProductGoneError extends Error {}
           <div class="adm-group adm-section">
             <label class="adm-cell">
               <span class="adm-field-label">Precio</span>
-              <input type="number" inputmode="numeric" min="1" formControlName="price" placeholder="25000" class="adm-field" />
+              <input admMoney formControlName="price" placeholder="$ 25.000" class="adm-field" />
             </label>
             @if (form.controls.kind.value === 'combo') {
               <label class="adm-cell">
               <span class="adm-field-label">Precio sin combo</span>
-              <input type="number" inputmode="numeric" formControlName="referencePrice" placeholder="Opcional" class="adm-field" />
+              <input admMoney formControlName="referencePrice" placeholder="Opcional" class="adm-field" />
             </label>
             }
             <label class="adm-cell">
@@ -429,10 +430,6 @@ export class ProductsAdmin implements OnInit {
 
   /** Lo que se guarda con esos valores en la hoja. */
   private fieldsOf(v: ReturnType<typeof this.form.getRawValue>, imageUrl: string | null): ProductFields {
-    const referencePrice =
-      v.kind === 'combo' && v.referencePrice !== null && v.referencePrice !== ('' as unknown as number)
-        ? Number(v.referencePrice)
-        : null;
     return {
       name: v.name,
       description: v.description,
@@ -443,7 +440,7 @@ export class ProductsAdmin implements OnInit {
       category: v.category,
       units: Number(v.units),
       campaignId: v.campaignId || null,
-      referencePrice,
+      referencePrice: v.kind === 'combo' ? v.referencePrice : null,
       trayCount: v.kind === 'tray' ? 1 : v.trayCount,
     };
   }

@@ -32,6 +32,7 @@ import { formatCop, formatFriendlyDate } from '../../../shared/utils/format';
 import { admAsk } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
+import { AdmMoney } from '../shared/adm-money';
 import { AdmPushCard } from '../shared/adm-push-card';
 import { AdmSpinner } from '../shared/adm-refresh';
 import { FieldText, ownChanges, sameValue } from '../shared/own-changes';
@@ -75,7 +76,7 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
 @Component({
   selector: 'app-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, AdmBar, AdmIcon, AdmPushCard, AdmSpinner],
+  imports: [ReactiveFormsModule, RouterLink, AdmBar, AdmIcon, AdmMoney, AdmPushCard, AdmSpinner],
   template: `
     <adm-bar [heading]="meta()?.label ?? 'Ajustes'" [backLabel]="meta() ? 'Ajustes' : 'la pantalla anterior'" (back)="goBack()">
       @if (form.dirty && !loadFailed() && !loading()) {
@@ -194,7 +195,7 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
               <div class="adm-group">
                 <label class="adm-cell">
                 <span class="adm-field-label">Domicilio</span>
-                <input type="number" inputmode="numeric" min="0" step="500" formControlName="localCost" class="adm-field" />
+                <input admMoney formControlName="localCost" class="adm-field" />
               </label>
                 <label class="adm-cell">
                 <span class="adm-field-label">Radio</span>
@@ -211,15 +212,15 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
                 <div class="adm-group">
                   <label class="adm-cell">
                 <span class="adm-field-label">Resto de Malambo</span>
-                <input type="number" inputmode="numeric" min="0" step="500" formControlName="malamboCost" class="adm-field" />
+                <input admMoney formControlName="malamboCost" class="adm-field" />
               </label>
                   <label class="adm-cell">
                 <span class="adm-field-label">Soledad</span>
-                <input type="number" inputmode="numeric" min="0" step="500" formControlName="soledadCost" class="adm-field" />
+                <input admMoney formControlName="soledadCost" class="adm-field" />
               </label>
                   <label class="adm-cell">
                 <span class="adm-field-label">Barranquilla y otros</span>
-                <input type="number" inputmode="numeric" min="0" step="500" formControlName="farCost" class="adm-field" />
+                <input admMoney formControlName="farCost" class="adm-field" />
               </label>
                 </div>
                 <p class="adm-group-foot">Tarifa fija por municipio. Resto de Malambo incluye Mesolandia y Caracolí.</p>
@@ -301,7 +302,7 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
             <div formGroupName="frying" class="adm-group">
               <label class="adm-cell">
                 <span class="adm-field-label">Cada 100 unidades</span>
-                <input type="number" inputmode="numeric" min="0" step="500" formControlName="pricePer100" class="adm-field" />
+                <input admMoney formControlName="pricePer100" class="adm-field" />
               </label>
             </div>
             <p class="adm-group-foot">

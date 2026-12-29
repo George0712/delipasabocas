@@ -22,6 +22,7 @@ import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
 import { admAsk } from '../shared/adm-ask';
 import { AdmIcon } from '../shared/adm-icon';
+import { AdmMoney } from '../shared/adm-money';
 import { AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet } from '../shared/adm-sheet';
 
@@ -32,7 +33,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 @Component({
   selector: 'adm-coupons',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, DateCoPipe, AdmIcon, AdmSheet, AdmSpinner],
+  imports: [ReactiveFormsModule, CopPipe, DateCoPipe, AdmIcon, AdmMoney, AdmSheet, AdmSpinner],
   template: `
     <div class="adm-section-head">
       <h2 class="adm-section-title">Cupones</h2>
@@ -144,7 +145,7 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
             </label>
             <label class="adm-cell">
               <span class="adm-field-label">Pedido mínimo</span>
-              <input type="number" inputmode="numeric" min="0" step="1000" formControlName="minSubtotal" placeholder="Sin mínimo" class="adm-field" />
+              <input admMoney formControlName="minSubtotal" placeholder="Sin mínimo" class="adm-field" />
             </label>
           </div>
           <p class="adm-group-foot">
