@@ -104,11 +104,12 @@ function where<Q extends { filter(column: string, operator: string, value: unkno
   );
 }
 
-/** Corrección de la entrega de un pedido. `shipping` es el valor antes del cupón. */
+/** Cambios en la entrega de un pedido; null en lo que se queda como estaba. */
 export interface DeliveryChange {
-  address: string;
-  shipping: number;
-  label: string;
+  /** Día (YYYY-MM-DD) y hora (HH:mm). */
+  when: { date: string; time: string } | null;
+  /** `shipping` es el valor antes del cupón. */
+  place: { address: string; shipping: number; label: string } | null;
 }
 
 /** No hubo respuesta: el pedido pudo quedar guardado o no. Reenviarlo no lo duplica. */
@@ -424,18 +425,32 @@ export class OrderService {
   }
 
   /**
-   * Corrige la dirección y el domicilio. Solo si el pedido sigue con el
-   * estado y el total que se veían en pantalla.
+   * Cambia cuándo y a dónde se entrega. Solo si el pedido sigue con el
+   * estado, el total y la fecha que se veían en pantalla.
    */
-  async updateDelivery(order: Order, change: DeliveryChange): Promise<void> {
-    await this.adminWrite('admin_set_order_delivery', {
-      p_order: order.id,
-      p_address: change.address,
-      p_shipping: change.shipping,
-      p_label: change.label,
-      p_from: order.status,
-      p_total: order.total,
-    });
+  async updateDelivery(order: Order, { when, place }: DeliveryChange): Promise<void> {
+    if (when) {
+      await this.patchOrder(
+        order,
+        {
+          status: order.status,
+          total: order.total,
+          delivery_date: order.deliveryDate,
+          delivery_time: order.deliveryTime,
+        },
+        { delivery_date: when.date, delivery_time: when.time },
+      );
+    }
+    if (place) {
+      await this.adminWrite('admin_set_order_delivery', {
+        p_order: order.id,
+        p_address: place.address,
+        p_shipping: place.shipping,
+        p_label: place.label,
+        p_from: order.status,
+        p_total: order.total,
+      });
+    }
   }
 
   /** El saldo del pedido ya se cobró (o se devolvió). */

@@ -31,6 +31,7 @@ import {
   deliveryChangeMessage,
   nationalPhone,
   OrderView,
+  rescheduleMessage,
   shortDay,
   STATUS_TONES,
   todayIso,
@@ -240,7 +241,7 @@ interface Toast {
             </div>
             @if (view.active) {
               <button type="button" class="adm-cell adm-cell-action" (click)="switchTo(editing, view)">
-                <span class="adm-cell-main">{{ view.shippingToConfirm ? 'Verificar dirección y domicilio' : 'Corregir dirección o domicilio' }}</span>
+                <span class="adm-cell-main">{{ view.shippingToConfirm ? 'Verificar domicilio o cambiar fecha' : 'Cambiar fecha, dirección o domicilio' }}</span>
                 @if (view.shippingToConfirm) {
                   <adm-icon name="alert" class="text-[var(--adm-orange)]" />
                 }
@@ -455,7 +456,7 @@ export class Orders {
   /** Pedido abierto en su hoja (también desde una notificación). */
   readonly openId = signal<string | null>(null);
   readonly cancelling = signal<OrderView | null>(null);
-  /** Pedido al que se le corrige la dirección o el domicilio. */
+  /** Pedido al que se le cambia la entrega (fecha, dirección o domicilio). */
   readonly editing = signal<OrderView | null>(null);
   /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
   readonly settling = signal<OrderView | null>(null);
@@ -678,13 +679,17 @@ export class Orders {
         return;
       }
       const fresh = toOrderView(order);
-      const paidMore = fresh.balance > 0 ? ' Queda pendiente en la tarjeta.' : '';
+      const when = change.when ? `Queda para ${fresh.deliveryPhrase}. ` : '';
+      const paidMore = fresh.balance > 0 ? 'Queda pendiente en la tarjeta. ' : '';
+      const total = change.place ? `Total ${formatCop(order.total)}. ${paidMore}` : '';
       this.showToast({
         title: `#${view.number} · Entrega actualizada`,
-        text: `Total ${formatCop(order.total)}.${paidMore} ¿Le avisas a ${view.firstName || 'el cliente'}?`,
+        text: `${when}${total}¿Le avisas a ${view.firstName || 'el cliente'}?`,
         whatsappHref: whatsappLink(
           nationalPhone(order.customerPhone),
-          deliveryChangeMessage(fresh, view.order.total),
+          change.place
+            ? deliveryChangeMessage(fresh, view.order.total, change.when !== null)
+            : rescheduleMessage(fresh),
         ),
       });
     });

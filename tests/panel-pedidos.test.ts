@@ -8,7 +8,8 @@ import { Order } from '../src/app/core/models/order.model';
 import { OrderChangedError, OrderService } from '../src/app/core/services/order.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { groupByStage, matchingOrders, searchText } from '../src/app/features/admin/orders/order-stages';
-import { toOrderView } from '../src/app/features/admin/shared/order-view';
+import { deliveryChangeMessage, rescheduleMessage, toOrderView } from '../src/app/features/admin/shared/order-view';
+import { DELIVERY_SLOTS } from '../src/app/shared/utils/delivery-slots';
 
 type Row = Record<string, string | number | boolean | null>;
 
@@ -133,4 +134,32 @@ test('la búsqueda mira todas las pestañas y dice dónde está cada pedido', ()
   assert.deepEqual(search('nadie'), []);
   const [, history] = groupByStage(matchingOrders(views, 'ana'), 1);
   assert.deepEqual([history.views.length, history.total], [1, 2]);
+});
+
+test('cambiar la fecha guarda día y hora, y no pisa otra fecha puesta desde otro teléfono', async () => {
+  const { base, service } = open();
+  const seen = { ...pending, status: 'payment_validated' } as Order;
+  const move = (order: Order, date: string) => service.updateDelivery(order, { when: { date, time: '09:30' }, place: null });
+  await move(seen, '2099-01-12');
+  assert.deepEqual([base.order['delivery_date'], base.order['delivery_time'], base.order['status']], ['2099-01-12', '09:30', 'payment_validated']);
+  await assert.rejects(move(seen, '2099-01-20'), OrderChangedError);
+  assert.equal(base.order['delivery_date'], '2099-01-12');
+  // Un pedido viejo sin hora también se puede mover, aunque se pierda la primera respuesta.
+  base.order['delivery_time'] = null;
+  const noTime = { ...seen, deliveryDate: '2099-01-12', deliveryTime: null } as unknown as Order;
+  base.network = ['lost-answer'];
+  await assert.rejects(move(noTime, '2099-01-15'), (err) => !(err instanceof OrderChangedError));
+  await move(noTime, '2099-01-15');
+  assert.deepEqual([base.order['delivery_date'], base.order['delivery_time']], ['2099-01-15', '09:30']);
+});
+
+test('las franjas del panel son las de la tienda', () => {
+  assert.deepEqual([DELIVERY_SLOTS[0], DELIVERY_SLOTS[1], DELIVERY_SLOTS.at(-1), DELIVERY_SLOTS.length], ['07:00', '07:30', '20:00', 27]);
+});
+
+test('el aviso al cliente dice la fecha nueva', () => {
+  const moved = view('100005', 'Ana Prueba', 'preparing');
+  assert.match(rescheduleMessage(moved), /^¡Hola Ana! Tu pedido #DPB-100005 quedó para el sábado 10 de enero a las 3:00 p\. m\./);
+  assert.match(deliveryChangeMessage(moved, 0, true), /Calle 1 # 2-3\. La entrega queda para el sábado 10 de enero a las 3:00 p\. m\./);
+  assert.doesNotMatch(deliveryChangeMessage(moved, 0), /La entrega queda/);
 });

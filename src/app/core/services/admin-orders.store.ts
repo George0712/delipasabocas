@@ -290,7 +290,7 @@ export class AdminOrdersStore {
     }
   }
 
-  /** Corrige dirección y domicilio; espera la lista con los valores del servidor. */
+  /** Cambia fecha, dirección o domicilio; espera la lista con los valores del servidor. */
   async setDelivery(order: Order, change: DeliveryChange): Promise<void> {
     await this.write(() => this.orderService.updateDelivery(order, change));
     await this.reload(order);
