@@ -172,7 +172,7 @@
 
 .app-hero-title em {
   font-style: italic;
-  font-weight: 450;
+  font-weight: 400;
   color: #f6b27a;
 }
 
@@ -443,7 +443,7 @@
 
 .app-line-title em {
   font-style: italic;
-  font-weight: 450;
+  font-weight: 400;
   color: var(--app-primary);
 }
 
