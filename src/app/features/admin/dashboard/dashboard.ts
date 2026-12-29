@@ -80,7 +80,7 @@ let lastMetrics: DashboardMetrics | null = null;
         <adm-icon name="alert" />
         <p class="adm-empty-title">No se pudieron cargar los pedidos</p>
         <p class="adm-empty-text">Revisa la conexión a internet e inténtalo de nuevo.</p>
-        <button type="button" class="adm-btn" (click)="store.load()">Reintentar</button>
+        <button type="button" class="adm-btn" (click)="retry()">Reintentar</button>
       </div>
     }
 
@@ -402,6 +402,11 @@ export class Dashboard implements OnInit {
   }
 
   ngOnInit(): void {
+    void this.loadMetrics();
+  }
+
+  retry(): void {
+    void this.store.load();
     void this.loadMetrics();
   }
 
