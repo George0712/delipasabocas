@@ -63,7 +63,7 @@ export class WhatsappButton {
         return 'app-topbar-action app-topbar-whatsapp';
       case 'link':
         // Discreto: para pasos donde lo importante es terminar el pedido.
-        return `${base} min-h-10 px-2 text-[13px] text-[#15803d] underline-offset-4 hover:underline`;
+        return `${base} min-h-10 px-2 text-[13px] text-[#137a39] underline-offset-4 hover:underline`;
       case 'soft':
         return `${base} ${width} rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700`;
       default:

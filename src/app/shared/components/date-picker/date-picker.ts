@@ -73,10 +73,10 @@ const FRIENDLY = new Intl.DateTimeFormat('es-CO', { weekday: 'long', day: 'numer
             }
           </div>
           <div class="flex gap-2">
-            <button type="button" class="app-icon-btn !h-9 !w-9" (click)="prevMonth()" [disabled]="!canGoBack()" aria-label="Mes anterior">
+            <button type="button" class="app-icon-btn !h-11 !w-11" (click)="prevMonth()" [disabled]="!canGoBack()" aria-label="Mes anterior">
               <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7" /></svg>
             </button>
-            <button type="button" class="app-icon-btn !h-9 !w-9" (click)="nextMonth()" aria-label="Mes siguiente">
+            <button type="button" class="app-icon-btn !h-11 !w-11" (click)="nextMonth()" aria-label="Mes siguiente">
               <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 5 7 7-7 7" /></svg>
             </button>
           </div>

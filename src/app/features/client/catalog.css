@@ -117,18 +117,30 @@
   inset: 0;
   z-index: -1;
   /* La foto se ve tal cual arriba; el velo solo cubre lo que va bajo el
-     texto (de la firma hacia abajo) y se funde con el fondo vino. */
+     texto (de la firma hacia abajo) y se funde con el fondo vino. Se mide
+     desde abajo, como el texto: en pantallas bajas la foto encoge y el texto no. */
   background:
     radial-gradient(130% 55% at 0% 100%, rgba(74, 15, 25, 0.7) 0%, transparent 72%),
     linear-gradient(
-      180deg,
-      transparent 0%,
-      transparent 24%,
-      rgba(30, 8, 12, 0.4) 36%,
-      rgba(30, 8, 12, 0.78) 50%,
-      rgba(30, 8, 12, 0.93) 66%,
-      rgba(30, 8, 12, 0.98) 100%
+      0deg,
+      rgba(30, 8, 12, 0.98) 0,
+      rgba(30, 8, 12, 0.93) calc(11.2rem + var(--hero-extra, 0rem)),
+      rgba(30, 8, 12, 0.78) calc(16.5rem + var(--hero-extra, 0rem)),
+      rgba(30, 8, 12, 0.4) calc(21.1rem + var(--hero-extra, 0rem)),
+      transparent calc(25rem + var(--hero-extra, 0rem))
     );
+}
+
+/* En los teléfonos más estrechos el texto ocupa una línea más: el velo sube con él. */
+@media (max-width: 359px) {
+  .app-hero-shade {
+    --hero-extra: 2.5rem;
+  }
+  .app-hero-content .app-hero-kicker {
+    gap: 0.5rem;
+    letter-spacing: 0.12em;
+    white-space: nowrap;
+  }
 }
 
 .app-hero-content {
@@ -833,7 +845,15 @@
   transform-origin: right center;
 }
 
+/* Se tocan en unos 44 px aunque se vean más pequeños. */
+.app-stepper button::after {
+  content: '';
+  position: absolute;
+  inset: -0.4rem -0.3rem;
+}
+
 .app-stepper button {
+  position: relative;
   display: grid;
   height: 2.05rem;
   width: 2.05rem;
