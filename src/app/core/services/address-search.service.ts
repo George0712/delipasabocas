@@ -5,6 +5,8 @@ import {
   AddressIndex,
   AddressSuggestion,
   buildAddressIndex,
+  commaBeforePlace,
+  onlyNamesPlace,
   pointInIndex,
   searchAddresses,
 } from '../../shared/utils/address-index';
@@ -25,10 +27,25 @@ export class AddressSearchService {
   private readonly settings = inject(BusinessSettingsService);
   private index: Promise<AddressIndex> | null = null;
   private failedAt = -Infinity;
+  /** La lista, cuando ya llegó. */
+  private loaded: AddressIndex = [];
 
   /** Adelanta la descarga para que la primera sugerencia salga al instante. */
-  preload(): void {
-    void this.load().catch(() => undefined);
+  async preload(): Promise<void> {
+    await this.load().catch(() => undefined);
+  }
+
+  /** ¿Solo dice el barrio o el municipio? Sin la lista solo se reconoce el municipio. */
+  onlyNamesPlace(text: string): boolean {
+    return onlyNamesPlace(this.loaded, text);
+  }
+
+  /** Pone la coma que faltó antes del barrio (ver commaBeforePlace). */
+  async commaBeforePlace(text: string): Promise<{ address: string; clear: boolean }> {
+    if (this.index || performance.now() - this.failedAt >= RETRY_AFTER_MS) {
+      await this.preload();
+    }
+    return commaBeforePlace(this.loaded, text);
   }
 
   async search(text: string): Promise<AddressSuggestion[]> {
@@ -51,10 +68,13 @@ export class AddressSearchService {
     if (!this.index) {
       this.index = download();
       // Si falla (sin señal), la próxima búsqueda lo intenta otra vez.
-      this.index.catch(() => {
-        this.index = null;
-        this.failedAt = performance.now();
-      });
+      this.index.then(
+        (index) => (this.loaded = index),
+        () => {
+          this.index = null;
+          this.failedAt = performance.now();
+        },
+      );
     }
     return this.index;
   }

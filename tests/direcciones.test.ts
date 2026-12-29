@@ -12,6 +12,7 @@ import {
   addressFromSuggestion,
   buildAddressIndex,
   matchesPlace,
+  onlyNamesPlace,
   pointInIndex,
   searchAddresses,
   streetName,
@@ -85,13 +86,19 @@ test('sin mapa, una dirección sin barrio no se cobra como zona gratis', async (
   assert.equal((await quote('Calle 10 #24-32, Caracolí')).label, 'Domicilio en Malambo');
 });
 
-test('una dirección de otro municipio se cobra con su tarifa', async () => {
+test('otro municipio se cobra solo si está escrito; si no, queda por confirmar', async () => {
   // El mapa solo la encuentra al buscarla en todo el Atlántico.
   const only = (display_name: string, lat: number, lon: number) => (q: string) =>
     /Malambo|Soledad,|Barranquilla,/.test(q) ? [] : [{ lat: `${lat}`, lon: `${lon}`, display_name }];
   const cost = async (address: string, answer: (q: string) => unknown[]) => (await (await quoteWith(answer))(address)).cost;
-  assert.equal(await cost('Calle 45 #5-20, Ciudad Bolívar', only('Calle 45, Ciudad Bolívar, Soledad, Atlántico', 10.9, -74.8)), 10_000);
-  assert.equal(await cost('Calle 10 #5-20, Rebolo', only('Calle 10, Rebolo, Barranquilla, Atlántico', 10.97, -74.78)), 15_000);
+  const soledad = only('Calle 45, Ciudad Bolívar, Soledad, Atlántico', 10.9, -74.8);
+  const barranquilla = only('Calle 10, Rebolo, Barranquilla, Atlántico', 10.97, -74.78);
+  assert.equal(await cost('Calle 45 #5-20, Ciudad Bolívar, Soledad', soledad), 10_000);
+  assert.equal(await cost('Calle 10 #5-20, Rebolo, Barranquilla', barranquilla), 15_000);
+  for (const address of ['Calle 45 #5-20, Ciudad Bolívar', 'Calle 10 #5-20, Rebolo', 'calle 10 9 39', 'calle 10 9 39 rebolo', 'Calle 1 #2-3, I.E. Santo Tomás de Aquino']) {
+    const quote = await (await quoteWith(barranquilla))(address);
+    assert.deepEqual([quote.cost, quote.label, quote.point], [5000, 'Zona por confirmar', null], address);
+  }
   assert.equal(await cost('Calle 10 #5-20, Baranoa', only('Calle 10, Baranoa, Atlántico', 10.795, -74.916)), 15_000);
 });
 
@@ -104,6 +111,67 @@ test('un municipio que no está en la lista de direcciones no se busca en Malamb
   }
   // Como nombre de vía no manda.
   assert.equal((await quote('Vía Sabanalarga #9-39, Malambo')).cost, 0);
+});
+
+/** Las vías numeradas de Malambo se cruzan junto al local, en la zona gratis; el centro también cae allí. */
+const downtown = (q: string) => {
+  const hit = { lat: `${local.lat}`, lon: `${local.lng}`, display_name: q };
+  if (/^centro, Malambo,/.test(q)) {
+    return [hit];
+  }
+  return /^(Calle|Carrera) \d+\w?, Malambo,/.test(q)
+    ? [{ ...hit, geojson: { type: 'LineString', coordinates: [[local.lng, local.lat], [local.lng + 0.001, local.lat]] } }]
+    : [];
+};
+
+test('sin «#» o sin la coma del barrio, la dirección se entiende igual', async () => {
+  const quote = await quoteWith(downtown);
+  for (const address of [
+    'calle 10 9 39', 'cra 14 9-20', 'calle 10 9 39 centro', 'calle 10a 9b 39 centro malambo', 'calle 10 bis 9 39', 'cra 14 9-20 apto 2 centro',
+    'Calle 10 9-39, Centro', 'calle 10 9 39, centro, apto 2', 'calle 10 9 39 villa rosa',
+  ]) {
+    assert.equal((await quote(address)).cost, 0, address);
+  }
+  // Sin cruce en el mapa, el barrio sin coma ubica como con ella.
+  const noMap = await quoteWith((q) => (/^centro, Malambo,/.test(q) ? downtown(q) : []));
+  assert.equal((await noMap('Carrera 14 #9-20 Centro')).cost, 0);
+  assert.equal((await noMap('Carrera 14 #9-20 villa rosa')).cost, 0);
+  assert.equal((await noMap('Calle 10 #24-32 Caracolí')).label, 'Domicilio en Malambo');
+});
+
+test('una lectura sin «#» que no cuadra con lo escrito no sale gratis', async () => {
+  const quote = await quoteWith(downtown);
+  // Caracolí queda fuera de la zona gratis; Rebolo no es de Malambo; lo demás no se entiende.
+  for (const address of ['calle 10 9 39 caracoli', 'calle 10 9 39 rebolo', 'calle 10 9 39, rebolo', 'calle 10 9 39 barrio atlantico', 'calle 10 9 39, conjunto 4', 'calle 10 9 39, la fe', 'calle 10 9 39 frente al centro de salud', '10 9 39']) {
+    const result = await quote(address);
+    assert.deepEqual([result.cost, result.label], [5000, 'Zona por confirmar'], address);
+  }
+  assert.equal((await quote('calle 10 9 39 soledad')).cost, 10_000);
+  assert.equal((await quote('calle 10 9 39 baranoa')).cost, 15_000);
+  assert.equal((await quote('Calle 10 #9-39 Puerto Colombia')).cost, 15_000);
+  assert.equal((await quote('Calle 10 #9-39 centro baranoa')).cost, 15_000);
+});
+
+test('solo el municipio, el barrio o la vía no alcanza para salir gratis', async () => {
+  // El mapa ubica cualquier cosa junto al local.
+  const quote = await quoteWith((q) => [{ lat: `${local.lat}`, lon: `${local.lng}`, display_name: q }]);
+  for (const address of ['Malambo', 'Villa Rosa, Malambo', 'barrio centro malambo', 'Calle 10', 'calle 10 malambo']) {
+    assert.equal((await quote(address)).cost, 5000, address);
+  }
+  assert.equal((await quote('Rebolo, Barranquilla')).cost, 15_000);
+});
+
+test('se pide algo más que el barrio, sin exigir calle y número', () => {
+  for (const text of ['Malambo', 'malambo, atlantico', 'El Carmen, Malambo', 'Barrio El Concorde', 'centro malambo', 'Villa Rica', 'Rebolo, Barranquilla']) {
+    assert.equal(onlyNamesPlace(index, text), true, text);
+  }
+  for (const text of [
+    '', 'Calle 10 #9-39', 'calle 10 9 39 centro', 'Mz 3 casa 4 Ciudadela Real del Caribe', 'Manzana B lote 8, Villa Esperanza', 'Lote 4, Vereda Tamarindo',
+    'Finca La Esperanza, vía Caracolí', 'Km 3 vía Caracolí', 'Hospital Santa María Magdalena', 'Olímpica, Villa Rosa', 'El Concorde, Malambo mz 3 casa 4',
+  ]) {
+    assert.equal(onlyNamesPlace(index, text), false, text);
+  }
+  assert.equal(onlyNamesPlace([], 'Malambo'), true, 'sin la lista, el municipio se reconoce igual');
 });
 
 /** Cotiza con la lista real y un mapa simulado. */
@@ -127,6 +195,7 @@ test('al elegir una calle se conserva el número escrito', () => {
   const [street] = search('Calle 10 #24-32, Caracolí');
   assert.equal(addressFromSuggestion(street, 'Calle 10 #24-32').value, 'Calle 10 # 24-32, Caracolí, Malambo');
   assert.equal(addressFromSuggestion(street, 'calle 10 24-32').value, 'Calle 10 # 24-32, Caracolí, Malambo');
+  assert.equal(addressFromSuggestion(street, 'calle 10 24 32').value, 'Calle 10 # 24-32, Caracolí, Malambo');
 });
 
 test('con el mapa lento o colgado hay valor en 5 segundos, y lo que llegue después no lo cambia', async () => {

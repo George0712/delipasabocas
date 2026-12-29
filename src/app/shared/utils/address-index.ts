@@ -292,6 +292,88 @@ function townAfterComma(text: string): string {
   return head.split(/\s+/).some((word) => word.length >= 3 && !FILLER_WORDS.has(word)) ? `${head}, ${town}` : text;
 }
 
+/** Vía, cruce y casa al inicio: "calle 10 #9-39", "carrera 14 9-20", "calle 10 9 39". */
+const HOUSE_ADDRESS =
+  /^(?:calle|carrera|diagonal|transversal) \d{1,3} ?[a-z]? ?(?:bis)?(?: ?(?:#|n[o°º]?\.?|numero) ?| )\d{1,3} ?[a-xz]? ?(?:bis ?)?(?:-| ) ?\d{1,3}(?: ?[a-z](?![a-z]))?(?![a-z\d])/;
+/** "apto 301", "casa 2": no dicen en qué barrio es. */
+const UNIT_DETAIL = /\b(?:apto|apartamento|apt|casa|piso|local|torre|bloque|interior|int)\b\.?(?: ?\d+[a-z]?\b| [a-z]\b)/g;
+
+/**
+ * Pone la coma que faltó antes del barrio o del municipio:
+ * "Carrera 14 #9-20 Centro" → "carrera 14 #9-20, centro". Solo si todo lo que
+ * sigue al número es un barrio o un municipio conocido. `clear`: después del
+ * número no quedó nada sin entender ("calle 10 9 39 frente al parque" no es claro).
+ */
+export function commaBeforePlace(index: AddressIndex, text: string): { address: string; clear: boolean } {
+  const [head, ...after] = text.split(',');
+  const plain = expandAbbreviations(normalizeAddress(head).replace(/[–—]/g, '-'));
+  const number = plain.match(HOUSE_ADDRESS)?.[0];
+  if (!number) {
+    return { address: text, clear: false };
+  }
+  const tail = plain.slice(number.length).replace(UNIT_DETAIL, ' ');
+  const { place, town } = splitTown(tail);
+  if (place && !isBarrio(index, place, town || 'malambo')) {
+    return { address: text, clear: false };
+  }
+  const rest = normalizeAddress(after.join(',')).replace(UNIT_DETAIL, ' ');
+  const address = [number, place, town, rest].filter(Boolean).join(', ');
+  // «Barrio Atlántico», «La Fe», «conjunto 4»: dice que hay un barrio, pero no se sabe cuál.
+  const unknown = placeAfterComma(address).words.length === 0
+    && (/\b(?:barrio|sector|urbanizacion|urb|conjunto|vereda)\b/.test(`${tail} ${rest}`) || rest.split(',').some((part) => splitTown(part).place));
+  return { address, clear: !unknown };
+}
+
+/** ¿Solo dice el barrio o el municipio? "Malambo", "El Concorde, Malambo": falta dónde queda la casa. */
+export function onlyNamesPlace(index: AddressIndex, text: string): boolean {
+  const parts = text.split(',').map(splitTown);
+  const town = parts.find((part) => part.town)?.town ?? 'malambo';
+  return text.trim() !== '' && parts.every(({ place }) => !place || isBarrio(index, place, town));
+}
+
+/** ¿Es solo la vía, sin casa ni barrio? "Calle 10, Malambo": tiene tramos dentro y fuera de la zona gratis. */
+export function onlyNamesStreet(text: string): boolean {
+  return /^(?:calle|carrera|diagonal|transversal) \d{1,3} ?[a-z]? ?(?:bis)?$/.test(splitTown(streetName(text)).place)
+    && !/\d/.test(normalizeAddress(text).replace(/^\D*\d+/, ''))
+    && placeAfterComma(text).words.length === 0;
+}
+
+/** "barrio el concorde malambo" → { place: "concorde", town: "malambo" }. */
+function splitTown(text: string): { place: string; town: string } {
+  const plain = normalizeAddress(text.replace(/[^\p{L}\p{N}]+/gu, ' ')).replace(/(puerto colombia)?(?: atlantico| colombia)*$/, '$1');
+  const town = TOWNS.find((name) => plain === name || plain.endsWith(` ${name}`)) ?? '';
+  return { place: placeKey(plain.slice(0, plain.length - town.length)), town };
+}
+
+/** Nombre completo de un barrio de ese municipio; "Villa Rica" vale por "Villa Rica II". */
+function isBarrio(index: AddressIndex, place: string, town: string): boolean {
+  // El centro no viene con ese nombre en la lista.
+  return place === 'centro' || barriosOf(index).some((barrio) =>
+    barrio.town.includes(town)
+    && (barrio.key === place || (barrio.key.startsWith(`${place} `) && /^ (?:etapa )?(?:\d+|[ivx]+)$/.test(barrio.key.slice(place.length)))));
+}
+
+const barriosCache = new WeakMap<AddressIndex, { key: string; town: string }[]>();
+
+function barriosOf(index: AddressIndex): { key: string; town: string }[] {
+  let barrios = barriosCache.get(index);
+  if (!barrios) {
+    barrios = index
+      .filter((entry) => entry.kind === 'place' && entry.zone === '')
+      .map((entry) => ({ key: placeKey(entry.title), town: normalizePlace(entry.city) }));
+    barriosCache.set(index, barrios);
+  }
+  return barrios;
+}
+
+/** Solo las palabras que nombran: "Barrio La Victoria" → "victoria". */
+function placeKey(text: string): string {
+  return normalizePlace(text)
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word && !FILLER_WORDS.has(word) && !/^(el|la|los|las|de|del|y)$/.test(word))
+    .join(' ');
+}
+
 /** Abreviaturas de nomenclatura colombiana: "cll 18" → "calle 18". */
 const ABBREVIATIONS: [RegExp, string][] = [
   [/^(cll|cl|cal|clle)\.?(?=\s|\d|$)/i, 'calle'],
@@ -336,6 +418,7 @@ function compact(text: string): string {
 function houseNumber(text: string): string {
   const match =
     text.match(/(?:#|\bn(?:[uú]mero|[o°º])\.?)\s*([0-9]+[a-z]?\s*(?:-\s*[0-9]+[a-z]?)?)/i) ??
-    text.match(/\d\s*[a-z]?\s+([0-9]+[a-z]?\s*-\s*[0-9]+[a-z]?)/i); // "calle 10 9-39"
-  return match ? match[1].replace(/\s+/g, '') : '';
+    text.match(/\d\s*[a-z]?\s+([0-9]+[a-z]?\s*-\s*[0-9]+[a-z]?)/i) ?? // "calle 10 9-39"
+    text.match(/^\D*\d+\s*[a-z]?\s+([0-9]+[a-z]?\s+[0-9]+[a-z]?)\b/i); // "calle 10 9 39"
+  return match ? match[1].trim().replace(/^(\w+)\s+(\d)/, '$1-$2').replace(/\s+/g, '') : '';
 }
