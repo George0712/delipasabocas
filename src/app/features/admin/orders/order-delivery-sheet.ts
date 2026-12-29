@@ -18,9 +18,12 @@ import { BusinessSettingsService } from '../../../core/services/business-setting
 import { ShippingService } from '../../../core/services/shipping.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { addressFromSuggestion, AddressSuggestion } from '../../../shared/utils/address-index';
+import { latestDeliveryIso } from '../../../shared/utils/delivery-dates';
+import { DELIVERY_SLOTS } from '../../../shared/utils/delivery-slots';
+import { formatTime12 } from '../../../shared/utils/format';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmSheet } from '../shared/adm-sheet';
-import { OrderView } from '../shared/order-view';
+import { deliveryPhrase, endSentence, OrderView, todayIso } from '../shared/order-view';
 
 interface Rate {
   key: string;
@@ -33,9 +36,9 @@ interface Rate {
 const MAX_SHIPPING = 100_000;
 
 /**
- * Corrige la dirección de un pedido y el valor de su domicilio. El mapa
- * propone un valor, pero quien atiende decide: puede escoger otra tarifa o
- * escribir una distinta.
+ * Cambia el día, la hora, la dirección de un pedido y el valor de su
+ * domicilio. El mapa propone un valor, pero quien atiende decide: puede
+ * escoger otra tarifa o escribir una distinta.
  */
 @Component({
   selector: 'app-order-delivery-sheet',
@@ -43,7 +46,7 @@ const MAX_SHIPPING = 100_000;
   imports: [CopPipe, AdmIcon, AdmSheet],
   template: `
     <adm-sheet labelledBy="delivery-edit-title" (closed)="closed.emit()">
-      <form (submit)="$event.preventDefault(); submit()">
+      <form novalidate (submit)="$event.preventDefault(); submit()">
         <div class="adm-sheet-bar">
           <button type="button" class="adm-round" aria-label="Volver" (click)="dismiss()"><adm-icon name="close" /></button>
           <h2 id="delivery-edit-title" class="adm-sheet-title">Entrega</h2>
@@ -55,7 +58,41 @@ const MAX_SHIPPING = 100_000;
             }
         </div>
 
-        <label class="adm-group-title block" for="delivery-edit-address">Dirección con barrio y municipio</label>
+        <section role="group" aria-labelledby="delivery-when-title">
+          <h3 id="delivery-when-title" class="adm-group-title">Fecha y hora</h3>
+          <div class="adm-group">
+            <label class="adm-cell">
+              <span class="adm-field-label">Día</span>
+              <input
+                type="date"
+                class="adm-field"
+                [min]="today"
+                [max]="lastDay"
+                [value]="date()"
+                (input)="date.set($any($event.target).value); error.set(null)"
+              />
+            </label>
+            <label class="adm-cell adm-cell-select">
+              <span class="adm-field-label">Hora</span>
+              <select (change)="time.set($any($event.target).value); error.set(null)">
+                @for (slot of slots(); track slot.value) {
+                  <option [value]="slot.value" [selected]="time() === slot.value">{{ slot.label }}</option>
+                }
+              </select>
+              <adm-icon name="updown" />
+            </label>
+          </div>
+          @if (whenChanged() && date()) {
+            <p class="adm-group-foot" aria-live="polite">Queda para {{ endSentence(newWhen()) }}<br />Antes: {{ endSentence(view().delivery || 'sin fecha') }}</p>
+          }
+          @if (whenChanged() && onClosedDay()) {
+            <p class="adm-group-foot" role="status"><strong>Ese día está cerrado en Ajustes.</strong> Puedes moverlo igual si lo vas a entregar.</p>
+          }
+        </section>
+
+        <div class="adm-section">
+          <label class="adm-group-title block" for="delivery-edit-address">Dirección con barrio y municipio</label>
+        </div>
         <div class="adm-group">
           <div class="adm-cell">
             <input
@@ -85,7 +122,7 @@ const MAX_SHIPPING = 100_000;
           } @else if (located(); as q) {
             Según el mapa: {{ q.label }}@if (q.cost > 0) { · {{ q.cost | cop }}}.
             @if (cost() !== q.cost) {
-              <button type="button" class="adm-cell-action font-semibold" (click)="useQuote(q)">Usar este valor</button>
+              <button type="button" class="adm-cell-action font-semibold" (click)="decided.set(true); useQuote(q)">Usar este valor</button>
             }
           } @else {
             El mapa no la ubicó. Escoge el valor tú.
@@ -123,8 +160,10 @@ const MAX_SHIPPING = 100_000;
               </label>
             }
           </div>
+          @if (view().shippingToConfirm && changed() && !savesPlace()) {
+            <p class="adm-group-foot">Solo cambia la fecha: el domicilio sigue por verificar.</p>
+          }
         </section>
-
 
         <section class="adm-section">
           <div class="adm-group">
@@ -176,6 +215,23 @@ export class OrderDeliverySheet implements OnInit {
   readonly suggestions = signal<AddressSuggestion[]>([]);
   readonly error = signal<string | null>(null);
 
+  readonly date = signal('');
+  readonly time = signal('');
+  readonly today = todayIso();
+  readonly lastDay = latestDeliveryIso();
+
+  /** La tienda no ofrece ese día; quien atiende decide si hace una excepción. */
+  readonly onClosedDay = computed(() => this.settings.closedDates().includes(this.date()));
+
+  /** Las franjas de la tienda y, si el pedido tiene otra hora (o ninguna), también esa. */
+  readonly slots = computed(() => {
+    const current = this.currentTime();
+    const values = DELIVERY_SLOTS.includes(current) ? DELIVERY_SLOTS : [current, ...DELIVERY_SLOTS].sort();
+    return values.map((value) => ({ value, label: value ? formatTime12(value) : 'Sin hora' }));
+  });
+
+  /** Quien atiende escogió el valor del domicilio (no lo puso solo el mapa). */
+  readonly decided = signal(false);
   /** Quien atiende ya escogió un valor: el mapa solo sugiere. */
   private touched = false;
   private place: AddressSuggestion | null = null;
@@ -201,20 +257,29 @@ export class OrderDeliverySheet implements OnInit {
 
   readonly newTotal = computed(() => {
     const order = this.view().order;
-    return order.subtotal + (order.couponCode ? 0 : (this.cost() ?? 0));
+    const shipping = this.savesPlace() ? (this.cost() ?? 0) : this.currentShipping();
+    return order.subtotal + (order.couponCode ? 0 : shipping);
   });
   readonly difference = computed(() => this.newTotal() - this.view().order.total);
   readonly newBalance = computed(() => (this.view().order.balanceDue ?? 0) + this.difference());
 
-  readonly changed = computed(() => {
-    const order = this.view().order;
-    return (
-      this.address().trim() !== order.address.trim() ||
+  protected readonly endSentence = endSentence;
+  readonly whenChanged = computed(() => this.date() !== this.view().dateIso || this.time() !== this.currentTime());
+  readonly newWhen = computed(() => deliveryPhrase(this.date(), this.time() ? formatTime12(this.time()) : ''));
+
+  private readonly addressChanged = computed(() => this.address().trim() !== this.view().order.address.trim());
+  private readonly placeChanged = computed(
+    () =>
+      this.addressChanged() ||
       this.cost() !== this.currentShipping() ||
       // Confirmar que el valor estaba bien también quita el «por verificar».
-      this.view().shippingToConfirm
-    );
-  });
+      this.view().shippingToConfirm,
+  );
+  /** Quien solo cambia la fecha no confirma sin querer el domicilio que propuso el mapa. */
+  readonly savesPlace = computed(
+    () => this.placeChanged() && (this.addressChanged() || this.decided() || !this.whenChanged()),
+  );
+  readonly changed = computed(() => this.whenChanged() || this.placeChanged());
 
   constructor() {
     this.search.preload();
@@ -230,6 +295,8 @@ export class OrderDeliverySheet implements OnInit {
   ngOnInit(): void {
     const current = this.currentShipping();
     this.address.set(this.view().order.address);
+    this.date.set(this.view().dateIso);
+    this.time.set(this.currentTime());
     if (this.view().shippingToConfirm && (current === 0 || this.view().order.shippingReview)) {
       // Por verificar: nada marcado, para no guardar sin querer un valor que no es.
       this.cost.set(null);
@@ -257,6 +324,10 @@ export class OrderDeliverySheet implements OnInit {
     const rate = this.rates().find((r) => r.cost === current);
     this.rateKey.set(rate?.key ?? null);
     this.custom.set(!rate);
+  }
+
+  private currentTime(): string {
+    return this.view().order.deliveryTime?.slice(0, 5) ?? '';
   }
 
   /** Valor del domicilio antes del cupón. */
@@ -295,6 +366,7 @@ export class OrderDeliverySheet implements OnInit {
 
   choose(rate: Rate): void {
     this.touched = true;
+    this.decided.set(true);
     this.custom.set(false);
     this.rateKey.set(rate.key);
     this.cost.set(rate.cost);
@@ -303,6 +375,7 @@ export class OrderDeliverySheet implements OnInit {
 
   chooseCustom(): void {
     this.touched = true;
+    this.decided.set(true);
     this.custom.set(true);
     this.rateKey.set(null);
     this.cost.set(null);
@@ -332,6 +405,16 @@ export class OrderDeliverySheet implements OnInit {
     if (this.saving() || !this.changed()) {
       return;
     }
+    const when = this.whenChanged() ? { date: this.date(), time: this.time() } : null;
+    const wrong = when && this.whenProblem(when);
+    if (wrong) {
+      this.error.set(wrong);
+      return;
+    }
+    if (!this.savesPlace()) {
+      this.save.emit({ when, place: null });
+      return;
+    }
     const address = this.address().trim();
     const cost = this.cost();
     if (address.length < 5) {
@@ -346,7 +429,21 @@ export class OrderDeliverySheet implements OnInit {
       this.error.set('Escribe un valor de domicilio entre $ 0 y $ 100.000.');
       return;
     }
-    this.save.emit({ address, shipping: cost, label: this.labelFor(cost) });
+    this.save.emit({ when, place: { address, shipping: cost, label: this.labelFor(cost) } });
+  }
+
+  /** El calendario del iPhone deja escoger días fuera de los límites. */
+  private whenProblem({ date, time }: { date: string; time: string }): string | null {
+    if (!date) {
+      return 'Escoge el día de entrega.';
+    }
+    if (date < this.today) {
+      return 'Ese día ya pasó: escoge otro.';
+    }
+    if (date > this.lastDay) {
+      return 'Escoge un día dentro del próximo año.';
+    }
+    return time ? null : 'Escoge la hora de entrega.';
   }
 
   private labelFor(cost: number): string {

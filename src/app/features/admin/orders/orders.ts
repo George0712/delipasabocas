@@ -21,7 +21,7 @@ import { BusinessSettingsService } from '../../../core/services/business-setting
 import { DeliveryChange, MissingMigrationError, OrderChangedError } from '../../../core/services/order.service';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
-import { formatCop } from '../../../shared/utils/format';
+import { formatCop, formatShortDate } from '../../../shared/utils/format';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
@@ -30,8 +30,11 @@ import {
   customerMessage,
   dayGroupLabel,
   deliveryChangeMessage,
+  endSentence,
+  itemsLine,
   nationalPhone,
   OrderView,
+  rescheduleMessage,
   shortDay,
   STATUS_TONES,
   todayIso,
@@ -39,34 +42,9 @@ import {
   whatsappLink,
 } from '../shared/order-view';
 import { OrderDeliverySheet } from './order-delivery-sheet';
-
-type TabKey = 'activos' | 'verificar' | 'preparar' | 'cocina' | 'camino' | 'historial';
-
-interface TabDef {
-  key: TabKey;
-  label: string;
-  statuses: OrderStatus[];
-  /** Resalta el contador: hay algo que hacer en esta etapa. */
-  alert?: boolean;
-}
-
-const TABS: TabDef[] = [
-  { key: 'activos', label: 'Por atender', statuses: ['pending_payment', 'payment_validated', 'preparing', 'on_the_way'] },
-  { key: 'verificar', label: 'Verificar pago', statuses: ['pending_payment'], alert: true },
-  { key: 'preparar', label: 'Por preparar', statuses: ['payment_validated'] },
-  { key: 'cocina', label: 'En cocina', statuses: ['preparing'] },
-  { key: 'camino', label: 'En camino', statuses: ['on_the_way'] },
-  { key: 'historial', label: 'Historial', statuses: ['delivered', 'cancelled'] },
-];
+import { groupByStage, historyOf, matchingOrders, OrderGroup, searchText, TabDef, TabKey, TABS } from './order-stages';
 
 const HISTORY_PAGE = 24;
-
-interface DayGroup {
-  key: string;
-  label: string;
-  late: boolean;
-  views: OrderView[];
-}
 
 interface Toast {
   id: number;
@@ -74,6 +52,8 @@ interface Toast {
   text: string;
   whatsappHref: string | null;
   error?: boolean;
+  /** Botón «Deshacer». */
+  undo?: () => void;
 }
 
 /**
@@ -103,24 +83,27 @@ interface Toast {
       />
     </label>
 
-    <div class="adm-filters" role="tablist" aria-label="Etapas del pedido">
-      @for (tab of tabs; track tab.key) {
-        <button
-          type="button"
-          role="tab"
-          class="adm-filter"
-          [class.adm-filter-on]="activeTab() === tab.key"
-          [class.adm-filter-alert]="tab.alert && tabCount(tab) > 0"
-          [attr.aria-selected]="activeTab() === tab.key"
-          (click)="setTab(tab.key)"
-        >
-          {{ tab.label }}
-          @if (tab.key !== 'historial' && store.loaded()) {
-            <span class="adm-filter-count">{{ tabCount(tab) }}</span>
-          }
-        </button>
-      }
-    </div>
+    <!-- La búsqueda mira todas las pestañas: mientras se busca no hay una elegida. -->
+    @if (!searching()) {
+      <div class="adm-filters" role="tablist" aria-label="Etapas del pedido">
+        @for (tab of tabs; track tab.key) {
+          <button
+            type="button"
+            role="tab"
+            class="adm-filter"
+            [class.adm-filter-on]="activeTab() === tab.key"
+            [class.adm-filter-alert]="tab.alert && tabCount(tab) > 0"
+            [attr.aria-selected]="activeTab() === tab.key"
+            (click)="setTab(tab.key)"
+          >
+            {{ tab.label }}
+            @if (tab.key !== 'historial' && store.loaded()) {
+              <span class="adm-filter-count">{{ tabCount(tab) }}</span>
+            }
+          </button>
+        }
+      </div>
+    }
 
     @if (!store.loaded() && store.loading()) {
       <div class="adm-loading"><adm-spinner /></div>
@@ -133,10 +116,10 @@ interface Toast {
       </div>
     } @else if (groups().length === 0) {
       <div class="adm-empty">
-        <adm-icon [name]="query() ? 'search' : 'check'" />
+        <adm-icon [name]="searching() ? 'search' : 'check'" />
         <p class="adm-empty-title">{{ emptyTitle() }}</p>
         <p class="adm-empty-text">{{ emptyText() }}</p>
-        @if (query()) {
+        @if (searching()) {
           <button type="button" class="adm-btn" (click)="setQuery('')">Limpiar búsqueda</button>
         }
       </div>
@@ -146,7 +129,7 @@ interface Toast {
           @if (group.label) {
             <div class="adm-section-head">
               <h2 class="adm-section-title" [class.adm-cell-danger]="group.late">{{ group.label }}</h2>
-              <span class="adm-section-count">{{ group.views.length }}</span>
+              <span class="adm-section-count">{{ group.total ?? group.views.length }}</span>
             </div>
           }
           <div class="adm-orders adm-rise">
@@ -155,7 +138,7 @@ interface Toast {
                 <button type="button" class="adm-oc-open adm-press" [attr.aria-label]="'Ver el pedido de ' + view.order.customerName" (click)="openId.set(view.order.id ?? null)">
                   <span class="adm-oc-row">
                     <span class="adm-oc-name adm-ellipsis">{{ view.order.customerName }}</span>
-                    @if (view.active) {
+                    @if (view.active || searching()) {
                       <span class="adm-oc-time" [class.adm-when-late]="view.urgency === 'late'">{{ timeLine(view) }}</span>
                     }
                     <adm-icon name="chevron" class="adm-chevron" />
@@ -204,20 +187,20 @@ interface Toast {
           </div>
         </section>
       }
+    }
 
-      @if (hiddenHistory() > 0) {
-        <div class="mt-5 flex justify-center">
-          <button type="button" class="adm-btn" (click)="historyLimit.set(historyLimit() + historyPage)">
-            Ver {{ hiddenHistory() > historyPage ? historyPage : hiddenHistory() }} más
-          </button>
-        </div>
-      } @else if (activeTab() === 'historial' && store.hasMoreHistory()) {
-        <div class="mt-5 flex justify-center">
-          <button type="button" class="adm-btn" [disabled]="loadingMore()" (click)="loadMoreHistory()">
-            {{ loadingMore() ? 'Cargando…' : 'Ver pedidos anteriores' }}
-          </button>
-        </div>
-      }
+    @if (hiddenHistory() > 0) {
+      <div class="mt-5 flex justify-center">
+        <button type="button" class="adm-btn" (click)="historyLimit.set(historyLimit() + historyPage)">
+          Ver {{ hiddenHistory() > historyPage ? historyPage : hiddenHistory() }} más
+        </button>
+      </div>
+    } @else if ((searching() || activeTab() === 'historial') && store.hasMoreHistory()) {
+      <div class="mt-5 flex justify-center">
+        <button type="button" class="adm-btn" [disabled]="loadingMore()" (click)="loadMoreHistory()">
+          {{ loadingMore() ? 'Cargando…' : searching() ? 'Buscar en pedidos anteriores' : 'Ver pedidos anteriores' }}
+        </button>
+      </div>
     }
 
     @if (opened(); as view) {
@@ -261,7 +244,7 @@ interface Toast {
             </div>
             @if (view.active) {
               <button type="button" class="adm-cell adm-cell-action" (click)="switchTo(editing, view)">
-                <span class="adm-cell-main">{{ view.shippingToConfirm ? 'Verificar dirección y domicilio' : 'Corregir dirección o domicilio' }}</span>
+                <span class="adm-cell-main">{{ view.shippingToConfirm ? 'Verificar domicilio o cambiar fecha' : 'Cambiar fecha, dirección o domicilio' }}</span>
                 @if (view.shippingToConfirm) {
                   <adm-icon name="alert" class="text-[var(--adm-orange)]" />
                 }
@@ -428,14 +411,17 @@ interface Toast {
     }
 
     @if (toast(); as t) {
-      <div class="adm-toast adm-float-bottom" role="status" aria-live="polite">
+      <div class="adm-toast adm-float-bottom" [class.adm-toast-undo]="t.undo" role="status" aria-live="polite">
         <p class="adm-toast-text">
           <strong>{{ t.title }}</strong>
           {{ t.text }}
         </p>
+        @if (t.undo) {
+          <button type="button" class="adm-btn" (click)="t.undo()">Deshacer</button>
+        }
         @if (t.whatsappHref) {
           <a class="adm-btn adm-btn-whatsapp" [href]="t.whatsappHref" target="_blank" rel="noopener" (click)="dismissToast()">
-            <adm-icon name="whatsapp" /> Avisar
+            <adm-icon name="whatsapp" /> {{ t.undo ? 'Avisar al cliente' : 'Avisar' }}
           </a>
         }
         <button type="button" class="adm-toast-close" (click)="dismissToast()" aria-label="Cerrar aviso">
@@ -474,7 +460,7 @@ export class Orders {
   /** Pedido abierto en su hoja (también desde una notificación). */
   readonly openId = signal<string | null>(null);
   readonly cancelling = signal<OrderView | null>(null);
-  /** Pedido al que se le corrige la dirección o el domicilio. */
+  /** Pedido al que se le cambia la entrega (fecha, dirección o domicilio). */
   readonly editing = signal<OrderView | null>(null);
   /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
   readonly settling = signal<OrderView | null>(null);
@@ -503,41 +489,34 @@ export class Orders {
     return id ? (this.views().find((v) => v.order.id === id) ?? null) : null;
   });
 
-  private readonly searched = computed(() => {
-    const q = this.query().trim().toLowerCase().replace(/^#/, '');
-    if (!q) {
-      return this.views();
+  private readonly searched = computed(() => searchText(this.query()));
+  readonly searching = computed(() => this.searched() !== '');
+
+  /** Lo que se ve: la pestaña abierta o, al buscar, los resultados de todas. */
+  private readonly shown = computed(() => {
+    if (this.searching()) {
+      return matchingOrders(this.views(), this.searched());
     }
-    const digits = q.replace(/[^0-9]/g, '');
-    return this.views().filter(
-      (v) =>
-        v.number.toLowerCase().includes(q) ||
-        v.order.customerName.toLowerCase().includes(q) ||
-        (digits.length >= 4 && nationalPhone(v.order.customerPhone).includes(digits)),
-    );
-  });
-
-  private readonly inTab = computed(() => {
     const tab = TABS.find((t) => t.key === this.activeTab()) ?? TABS[0];
-    return this.searched().filter((v) => tab.statuses.includes(v.order.status));
+    return this.views().filter((v) => tab.statuses.includes(v.order.status));
   });
+  private readonly history = computed(() => historyOf(this.shown()));
 
-  readonly hiddenHistory = computed(() =>
-    this.activeTab() === 'historial' ? Math.max(0, this.inTab().length - this.historyLimit()) : 0,
-  );
+  readonly hiddenHistory = computed(() => Math.max(0, this.history().length - this.historyLimit()));
 
-  readonly groups = computed<DayGroup[]>(() => {
-    const list = this.inTab();
+  readonly groups = computed<OrderGroup[]>(() => {
+    const list = this.shown();
+    if (this.searching()) {
+      return groupByStage(list, this.historyLimit());
+    }
     if (this.activeTab() === 'historial') {
-      const recent = [...list]
-        .sort((a, b) => (b.order.updatedAt ?? b.order.createdAt ?? '').localeCompare(a.order.updatedAt ?? a.order.createdAt ?? ''))
-        .slice(0, this.historyLimit());
+      const recent = this.history().slice(0, this.historyLimit());
       return recent.length ? [{ key: 'historial', label: '', late: false, views: recent }] : [];
     }
 
     const today = todayIso();
     const sorted = [...list].sort((a, b) => a.sortKey.localeCompare(b.sortKey));
-    const groups: DayGroup[] = [];
+    const groups: OrderGroup[] = [];
     for (const view of sorted) {
       const label = dayGroupLabel(view.dateIso, today);
       const last = groups[groups.length - 1];
@@ -551,7 +530,7 @@ export class Orders {
   });
 
   readonly emptyTitle = computed(() => {
-    if (this.query()) {
+    if (this.searching()) {
       return 'Sin resultados';
     }
     switch (this.activeTab()) {
@@ -571,8 +550,8 @@ export class Orders {
   });
 
   readonly emptyText = computed(() =>
-    this.query()
-      ? `Ningún pedido coincide con “${this.query()}” en esta pestaña.`
+    this.searching()
+      ? `Ningún pedido coincide con “${this.query().trim()}”${this.store.hasMoreHistory() ? ' entre los más recientes' : ''}.`
       : this.activeTab() === 'historial'
         ? 'Aquí quedan los pedidos entregados y cancelados.'
         : 'Cuando llegue un pedido sonará una alerta y aparecerá aquí.',
@@ -623,19 +602,20 @@ export class Orders {
   }
 
   setQuery(value: string): void {
+    this.historyLimit.set(HISTORY_PAGE);
     this.query.set(value);
     this.lastUrlQuery = value.trim() ? value : '';
     this.updateParams({ q: value.trim() ? value : null });
   }
 
-  /** "2× Combo 50 · 1× Bandeja de queso". */
-  itemsLine(view: OrderView): string {
-    return view.lines.map(({ item }) => `${item.quantity}× ${item.productName}`).join(' · ');
-  }
+  readonly itemsLine = itemsLine;
 
-  /** El grupo ya dice el día, salvo en los atrasados. */
+  /** El grupo ya dice el día, salvo en los atrasados y al buscar. */
   timeLine(view: OrderView): string {
     const time = view.timeLabel || 'Sin hora';
+    if (this.searching()) {
+      return `${formatShortDate(view.dateIso)} · ${time}`;
+    }
     return view.urgency === 'late' ? `${shortDay(view.dateIso)} · ${time}` : time;
   }
 
@@ -678,7 +658,7 @@ export class Orders {
     this.loadingMore.set(true);
     // Muestra una página más desde lo que ya se veía (el límite local puede
     // ir por delante de lo cargado).
-    const shown = Math.min(this.historyLimit(), this.inTab().length);
+    const shown = Math.min(this.historyLimit(), this.history().length);
     try {
       await this.store.loadMoreHistory();
       this.historyLimit.set(shown + this.historyPage);
@@ -703,13 +683,17 @@ export class Orders {
         return;
       }
       const fresh = toOrderView(order, todayIso(), this.settings.payments());
-      const paidMore = fresh.balance > 0 ? ' Queda pendiente en la tarjeta.' : '';
+      const when = change.when ? `Queda para ${endSentence(fresh.deliveryPhrase)} ` : '';
+      const paidMore = fresh.balance > 0 ? 'Queda pendiente en la tarjeta. ' : '';
+      const total = change.place ? `Total ${formatCop(order.total)}. ${paidMore}` : '';
       this.showToast({
         title: `#${view.number} · Entrega actualizada`,
-        text: `Total ${formatCop(order.total)}.${paidMore} ¿Le avisas a ${view.firstName || 'el cliente'}?`,
+        text: `${when}${total}¿Le avisas a ${view.firstName || 'el cliente'}?`,
         whatsappHref: whatsappLink(
           nationalPhone(order.customerPhone),
-          deliveryChangeMessage(fresh, view.order.total),
+          change.place
+            ? deliveryChangeMessage(fresh, view.order.total, change.when !== null)
+            : rescheduleMessage(fresh),
         ),
       });
     });
@@ -752,7 +736,7 @@ export class Orders {
         error: true,
       });
     } finally {
-      this.busyId.set(null);
+      this.release(view.order.id);
     }
   }
 
@@ -772,10 +756,13 @@ export class Orders {
       const updated: Order = { ...view.order, status };
       const fresh = toOrderView(updated, todayIso(), this.settings.payments());
       const message = customerMessage(fresh, status, updated.total);
+      // Cancelar ya se confirmó en su hoja y no se reactiva: no lleva «Deshacer».
+      const undoable = status !== 'cancelled';
       this.showToast({
-        title: ORDER_STATUS_LABELS[status],
-        text: `¿Le avisas a ${view.firstName || 'el cliente'}?`,
+        title: undoable ? `Marcado como ${ORDER_STATUS_LABELS[status]}` : ORDER_STATUS_LABELS[status],
+        text: undoable ? view.order.customerName : `¿Le avisas a ${view.firstName || 'el cliente'}?`,
         whatsappHref: whatsappLink(nationalPhone(updated.customerPhone), message),
+        undo: undoable ? () => void this.undoStatus(view, status) : undefined,
       });
       if ('vibrate' in navigator) {
         navigator.vibrate(30);
@@ -792,6 +779,44 @@ export class Orders {
         error: true,
       });
     } finally {
+      this.release(view.order.id);
+    }
+  }
+
+  /** Devuelve el pedido a como estaba antes de marcarlo como `applied`. */
+  private async undoStatus(view: OrderView, applied: OrderStatus): Promise<void> {
+    if (!view.order.id || this.busyId() === view.order.id) {
+      return;
+    }
+    this.dismissToast();
+    this.busyId.set(view.order.id);
+    try {
+      await this.store.undoStatus(view.order, applied);
+      this.showToast({
+        title: 'Cambio deshecho',
+        text: `${view.order.customerName} vuelve a «${ORDER_STATUS_LABELS[view.order.status]}».`,
+        whatsappHref: null,
+      });
+    } catch (err) {
+      console.error('No se pudo deshacer el cambio de estado', err);
+      const changed = err instanceof OrderChangedError;
+      this.showToast({
+        title: changed ? `El pedido #${view.number} ya había cambiado` : 'No se pudo deshacer',
+        text: changed
+          ? 'Se actualizó desde otro dispositivo. Ya cargamos su estado actual.'
+          : 'Revisa la conexión e inténtalo de nuevo.',
+        whatsappHref: null,
+        error: true,
+        undo: changed ? undefined : () => void this.undoStatus(view, applied),
+      });
+    } finally {
+      this.release(view.order.id);
+    }
+  }
+
+  /** Termina de guardar un pedido; si mientras tanto se movió otro, ese sigue bloqueado. */
+  private release(id: string): void {
+    if (this.busyId() === id) {
       this.busyId.set(null);
     }
   }
@@ -799,7 +824,10 @@ export class Orders {
   private showToast(toast: Omit<Toast, 'id'>): void {
     this.clearToastTimer();
     this.toast.set({ ...toast, id: ++this.toastSeq });
-    this.toastTimer = setTimeout(() => this.toast.set(null), 9000);
+    // Un «Deshacer» que falló se queda hasta que se repita o se cierre.
+    if (!(toast.error && toast.undo)) {
+      this.toastTimer = setTimeout(() => this.toast.set(null), 9000);
+    }
   }
 
   private clearToastTimer(): void {
@@ -868,10 +896,7 @@ export class Orders {
         ? 'activos'
         : 'historial';
     if (tab === 'historial') {
-      const position = [...this.views()]
-        .filter((v) => !v.active)
-        .sort((a, b) => (b.order.updatedAt ?? b.order.createdAt ?? '').localeCompare(a.order.updatedAt ?? a.order.createdAt ?? ''))
-        .findIndex((v) => v.order.id === view.order.id);
+      const position = historyOf(this.views()).findIndex((v) => v.order.id === view.order.id);
       this.historyLimit.set(Math.max(HISTORY_PAGE, position + 1));
     }
 

@@ -483,7 +483,8 @@ export class Tracking {
   }
 
   private stampFor(t: OrderTracking, status: OrderStatus): string {
-    const entry = t.history.find((h) => h.status === status);
+    // La última: un paso marcado por error y deshecho también queda en el historial.
+    const entry = t.history.filter((h) => h.status === status).at(-1);
     const iso = entry?.created_at ?? (status === 'pending_payment' ? t.createdAt : null);
     return formatStampCo(iso);
   }

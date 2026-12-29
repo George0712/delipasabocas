@@ -216,10 +216,6 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
               <span class="adm-field-label">Unidades</span>
               <input type="number" inputmode="numeric" formControlName="units" min="1" placeholder="25" class="adm-field" />
             </label>
-            <label class="adm-cell">
-              <span class="adm-field-label">Existencias</span>
-              <input type="number" inputmode="numeric" formControlName="stock" placeholder="Sin límite" class="adm-field" />
-            </label>
           </div>
           @if (form.controls.price.touched && form.controls.price.invalid) {
             <p class="adm-form-error">Escribe el precio (desde $1).</p>
@@ -338,7 +334,6 @@ export class ProductsAdmin implements OnInit {
     price: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
     referencePrice: this.fb.control<number | null>(null),
     trayCount: this.fb.nonNullable.control(1, [Validators.required, Validators.min(1)]),
-    stock: this.fb.control<number | null>(null),
     available: this.fb.nonNullable.control(true),
   });
 
@@ -393,7 +388,6 @@ export class ProductsAdmin implements OnInit {
       price: null,
       referencePrice: null,
       trayCount: 1,
-      stock: null,
       available: true,
     });
     this.showForm.set(true);
@@ -413,7 +407,6 @@ export class ProductsAdmin implements OnInit {
       price: product.price,
       referencePrice: product.referencePrice,
       trayCount: product.trayCount,
-      stock: product.stock,
       available: product.available,
     });
     this.showForm.set(true);
@@ -516,18 +509,16 @@ export class ProductsAdmin implements OnInit {
       }
     }
 
-    const stock =
-      v.stock === null || (v.stock as unknown as string) === '' ? null : Number(v.stock);
     const referencePrice =
       v.kind === 'combo' && v.referencePrice !== null && v.referencePrice !== ('' as unknown as number)
         ? Number(v.referencePrice)
         : null;
 
-    const payload: Omit<Product, 'id'> = {
+    // Sin `stock`: la tienda no lo usa y al editar se conserva lo que haya guardado.
+    const payload: Omit<Product, 'id' | 'stock'> = {
       name: v.name,
       description: v.description,
       price: Number(v.price),
-      stock,
       imageUrl,
       available: v.available,
       deleted: false,
@@ -544,7 +535,7 @@ export class ProductsAdmin implements OnInit {
         const updated = await this.productService.update(id, payload);
         this.products.update((list) => list.map((p) => (p.id === id ? updated : p)));
       } else {
-        const created = await this.productService.create(payload);
+        const created = await this.productService.create({ ...payload, stock: null });
         this.products.update((list) => [...list, created]);
       }
       if (originalPhoto && originalPhoto !== imageUrl) {
