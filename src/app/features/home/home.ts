@@ -48,7 +48,7 @@ import { CampaignGarland } from '../../shared/components/campaign-art/campaign-g
 import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal';
 import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
-import { earliestDeliveryIso, firstOpenDeliveryIso } from '../../shared/utils/delivery-dates';
+import { earliestDeliveryIso, firstOpenDeliveryIso, isDeliveryDatePast } from '../../shared/utils/delivery-dates';
 import { formatCop, formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
 import { forgetPendingPayment, PendingPayment, readPendingPayments } from '../../shared/utils/pending-payments';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
@@ -735,9 +735,10 @@ export class Home implements OnInit {
       return;
     }
     try {
-      const status = (await this.orderService.getStatusByNumber(pending.orderNumber))?.status;
-      if (status === 'pending_payment') {
-        this.unpaid.set(pending);
+      const order = await this.orderService.getStatusByNumber(pending.orderNumber);
+      if (order?.status === 'pending_payment') {
+        // La fecha pudo cambiarla el negocio: si ya pasó, no se le pide pagar.
+        this.unpaid.set(isDeliveryDatePast(order.deliveryDate) ? null : pending);
       } else {
         forgetPendingPayment(pending.orderNumber);
       }

@@ -1,4 +1,5 @@
 import { PaymentMethod } from '../../core/models/order.model';
+import { isDeliveryDatePast } from './delivery-dates';
 
 /**
  * Pedidos de este dispositivo que faltan por pagar. Al cambiar a la app del
@@ -46,9 +47,7 @@ function write(list: PendingPayment[]): void {
 export function readPendingPayments(): PendingPayment[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    const now = new Date();
-    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-    return Array.isArray(raw) ? raw.filter(isPending).filter((p) => p.deliveryDate >= today) : [];
+    return Array.isArray(raw) ? raw.filter(isPending).filter((p) => !isDeliveryDatePast(p.deliveryDate)) : [];
   } catch {
     return [];
   }

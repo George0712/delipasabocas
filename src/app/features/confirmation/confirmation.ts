@@ -23,6 +23,7 @@ import { CopyField } from '../../shared/components/copy-field/copy-field';
 import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
+import { isDeliveryDatePast } from '../../shared/utils/delivery-dates';
 import { formatFriendlyDate, formatTime12 } from '../../shared/utils/format';
 import { whatsappConfirmationReceiptMessage } from '../../shared/utils/whatsapp-messages';
 import { launchConfetti } from '../../shared/utils/confetti';
@@ -272,13 +273,16 @@ export class Confirmation implements OnInit {
     }
   }
 
-  /** Volvió después: si ya se pagó o se canceló, no se le pide pagar otra vez. */
+  /** Volvió después: si ya se pagó, se canceló o pasó su fecha, no se le pide pagar. */
   private async checkStillUnpaid(number: string): Promise<void> {
     try {
-      const status = (await this.orderService.getStatusByNumber(number))?.status;
+      const order = await this.orderService.getStatusByNumber(number);
+      const unpaid = order?.status === 'pending_payment';
       // Pudo ir a otra pantalla mientras se consultaba.
-      if (!this.left && status !== 'pending_payment') {
-        forgetPendingPayment(number);
+      if (!this.left && (!unpaid || isDeliveryDatePast(order.deliveryDate))) {
+        if (!unpaid) {
+          forgetPendingPayment(number);
+        }
         this.router.navigate(['/seguimiento', number], { replaceUrl: true });
       }
     } catch {

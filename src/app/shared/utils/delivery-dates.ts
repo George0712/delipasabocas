@@ -39,6 +39,11 @@ export function latestDeliveryIso(now = new Date()): string {
   return addDaysIso(businessTodayIso(now), 365);
 }
 
+/** El día de entrega ya terminó en Colombia (el mismo día todavía cuenta). */
+export function isDeliveryDatePast(iso: string | null | undefined, now = new Date()): boolean {
+  return !!iso && iso.slice(0, 10) < businessTodayIso(now);
+}
+
 /** Primer día que se puede agendar (mañana en Colombia). */
 export function earliestDeliveryIso(now = new Date()): string {
   return addDaysIso(businessTodayIso(now), MIN_LEAD_DAYS);
