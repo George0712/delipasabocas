@@ -5,6 +5,7 @@ import {
   ORDER_STATUS_FLOW,
   PaymentMethod,
 } from '../../../core/models/order.model';
+import { isShippingToConfirm } from '../../../core/models/shipping.model';
 import { addDaysIso, businessTodayIso as todayIso } from '../../../shared/utils/delivery-dates';
 import {
   formatCop,
@@ -248,7 +249,7 @@ export function toOrderView(order: Order, today = todayIso()): OrderView {
     mapHref: `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
       `${order.address}, Atlántico, Colombia`,
     )}`,
-    shippingToConfirm: !!order.shippingReview || /confirmar|no se pudo/i.test(order.shippingLabel ?? ''),
+    shippingToConfirm: !!order.shippingReview || isShippingToConfirm(order.shippingLabel),
     paymentLabel,
     paid: !!order.paymentValidated || (order.status !== 'pending_payment' && order.status !== 'cancelled'),
     balance: 0,

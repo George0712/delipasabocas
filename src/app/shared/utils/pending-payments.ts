@@ -14,6 +14,8 @@ export interface PendingPayment {
   paymentMethod: PaymentMethod;
   /** Ya abrió WhatsApp para enviar el comprobante: no se le insiste en el inicio. */
   receiptSent?: boolean;
+  /** No se supo la zona: el valor del domicilio lo confirma el negocio. */
+  shippingToConfirm?: boolean;
 }
 
 const KEY = 'delisana.pending-payments';

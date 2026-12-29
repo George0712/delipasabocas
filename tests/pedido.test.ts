@@ -1,0 +1,125 @@
+import '@angular/compiler';
+import assert from 'node:assert/strict';
+import { beforeEach, test } from 'node:test';
+
+import { Order, OrderItem } from '../src/app/core/models/order.model';
+import { isShippingToConfirm } from '../src/app/core/models/shipping.model';
+import { OrderStateService } from '../src/app/core/services/order-state.service';
+import { normalizeOrderNumber } from '../src/app/shared/utils/format';
+import { isMissingScreen } from '../src/app/shared/utils/missing-screen';
+import { readOrderDraft } from '../src/app/shared/utils/order-draft';
+import { colombianMobile } from '../src/app/shared/utils/phone';
+
+const store = new Map<string, string>();
+globalThis.sessionStorage = {
+  getItem: (key: string) => store.get(key) ?? null,
+  setItem: (key: string, value: string) => void store.set(key, value),
+  removeItem: (key: string) => void store.delete(key),
+} as Storage;
+
+const item = { productId: 'p1', productName: 'Combo 50', quantity: 2, unitPrice: 50000, subtotal: 100000 } as OrderItem;
+const order = {
+  customerName: 'Ana Prueba',
+  customerPhone: '3001112222',
+  address: 'Calle 1 # 2-3',
+  deliveryDate: '2027-01-10',
+  deliveryTime: '15:00',
+  paymentMethod: 'nequi',
+  items: [item],
+  total: 104000,
+} as Order;
+const delivery = { ...order, notes: '', place: null };
+
+beforeEach(() => store.clear());
+
+test('si el celular recarga la página, el pedido y el envío abierto siguen ahí', () => {
+  const before = new OrderStateService();
+  before.setQuantity('p1', 2);
+  before.setItems([item]);
+  before.setDeliveryDraft({ ...delivery, address: 'Calle 1' });
+  before.setDelivery(delivery);
+  before.setPaymentMethod('bancolombia');
+  before.setShipping({ cost: 4000, label: 'Domicilio en Malambo', town: 'Malambo', point: { lat: 1, lng: 2 }, zone: 'malambo' });
+  before.setCoupon({ code: 'HOLA' });
+  const sent = before.startAttempt(order);
+
+  const after = new OrderStateService();
+  assert.deepEqual(after.cart(), { p1: 2 });
+  assert.equal(after.subtotal(), 100000);
+  assert.equal(after.delivery()?.address, 'Calle 1 # 2-3');
+  assert.equal(after.deliveryDraft()?.address, 'Calle 1');
+  assert.equal(after.paymentMethod(), 'bancolombia');
+  assert.deepEqual([after.shippingCost(), after.shippingTown(), after.shippingUnknown()], [4000, 'Malambo', false]);
+  assert.equal(after.coupon()?.code, 'HOLA');
+  // Volver a tocar «Confirmar» repite el mismo envío.
+  assert.deepEqual(after.startAttempt(order), { id: sent.id, order, retry: true, previous: null });
+
+  after.clearCart();
+  assert.equal(new OrderStateService().hasItems(), false);
+  assert.equal(readOrderDraft(), null);
+});
+
+test('un pedido a medias de ayer o ilegible no se retoma', () => {
+  new OrderStateService().setItems([item]);
+  assert.ok(readOrderDraft());
+  assert.equal(readOrderDraft(Date.now() + 25 * 60 * 60 * 1000), null);
+  store.forEach((_, key) => store.set(key, '{"version":1'));
+  assert.equal(new OrderStateService().hasItems(), false);
+});
+
+test('cambiar algo tras un envío sin respuesta no crea otro identificador', () => {
+  const state = new OrderStateService();
+  const first = state.startAttempt(order);
+  const changed = { ...order, paymentMethod: 'bancolombia' } as Order;
+
+  const second = state.startAttempt(changed);
+  assert.deepEqual([second.id, second.retry, second.previous], [first.id, false, order]);
+  // Mientras no se sepa del primero, sigue siendo el anterior.
+  assert.equal(state.startAttempt(changed).previous, order);
+
+  state.replaceAttempt(changed);
+  assert.deepEqual(state.startAttempt(changed), { id: first.id, order: changed, retry: true, previous: null });
+
+  state.endAttempt();
+  assert.notEqual(state.startAttempt(order).id, first.id);
+});
+
+test('domicilio de una zona sin ubicar: se muestra el valor, por confirmar', () => {
+  const state = new OrderStateService();
+  state.setShipping({ cost: 4000, label: 'Zona por confirmar', zone: 'unknown' });
+  assert.deepEqual([state.shippingUnknown(), state.shippingCost()], [true, 4000]);
+  assert.equal(isShippingToConfirm(state.shippingLabel()), true);
+  state.setShippingUnknown();
+  assert.deepEqual([state.shippingUnknown(), state.shippingCost()], [true, 0]);
+  assert.equal(isShippingToConfirm(state.shippingLabel()), true);
+  assert.equal(isShippingToConfirm('Domicilio en Malambo'), false);
+});
+
+test('número de pedido como lo escriba el cliente', () => {
+  for (const raw of ['DPB-123456', '#DPB-123456', ' dpb 123456 ', 'DPB123456', '123456', '# 123456']) {
+    assert.equal(normalizeOrderNumber(raw), 'DPB-123456', raw);
+  }
+  assert.equal(normalizeOrderNumber(''), '');
+  assert.equal(normalizeOrderNumber('hola'), 'HOLA');
+});
+
+test('celular: 10 números que empiezan por 3, con o sin +57', () => {
+  for (const raw of ['300 123 4567', '+57 300 123 4567', '573001234567', '0057 3001234567', '(300) 123-4567']) {
+    assert.equal(colombianMobile(raw), '3001234567', raw);
+  }
+  for (const raw of ['', '3001234', '30012345678', '6053001234', '57300123456']) {
+    assert.equal(colombianMobile(raw), null, raw);
+  }
+});
+
+test('pantalla que no se descargó, como lo dice cada navegador', () => {
+  for (const message of [
+    'Failed to fetch dynamically imported module: https://x/chunk-A.js',
+    'error loading dynamically imported module: https://x/chunk-A.js',
+    'Importing a module script failed.',
+    "'text/html' is not a valid JavaScript MIME type.",
+  ]) {
+    assert.equal(isMissingScreen(new TypeError(message)), true, message);
+  }
+  assert.equal(isMissingScreen(new Error('Cannot read properties of undefined')), false);
+});

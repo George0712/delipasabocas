@@ -26,6 +26,11 @@ export type ShippingZone =
   | 'far'
   | 'unknown';
 
+/** Pedido con el domicilio por confirmar, según la etiqueta que guardó la tienda. */
+export function isShippingToConfirm(label: string | null | undefined): boolean {
+  return /confirmar|no se pudo/i.test(label ?? '');
+}
+
 export interface ShippingQuote {
   cost: number;
   /** Punto con el que se calculó (el servidor recalcula el domicilio con él). */

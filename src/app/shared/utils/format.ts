@@ -188,3 +188,10 @@ export function formatOrderItemName(item: OrderItemLabelInput): string {
 
   return name;
 }
+
+/** Número de pedido como lo escriba el cliente: «#DPB-123456», «dpb 123456» o solo «123456». */
+export function normalizeOrderNumber(raw: string): string {
+  const clean = raw.toUpperCase().replace(/[\s#]/g, '');
+  const digits = /^(?:DPB)?[-–—]?(\d+)$/.exec(clean)?.[1];
+  return digits ? `DPB-${digits}` : clean;
+}
