@@ -1,12 +1,10 @@
 import { inject, Injectable, signal } from '@angular/core';
-import { NavigationEnd, Router } from '@angular/router';
-import { filter } from 'rxjs';
+import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 
 import { isMissingScreen } from '../../shared/utils/missing-screen';
 
-const RELOAD_KEY = 'delisana.screen-reload';
-/** Si recargar no lo arregló hace un momento, no se insiste solo. */
-const RELOAD_GUARD_MS = 20 * 1000;
+/** Ya se recargó y todavía no abre ninguna pantalla: no se insiste solo. */
+const RELOADED_KEY = 'delisana.screen-reload';
 const CHECK_TIMEOUT_MS = 6000;
 
 /**
@@ -20,40 +18,58 @@ export class ScreenRecoveryService {
   private readonly _failedUrl = signal<string | null>(null);
   /** Pantalla que no se pudo abrir. */
   readonly failedUrl = this._failedUrl.asReadonly();
+  /** Mirando si ya hay conexión para abrirla. */
+  readonly checking = signal(false);
+  /** Cuántas veces ha ido a otra pantalla. */
+  private moves = 0;
 
   constructor() {
-    inject(Router)
-      .events.pipe(filter((event) => event instanceof NavigationEnd))
-      .subscribe(() => this._failedUrl.set(null));
+    inject(Router).events.subscribe((event) => {
+      if (event instanceof NavigationStart) {
+        this.moves++;
+      } else if (event instanceof NavigationEnd) {
+        this._failedUrl.set(null);
+        this.setReloaded(false);
+      }
+    });
     window.addEventListener('online', () => {
       const url = this._failedUrl();
-      if (url) {
-        void this.recover(url);
+      // En el panel puede haber un formulario a medias: allá decide el botón.
+      if (url && !url.startsWith('/admin')) {
+        void this.retry(url);
       }
     });
   }
 
   async handle(error: unknown, url: string): Promise<void> {
-    if (isMissingScreen(error)) {
-      await this.recover(url);
+    if (!isMissingScreen(error)) {
+      return;
+    }
+    if (this.wasReloaded()) {
+      this._failedUrl.set(url);
+    } else {
+      await this.retry(url);
     }
   }
 
-  private async recover(url: string): Promise<void> {
-    if (!this.justReloaded() && (await this.isReachable())) {
-      this.open(url);
+  /** Abre la pantalla recargando, si hay conexión y no se fue a otra entretanto. */
+  async retry(url: string): Promise<void> {
+    if (this.checking()) {
+      return;
+    }
+    const moves = this.moves;
+    this.checking.set(true);
+    const reachable = await this.isReachable();
+    this.checking.set(false);
+    if (moves !== this.moves) {
+      return;
+    }
+    if (reachable) {
+      this.setReloaded(true);
+      location.assign(url);
     } else {
       this._failedUrl.set(url);
     }
-  }
-
-  open(url: string): void {
-    try {
-      sessionStorage.setItem(RELOAD_KEY, String(Date.now()));
-    } catch {
-      /* Almacenamiento no disponible (modo privado): se omite. */
-    }
-    location.assign(url);
   }
 
   /** Recargar sin conexión dejaría la página de error del navegador. */
@@ -70,9 +86,21 @@ export class ScreenRecoveryService {
     }
   }
 
-  private justReloaded(): boolean {
+  private setReloaded(value: boolean): void {
     try {
-      return Date.now() - Number(sessionStorage.getItem(RELOAD_KEY) ?? 0) < RELOAD_GUARD_MS;
+      if (value) {
+        sessionStorage.setItem(RELOADED_KEY, '1');
+      } else {
+        sessionStorage.removeItem(RELOADED_KEY);
+      }
+    } catch {
+      /* Almacenamiento no disponible (modo privado): se omite. */
+    }
+  }
+
+  private wasReloaded(): boolean {
+    try {
+      return sessionStorage.getItem(RELOADED_KEY) !== null;
     } catch {
       // Sin dónde anotarlo no se podría frenar una recarga tras otra.
       return true;

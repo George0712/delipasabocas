@@ -42,6 +42,9 @@ test('si el celular recarga la página, el pedido y el envío abierto siguen ah�
   before.setShipping({ cost: 4000, label: 'Domicilio en Malambo', town: 'Malambo', point: { lat: 1, lng: 2 }, zone: 'malambo' });
   before.setCoupon({ code: 'HOLA' });
   const sent = before.startAttempt(order);
+  // Preparar no es enviar: si recarga antes, no hay nada por confirmar.
+  assert.equal(new OrderStateService().hasOpenAttempt(), false);
+  before.markSent(sent.id, order);
 
   const after = new OrderStateService();
   assert.deepEqual(after.cart(), { p1: 2 });
@@ -70,6 +73,7 @@ test('un pedido a medias de ayer o ilegible no se retoma', () => {
 test('cambiar algo tras un envío sin respuesta no crea otro identificador', () => {
   const state = new OrderStateService();
   const first = state.startAttempt(order);
+  state.markSent(first.id, order);
   const changed = { ...order, paymentMethod: 'bancolombia' } as Order;
 
   const second = state.startAttempt(changed);
@@ -77,7 +81,7 @@ test('cambiar algo tras un envío sin respuesta no crea otro identificador', () 
   // Mientras no se sepa del primero, sigue siendo el anterior.
   assert.equal(state.startAttempt(changed).previous, order);
 
-  state.replaceAttempt(changed);
+  state.markSent(second.id, changed);
   assert.deepEqual(state.startAttempt(changed), { id: first.id, order: changed, retry: true, previous: null });
 
   state.endAttempt();

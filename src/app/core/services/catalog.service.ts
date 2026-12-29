@@ -109,6 +109,11 @@ export class CatalogService {
     return this.loadPromise;
   }
 
+  /** Falta el menú o las campañas: no se puede saber qué dejó de venderse. */
+  isIncomplete(): boolean {
+    return this.incomplete;
+  }
+
   /** Trae de nuevo productos y campañas (precios o disponibilidad cambiaron). */
   reload(): Promise<void> {
     this.loadPromise = this.fetch();

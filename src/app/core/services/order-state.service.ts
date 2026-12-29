@@ -48,7 +48,7 @@ export interface ConfirmedOrder {
 }
 
 /** ¿El cliente pide lo mismo? Compara solo lo que él elige. */
-function isSameRequest(a: Order, b: Order): boolean {
+export function isSameRequest(a: Order, b: Order): boolean {
   const chosen = (o: Order) =>
     JSON.stringify([
       o.customerName,
@@ -229,13 +229,20 @@ export class OrderStateService {
   }
 
   /**
+   * Envío en curso, aunque el cliente haya salido de la pantalla de pago:
+   * nunca hay dos a la vez. Termina con el mensaje de error, si lo hubo.
+   */
+  sending: Promise<string | null> | null = null;
+
+  /**
    * Prepara el envío. Si el cliente no cambió nada desde un envío sin
    * respuesta, repite aquel tal cual (mismo identificador): el servidor
    * devuelve el que ya guardó. Lo que recalcula la tienda (domicilio, precios,
    * cupón que ahora sale usado) no cuenta como cambio.
    *
    * Si sí cambió algo, `previous` es el envío anterior: antes de mandar este
-   * hay que saber si aquel quedó guardado (ver `replaceAttempt`).
+   * hay que saber si aquel quedó guardado. Lleva el mismo identificador, por
+   * si aquel todavía viene en camino.
    */
   startAttempt(order: Order): { id: string; order: Order; retry: boolean; previous: Order | null } {
     const last = this.attempt;
@@ -243,20 +250,13 @@ export class OrderStateService {
       const same = isSameRequest(last.order, order);
       return same ? { ...last, retry: true, previous: null } : { id: last.id, order, retry: false, previous: last.order };
     }
-    this.attempt = { id: crypto.randomUUID(), order };
-    this.save();
-    return { ...this.attempt, retry: false, previous: null };
+    return { id: crypto.randomUUID(), order, retry: false, previous: null };
   }
 
-  /**
-   * El envío anterior no se guardó: se manda el pedido nuevo con el mismo
-   * identificador, por si aquel todavía viene en camino.
-   */
-  replaceAttempt(order: Order): void {
-    if (this.attempt) {
-      this.attempt = { id: this.attempt.id, order };
-      this.save();
-    }
+  /** El pedido sale hacia el servidor: desde aquí pudo quedar guardado. */
+  markSent(id: string, order: Order): void {
+    this.attempt = { id, order };
+    this.save();
   }
 
   /** Hay un envío del que no se sabe si quedó guardado. */

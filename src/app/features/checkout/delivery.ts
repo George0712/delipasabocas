@@ -29,6 +29,7 @@ import {
   missingHouseNumber,
 } from '../../core/services/address-search.service';
 import { CatalogService } from '../../core/services/catalog.service';
+import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
 import { DeliveryInfo, DeliveryPlace, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
@@ -426,6 +427,7 @@ export class Delivery implements OnInit {
   private readonly destroyRef = inject(DestroyRef);
   private readonly host = inject<ElementRef<HTMLElement>>(ElementRef);
   private readonly shippingService = inject(ShippingService);
+  private readonly settingsService = inject(BusinessSettingsService);
   private readonly catalog = inject(CatalogService);
   private readonly coupons = inject(CouponService);
   private readonly addressSearch = inject(AddressSearchService);
@@ -640,18 +642,15 @@ export class Delivery implements OnInit {
     }
 
     const place = this.selectedPlace();
-    if (place && matchesPlace(trimmed, place)) {
-      const quote = this.shippingService.estimateAt(place, place.city || undefined);
-      this.orderState.setShipping(quote);
-      this.quotedAddress = trimmed;
-      this.shippingLoading.set(false);
-      return Promise.resolve();
-    }
-
+    const exact = place && matchesPlace(trimmed, place) ? place : null;
     this.shippingLoading.set(true);
     const run = (async () => {
       try {
-        const quote = await this.shippingService.estimate(trimmed);
+        // Al recargar aquí las tarifas del negocio pueden no haber llegado.
+        await this.settingsService.ready;
+        const quote = exact
+          ? this.shippingService.estimateAt(exact, exact.city || undefined)
+          : await this.shippingService.estimate(trimmed);
         // Una respuesta lenta de una dirección anterior no pisa la actual.
         if (seq === this.quoteSeq) {
           this.orderState.setShipping(quote);

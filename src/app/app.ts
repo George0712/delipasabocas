@@ -13,7 +13,7 @@ import { ScreenRecoveryService } from './core/services/screen-recovery.service';
     @if (recovery.failedUrl(); as url) {
       <div class="app-screen-failed" role="alert">
         <span>No pudimos abrir la pantalla. Revisa tu conexión.</span>
-        <button type="button" (click)="recovery.open(url)">Reintentar</button>
+        <button type="button" [disabled]="recovery.checking()" (click)="recovery.retry(url)">{{ recovery.checking() ? 'Abriendo…' : 'Reintentar' }}</button>
       </div>
     }
   `,

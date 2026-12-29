@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   inject,
+  OnDestroy,
   OnInit,
   signal,
 } from '@angular/core';
@@ -15,7 +16,7 @@ import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { CouponService, couponProblemMessage } from '../../core/services/coupon.service';
 import { OrderRejectedError, OrderService, OrderUnconfirmedError, ServerPrices } from '../../core/services/order.service';
-import { ConfirmedOrder, OrderStateService } from '../../core/services/order-state.service';
+import { ConfirmedOrder, DeliveryInfo, isSameRequest, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
@@ -23,6 +24,7 @@ import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
 import { isFryServiceItem } from '../../shared/utils/format';
 import { savePendingPayment } from '../../shared/utils/pending-payments';
+import { colombianMobile } from '../../shared/utils/phone';
 import { whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messages';
 
 const UNCONFIRMED_MESSAGE =
@@ -138,7 +140,7 @@ const UNCONFIRMED_MESSAGE =
   `,
 })
 
-export class Payment implements OnInit {
+export class Payment implements OnInit, OnDestroy {
   private readonly orderService = inject(OrderService);
   private readonly settingsService = inject(BusinessSettingsService);
   private readonly coupons = inject(CouponService);
@@ -156,16 +158,31 @@ export class Payment implements OnInit {
   readonly selected = this.orderState.paymentMethod;
   readonly submitting = signal(false);
   readonly error = signal<string | null>(null);
+  /** El cliente salió de esta pantalla con el envío en curso. */
+  private left = false;
 
   ngOnInit(): void {
     if (!this.orderState.hasItems() || !this.orderState.delivery()) {
       this.router.navigate(['/']);
       return;
     }
-    if (this.orderState.hasOpenAttempt()) {
+    if (this.orderState.sending) {
+      // Volvió atrás y entró otra vez con el envío en curso: se espera su respuesta.
+      void this.waitFor(this.orderState.sending);
+    } else if (this.orderState.hasOpenAttempt()) {
       // El celular recargó la página en pleno envío, o volvió después de un fallo.
       this.error.set(UNCONFIRMED_MESSAGE);
     }
+  }
+
+  ngOnDestroy(): void {
+    this.left = true;
+  }
+
+  private async waitFor(sending: Promise<string | null>): Promise<void> {
+    this.submitting.set(true);
+    this.error.set(await sending);
+    this.submitting.set(false);
   }
 
   selectMethod(method: PaymentMethod): void {
@@ -186,20 +203,19 @@ export class Payment implements OnInit {
     }
     this.submitting.set(true);
     this.error.set(null);
+    const sending = this.send().then(() => this.error());
+    this.orderState.sending = sending;
     try {
-      await this.send();
+      await sending;
     } finally {
+      this.orderState.sending = null;
       this.submitting.set(false);
     }
   }
 
-  private async send(): Promise<void> {
-    const delivery = this.orderState.delivery();
-    if (!delivery) {
-      this.router.navigate(['/']);
-      return;
-    }
-    const attempt = this.orderState.startAttempt({
+  /** El pedido como está ahora en pantalla. */
+  private currentOrder(delivery: DeliveryInfo): Order {
+    return {
       customerName: delivery.customerName,
       customerPhone: delivery.customerPhone,
       address: delivery.address,
@@ -217,7 +233,34 @@ export class Payment implements OnInit {
       // Sin domicilio que regalar el cupón no se envía (no gasta un uso).
       couponCode: this.orderState.shippingDiscount() > 0 ? (this.orderState.coupon()?.code ?? null) : null,
       deliveryPoint: this.orderState.shippingPoint(),
-    });
+    };
+  }
+
+  /** Mientras se enviaba, ¿salió de aquí y cambió algo? */
+  private changedSince(sent: Order): boolean {
+    const now = this.orderState.deliveryDraft();
+    if (!this.left || !now) {
+      return false;
+    }
+    return !isSameRequest(
+      sent,
+      this.currentOrder({
+        ...now,
+        customerName: now.customerName.trim(),
+        customerPhone: colombianMobile(now.customerPhone) ?? now.customerPhone.trim(),
+        address: now.address.trim(),
+        notes: now.notes.trim(),
+      }),
+    );
+  }
+
+  private async send(): Promise<void> {
+    const delivery = this.orderState.delivery();
+    if (!delivery) {
+      this.router.navigate(['/']);
+      return;
+    }
+    const attempt = this.orderState.startAttempt(this.currentOrder(delivery));
     const order = attempt.order;
 
     // Cambió algo desde un envío sin respuesta: primero se pregunta si aquel
@@ -234,13 +277,11 @@ export class Payment implements OnInit {
         this.error.set(UNCONFIRMED_MESSAGE);
         return;
       }
-      this.orderState.replaceAttempt(order);
     }
 
     if (!attempt.retry && !isDeliveryDateAllowed(order.deliveryDate)) {
       // Se quedó en esta pantalla hasta después de medianoche: que elija otro
       // día. Al reenviar no: el pedido pudo quedar guardado antes.
-      this.orderState.endAttempt();
       this.router.navigate(['/entrega']);
       return;
     }
@@ -254,7 +295,6 @@ export class Payment implements OnInit {
         const check = await this.coupons.check(coupon.code, this.orderState.subtotal(), delivery.customerPhone);
         if (!check.valid) {
           this.orderState.setCoupon(null);
-          this.orderState.endAttempt();
           this.error.set(
             `${couponProblemMessage(check.reason, check.minSubtotal)} Quitamos el cupón: revisa el total y vuelve a intentarlo.`,
           );
@@ -262,7 +302,6 @@ export class Payment implements OnInit {
         }
       } catch (err) {
         console.warn('No se pudo confirmar el cupón', err);
-        this.orderState.endAttempt();
         this.error.set('No pudimos confirmar tu cupón y no se registró nada. Revisa tu conexión e inténtalo de nuevo.');
         return;
       }
@@ -271,8 +310,13 @@ export class Payment implements OnInit {
     try {
       // El servidor crea el pedido de forma atómica y devuelve el número
       // real (el mismo que queda guardado). No se generan números locales.
+      this.orderState.markSent(attempt.id, order);
       const orderNumber = await this.orderService.createOrder(order, attempt.id);
-      this.confirm(orderNumber, order, { totalDiffers: order.total !== this.orderState.total() });
+      const keptPrevious = this.changedSince(order);
+      this.confirm(orderNumber, order, {
+        keptPrevious,
+        totalDiffers: !keptPrevious && order.total !== this.orderState.total(),
+      });
     } catch (err) {
       console.error('No se pudo registrar el pedido:', err);
       if (err instanceof OrderUnconfirmedError) {
@@ -281,7 +325,11 @@ export class Payment implements OnInit {
       }
       this.orderState.endAttempt();
       if (err instanceof OrderRejectedError && err.reason === 'delivery_date_too_soon') {
-        this.router.navigate(['/entrega']);
+        if (this.left) {
+          this.error.set('No alcanzamos a preparar tu pedido para ese día. Elige otra fecha de entrega.');
+        } else {
+          this.router.navigate(['/entrega']);
+        }
       } else if (err instanceof OrderRejectedError && err.reason === 'coupon_invalid') {
         // El cupón dejó de servir (se agotó o venció): se quita y el total se actualiza.
         this.orderState.setCoupon(null);
@@ -329,6 +377,7 @@ export class Payment implements OnInit {
       deliveryTime: order.deliveryTime,
       paymentMethod: order.paymentMethod ?? this.selected(),
       shippingToConfirm: isShippingToConfirm(order.shippingLabel),
+      keptPrevious: extra.keptPrevious,
     };
     savePendingPayment(confirmed);
     this.orderState.setConfirmedOrder({ ...confirmed, customerName: order.customerName, ...extra });
@@ -343,7 +392,7 @@ export class Payment implements OnInit {
       this.settingsService.refresh().catch(() => null),
     ]);
     // Sin señal el catálogo llega vacío: no se borra el pedido por eso.
-    if (this.catalog.products().length === 0 || !settings) {
+    if (this.catalog.isIncomplete() || this.catalog.products().length === 0 || !settings) {
       return false;
     }
     this.cart.commit();

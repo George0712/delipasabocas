@@ -16,6 +16,8 @@ export interface PendingPayment {
   receiptSent?: boolean;
   /** No se supo la zona: el valor del domicilio lo confirma el negocio. */
   shippingToConfirm?: boolean;
+  /** Se guardó antes de los últimos cambios del cliente: hay que decírselo también si recarga. */
+  keptPrevious?: boolean;
 }
 
 const KEY = 'delisana.pending-payments';
