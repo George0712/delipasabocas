@@ -310,8 +310,8 @@ export class Settings implements OnInit {
 
   /** Si se llegó desde la lista o desde otra pantalla del panel (y no por enlace). */
   protected fromList = false;
-  private fromPanel = !!this.router.getCurrentNavigation()?.previousNavigation;
-  /** La flecha ya preguntó: la ruta no vuelve a hacerlo. */
+  private fromPanel = this.cameFromPanel();
+  /** La flecha ya preguntó: la ruta no vuelve a hacerlo en esa salida. */
   private leaveConfirmed = false;
 
   ngOnInit(): void {
@@ -320,12 +320,26 @@ export class Settings implements OnInit {
 
   /** Lo pregunta la ruta antes de salir de Ajustes. */
   async canLeave(): Promise<boolean> {
-    if (this.leaveConfirmed || (await this.confirmLeave())) {
+    const gesture = this.router.getCurrentNavigation()?.trigger === 'popstate';
+    if (this.leaveConfirmed) {
+      // Vale una vez: si el historial lo trae de nuevo aquí, se vuelve a preguntar.
+      this.leaveConfirmed = false;
       return true;
     }
-    // Con el gesto de volver, el historial ya retrocedió: la flecha no puede contar con él.
-    this.fromPanel = false;
+    if (await this.confirmLeave()) {
+      return true;
+    }
+    if (gesture) {
+      // Con el gesto de volver, el historial ya retrocedió: la flecha no puede contar con él.
+      this.fromPanel = false;
+    }
     return false;
+  }
+
+  /** El ingreso no cuenta: con la sesión abierta devuelve aquí mismo. */
+  private cameFromPanel(): boolean {
+    const url = this.router.getCurrentNavigation()?.previousNavigation?.finalUrl?.toString() ?? '';
+    return url.startsWith('/admin') && !url.startsWith('/admin/login');
   }
 
   private async confirmLeave(): Promise<boolean> {
