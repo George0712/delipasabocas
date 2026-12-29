@@ -45,6 +45,21 @@ test('tarjeta del pedido: unidades, urgencia y saldo', () => {
   assert.equal(toOrderView({ ...cancelled, paymentValidated: false }, '2027-01-10').refund, 0);
 });
 
+test('cobro por WhatsApp: valor, a dónde pagar, titular y enlace', () => {
+  const payments = { nequi: '300 111 2222', bancolombiaAccount: '111 222 33344', bancolombiaHolder: 'Titular Prueba' };
+  const text = (extra: Partial<Order>, settings: typeof payments | null = payments) => {
+    const view = toOrderView({ ...order, status: 'pending_payment', paymentValidated: false, ...extra }, '2027-01-08', settings);
+    return decodeURIComponent(view.whatsappHref.split('?text=')[1]).replaceAll('\u00a0', ' ');
+  };
+  assert.match(text({}), /transfiere \$ 120\.000 por Nequi al número 300 111 2222 y envíanos el comprobante.*\/seguimiento\/DPB-100001$/);
+  assert.match(text({ paymentMethod: 'bancolombia' }), /a la cuenta de ahorros Bancolombia 111 222 33344, a nombre de Titular Prueba y envíanos/);
+  // Sin los Ajustes, o sin medio elegido, no se inventa una cuenta: queda el enlace.
+  assert.match(text({}, null), /transfiere \$ 120\.000 por Nequi y envíanos.*\/seguimiento\/DPB-100001$/);
+  assert.match(text({ paymentMethod: undefined }), /transfiere \$ 120\.000 y envíanos/);
+  // Ya pagado, no se le vuelve a pasar la cuenta.
+  assert.doesNotMatch(text({ status: 'preparing', paymentValidated: true }), /300 111 2222/);
+});
+
 test('domicilio por revisar según la etiqueta', () => {
   assert.equal(toOrderView(order).shippingToConfirm, false);
   assert.equal(toOrderView({ ...order, shippingLabel: 'Domicilio por confirmar' }).shippingToConfirm, true);

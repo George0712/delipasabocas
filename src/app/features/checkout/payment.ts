@@ -19,6 +19,7 @@ import { OrderRejectedError, OrderService, OrderUnconfirmedError, ServerPrices }
 import { ConfirmedOrder, DeliveryInfo, isSameRequest, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
+import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
@@ -44,12 +45,13 @@ function normalized(info: DeliveryInfo): DeliveryInfo {
 @Component({
   selector: 'app-payment',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, FlowHeader, RouterLink, WhatsappButton],
+  imports: [CartNotice, CopPipe, FlowHeader, RouterLink, WhatsappButton],
   template: `
     <div class="app-shell app-page">
     <app-flow-header title="Pago" [step]="3" />
 
     <main class="app-container px-4 pb-56 pt-4">
+      <app-cart-notice class="block" />
       <h2 class="app-heading mb-1 text-lg">¿Cómo vas a pagar?</h2>
       <p class="app-subheading mb-3">Confirma tu pedido y enseguida te damos los datos para pagar.</p>
 
@@ -395,13 +397,13 @@ export class Payment implements OnInit, OnDestroy {
         await this.applyServerPrices(err.serverPrices());
       } else if (err instanceof OrderRejectedError && err.reason === 'product_unavailable') {
         const updated = await this.refreshCart();
-        const gone = `“${err.detail ?? 'Un producto'}” ya no está disponible`;
+        // Cuál se quitó lo dice el aviso de arriba.
         this.error.set(
           !updated
-            ? `${gone}. Revisa tu conexión y toca de nuevo para quitarlo de tu pedido.`
+            ? `“${err.detail ?? 'Un producto'}” ya no está disponible. Revisa tu conexión y toca de nuevo para quitarlo de tu pedido.`
             : this.orderState.hasItems()
-              ? `${gone} y lo quitamos de tu pedido. Revisa el total y confírmalo de nuevo.`
-              : `${gone} y era lo único de tu pedido. No se registró nada: elige otro del menú.`,
+              ? 'Tu pedido cambió. Revisa el total y confírmalo de nuevo.'
+              : 'Era lo único de tu pedido y no se registró nada: elige otro del menú.',
         );
       } else if (err instanceof OrderRejectedError && err.reason === 'too_many_pending') {
         this.error.set(

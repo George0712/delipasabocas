@@ -10,6 +10,7 @@ import {
   Injector,
   OnInit,
   signal,
+  untracked,
   viewChild,
 } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
@@ -17,10 +18,10 @@ import { Router, RouterLink } from '@angular/router';
 
 import {
   Campaign,
+  campaignOrders,
   campaignSkinVars,
   campaignTheme,
   CampaignThemeMeta,
-  daysLeft,
   daysUntilStart,
   splitHeadline,
 } from '../../core/models/campaign.model';
@@ -35,6 +36,7 @@ import { CartService } from '../../core/services/cart.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { OrderService } from '../../core/services/order.service';
 import { OrderStateService } from '../../core/services/order-state.service';
+import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { ProductCard } from '../../shared/components/product-card/product-card';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { OWN_PHOTOS, productPhotoUrl } from '../../shared/data/stock-photos';
@@ -46,6 +48,7 @@ import { CampaignGarland } from '../../shared/components/campaign-art/campaign-g
 import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal';
 import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
+import { earliestDeliveryIso, firstOpenDeliveryIso } from '../../shared/utils/delivery-dates';
 import { formatCop, formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
 import { forgetPendingPayment, PendingPayment, readPendingPayments } from '../../shared/utils/pending-payments';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
@@ -64,6 +67,7 @@ const HERO_VISIBLE_RATIO = 0.2;
     CopPipe,
     NgTemplateOutlet,
     RouterLink,
+    CartNotice,
     ProductCard,
     WhatsappButton,
     AppImg,
@@ -112,6 +116,7 @@ const HERO_VISIBLE_RATIO = 0.2;
       </header>
 
       <main class="app-container app-under-bar px-4 pb-40">
+        <app-cart-notice class="block" />
         @if (unpaid(); as pending) {
           <a routerLink="/confirmacion" [queryParams]="{ pedido: pending.orderNumber }" class="app-track-link !mb-3 !mt-2">
             <span class="app-track-icon" aria-hidden="true">
@@ -214,7 +219,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                 <app-campaign-art [ornament]="themeOf(section.campaign).ornament" [stroke]="1.2" />
               </span>
               <div class="min-w-0">
-                <p class="app-eyebrow" [style.color]="themeOf(section.campaign).accent">{{ countdown(section.campaign) }}</p>
+                <p class="app-eyebrow" [style.color]="themeOf(section.campaign).accent">{{ ordersLabel(section.campaign) }}</p>
                 <h2 class="app-line-title">{{ section.campaign.name }}</h2>
               </div>
             </header>
@@ -505,6 +510,7 @@ const HERO_VISIBLE_RATIO = 0.2;
         </div>
 
         <div class="app-sheet-body">
+          <app-cart-notice class="block" />
           <ul>
             @for (line of cart.lines(); track line.product.id) {
               <li class="app-line-item">
@@ -567,7 +573,7 @@ const HERO_VISIBLE_RATIO = 0.2;
           </dl>
           <p class="app-sheet-note">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></svg>
-            <span>Entregamos desde mañana. Fuera del centro de Malambo el domicilio se calcula según tu dirección.</span>
+            <span>Entregamos desde {{ firstDay() }}. Fuera del centro de Malambo el domicilio se calcula según tu dirección.</span>
           </p>
         </div>
 
@@ -628,17 +634,24 @@ export class Home implements OnInit {
   readonly partyTrays = computed(() => this.partyProducts().filter((p) => !isCombo(p)));
   readonly breakfastProducts = computed(() => this.catalog.ofCategory('breakfast'));
 
-  readonly shipping = inject(BusinessSettingsService).shippingConfig;
+  private readonly settings = inject(BusinessSettingsService);
+  readonly shipping = this.settings.shippingConfig;
   /** "gratis" o "$ 3.500": el domicilio dentro de Malambo. */
   readonly localShippingShort = computed(() => {
     const cost = Math.max(0, this.shipping().localCost);
     return cost > 0 ? formatCop(cost) : 'gratis';
   });
 
+  /** «mañana», o «el 2 ene» si mañana no se entrega. */
+  readonly firstDay = computed(() => {
+    const day = firstOpenDeliveryIso(this.settings.closedDates());
+    return day === earliestDeliveryIso() ? 'mañana' : `el ${formatShortDate(day)}`;
+  });
+
   /** Lo que el cliente necesita saber antes de elegir, en la banda deslizante. */
   readonly promises = computed(() => [
     `Domicilio ${this.localShippingShort()} en el centro de Malambo`,
-    'Pide hoy, recibe mañana',
+    `Pide hoy, recibe ${this.firstDay()}`,
     'Congelados o fritos, listos para servir',
     'Paga por Nequi o Bancolombia',
   ]);
@@ -672,6 +685,14 @@ export class Home implements OnInit {
     inject(DestroyRef).onDestroy(() => {
       if (this.undoTimer) {
         clearTimeout(this.undoTimer);
+      }
+    });
+
+    // Llegó el menú: lo guardado en el carrito pudo dejar de venderse.
+    effect(() => {
+      this.catalog.products();
+      if (!this.orderState.sending) {
+        untracked(() => this.cart.dropUnavailable());
       }
     });
 
@@ -762,15 +783,8 @@ export class Home implements OnInit {
     return splitHeadline(campaign.headline);
   }
 
-  countdown(campaign: Campaign): string {
-    const days = daysLeft(campaign);
-    if (days === 0) {
-      return '¡Último día!';
-    }
-    if (days === 1) {
-      return 'Termina mañana';
-    }
-    return `Quedan ${days} días`;
+  ordersLabel(campaign: Campaign): string {
+    return campaignOrders(campaign, this.settings.closedDates()).label;
   }
 
   daysToStart(campaign: Campaign): number {

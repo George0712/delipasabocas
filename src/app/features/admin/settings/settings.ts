@@ -14,6 +14,7 @@ import { environment } from '../../../../environments/environment';
 import { BusinessSettings } from '../../../core/models/business-settings.model';
 import { calculateFryCost } from '../../../core/models/frying.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
+import { nequiQrMatches } from '../../../core/models/payment-account.model';
 import { AdminPushService } from '../../../core/services/admin-push.service';
 import { AdminThemeChoice, AdminThemeService } from '../../../core/services/admin-theme.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -22,6 +23,7 @@ import {
   earliestDeliveryIso,
   latestDeliveryIso,
   MAX_CLOSED_DATES,
+  mergeClosedDates,
   nearbyHolidays,
   upcomingClosedDates,
 } from '../../../shared/utils/delivery-dates';
@@ -147,7 +149,7 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
                 <input type="tel" formControlName="nequi" placeholder="3001234567" class="adm-field" />
               </label>
               </div>
-              <p class="adm-group-foot">El código QR se cambia subiendo la imagen en public/nequi-qr2.jpeg.</p>
+              <p class="adm-group-foot">{{ qrHint() }}</p>
               <section class="adm-section">
                 <h2 class="adm-group-title">Bancolombia</h2>
                 <div class="adm-group">
@@ -353,6 +355,9 @@ export class Settings implements OnInit {
     closedDates: this.fb.nonNullable.control<string[]>([]),
   });
 
+  /** Los días guardados que esta pantalla tenía al empezar a editar. */
+  private seenClosedDates: readonly string[] = [];
+
   private readonly formValue = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
   });
@@ -363,6 +368,13 @@ export class Settings implements OnInit {
       ? `Los clientes en Malambo pagarán ${formatCop(cost)}.`
       : 'En 0 el domicilio en Malambo es gratis.';
   });
+
+  /** Mientras escribe el número ya sabe qué pasa con el QR. */
+  readonly qrHint = computed(() =>
+    nequiQrMatches(this.formValue().payments?.nequi ?? '')
+      ? 'Tus clientes también ven el código QR de este número. Si lo cambias, el código se oculta y pagan copiando el nuevo.'
+      : 'El código QR guardado es de otro número, así que no se muestra: tus clientes pagan copiando este. Si quieres un código nuevo, pídeselo a quien te ayuda con la página.',
+  );
 
   readonly fryExample = computed(() => {
     const frying = this.formValue().frying;
@@ -549,7 +561,11 @@ export class Settings implements OnInit {
 
     try {
       const raw = this.form.getRawValue();
-      await this.settingsService.save({
+      // Solo si se cambiaron, y sobre los de ahora: otro celular pudo cerrar un día mientras tanto.
+      const closedDates = this.form.controls.closedDates.dirty
+        ? mergeClosedDates((await this.settingsService.get())?.closedDates ?? [], this.seenClosedDates, raw.closedDates)
+        : null;
+      const saved = await this.settingsService.save({
         whatsappNumber: raw.contact.whatsappNumber,
         nequi: raw.payments.nequi,
         bancolombiaAccount: raw.payments.bancolombiaAccount,
@@ -563,9 +579,9 @@ export class Settings implements OnInit {
           farCost: raw.shipping.farCost,
         },
         frying: raw.frying,
-        // Solo si se cambiaron: otro celular pudo cerrar un día mientras tanto.
-        closedDates: this.form.controls.closedDates.dirty ? raw.closedDates : null,
+        closedDates,
       });
+      this.showClosedDates(saved.closedDates ?? []);
       this.form.markAsPristine();
       this.success.set('Cambios guardados.');
     } catch (err) {
@@ -596,7 +612,12 @@ export class Settings implements OnInit {
       },
       shipping: settings.shipping,
       frying: settings.frying,
-      closedDates: settings.closedDates ?? [],
     });
+    this.showClosedDates(settings.closedDates ?? []);
+  }
+
+  private showClosedDates(days: string[]): void {
+    this.seenClosedDates = days;
+    this.form.controls.closedDates.setValue(days);
   }
 }

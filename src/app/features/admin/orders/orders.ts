@@ -17,6 +17,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 
 import { Order, OrderStatus, ORDER_STATUS_LABELS } from '../../../core/models/order.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
+import { BusinessSettingsService } from '../../../core/services/business-settings.service';
 import { DeliveryChange, MissingMigrationError, OrderChangedError } from '../../../core/services/order.service';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
@@ -448,6 +449,7 @@ export class Orders {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   readonly store = inject(AdminOrdersStore);
+  private readonly settings = inject(BusinessSettingsService);
 
   readonly tabs = TABS;
   readonly statusLabels = ORDER_STATUS_LABELS;
@@ -492,7 +494,8 @@ export class Orders {
 
   private readonly views = computed(() => {
     const today = todayIso();
-    return this.store.orders().map((order) => toOrderView(order, today));
+    const payments = this.settings.payments();
+    return this.store.orders().map((order) => toOrderView(order, today, payments));
   });
 
   readonly opened = computed(() => {
@@ -577,6 +580,8 @@ export class Orders {
 
   constructor() {
     this.store.start();
+    // Los mensajes de cobro llevan la cuenta: que sea la de ahora, no la de cuando se abrió el panel.
+    void this.settings.refresh().catch(() => undefined);
     inject(AdmRefresh).register(() => this.store.load(true), inject(DestroyRef));
     // Si llega una búsqueda por enlace (por ejemplo, desde Inicio), se aplica.
     effect(() => {
@@ -697,7 +702,7 @@ export class Orders {
       if (!order) {
         return;
       }
-      const fresh = toOrderView(order);
+      const fresh = toOrderView(order, todayIso(), this.settings.payments());
       const paidMore = fresh.balance > 0 ? ' Queda pendiente en la tarjeta.' : '';
       this.showToast({
         title: `#${view.number} · Entrega actualizada`,
@@ -765,7 +770,7 @@ export class Orders {
     try {
       await this.store.setStatus(view.order, status);
       const updated: Order = { ...view.order, status };
-      const fresh = toOrderView(updated);
+      const fresh = toOrderView(updated, todayIso(), this.settings.payments());
       const message = customerMessage(fresh, status, updated.total);
       this.showToast({
         title: ORDER_STATUS_LABELS[status],

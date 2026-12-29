@@ -7,6 +7,7 @@ import {
   mapBusinessSettingsRow,
 } from '../models/business-settings.model';
 import { FryingConfig } from '../models/frying.model';
+import { PaymentSettings } from '../models/payment-account.model';
 import { ShippingConfig } from '../models/shipping.model';
 import { SupabaseService } from './supabase.service';
 
@@ -27,6 +28,8 @@ export class BusinessSettingsService {
   readonly fryingConfig = signal<FryingConfig>(environment.business.frying);
   /** Días en que el negocio no entrega (YYYY-MM-DD). */
   readonly closedDates = signal<readonly string[]>([]);
+  /** Cuentas del negocio: `null` hasta que cargan, nunca unas de respaldo. */
+  readonly payments = signal<PaymentSettings | null>(null);
 
   /** Termina cuando acaba la primera carga, haya podido o no. */
   readonly ready: Promise<void>;
@@ -60,6 +63,7 @@ export class BusinessSettingsService {
     this.shippingConfig.set(settings.shipping);
     this.fryingConfig.set(settings.frying);
     this.closedDates.set(settings.closedDates ?? []);
+    this.payments.set(settings);
   }
 
   private normalizeWhatsapp(value: string): string {

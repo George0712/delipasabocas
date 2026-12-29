@@ -13,14 +13,17 @@ import {
 import { Router, RouterLink } from '@angular/router';
 
 import { ORDER_STATUS_FLOW, OrderStatus, OrderTracking } from '../../core/models/order.model';
+import { PaymentAccount, paymentAccount } from '../../core/models/payment-account.model';
+import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { OrderLiveService } from '../../core/services/order-live.service';
 import { OrderService } from '../../core/services/order.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
+import { CopyField } from '../../shared/components/copy-field/copy-field';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { formatFriendlyDate, formatStampCo, formatTime12, normalizeOrderNumber } from '../../shared/utils/format';
 import { findPendingPayment, forgetPendingPayment } from '../../shared/utils/pending-payments';
 import { readRecentOrders, rememberOrder } from '../../shared/utils/recent-orders';
-import { whatsappTrackingMessage } from '../../shared/utils/whatsapp-messages';
+import { whatsappConfirmationReceiptMessage, whatsappTrackingMessage } from '../../shared/utils/whatsapp-messages';
 
 /** Textos del seguimiento pensados para el cliente (el admin usa sus propias etiquetas). */
 const STATUS_COPY: Record<OrderStatus, { step: string; title: string; lead: string }> = {
@@ -78,7 +81,7 @@ interface Step {
 @Component({
   selector: 'app-tracking',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CampaignGarland, RouterLink, WhatsappButton],
+  imports: [CampaignGarland, CopyField, RouterLink, WhatsappButton],
   template: `
     <div class="app-shell app-page">
       <header class="app-flow-header">
@@ -142,6 +145,25 @@ interface Step {
               class="mt-4 block w-full text-center"
               [class]="pending.receiptSent ? 'app-btn-ghost' : 'app-btn-primary'"
             >{{ pending.receiptSent ? 'Ver de nuevo los datos de pago' : 'Ver los datos para pagar' }}</a>
+          } @else if (needsAccounts() && (accounts().length > 0 || accountsFailed())) {
+            <h2 class="app-form-title">Cómo pagar</h2>
+            @if (accounts().length > 0) {
+              <div class="app-card px-4 py-1">
+                @for (account of accounts(); track account.method) {
+                  <app-copy-field [label]="account.label" [value]="account.number.replace(notDigits, '')" [display]="account.number" />
+                  @if (account.holder) {
+                    <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ account.holder }}</p>
+                  }
+                }
+              </div>
+              <p class="app-track-hint">Transfiere el total que te dimos al confirmar el pedido. Si no lo tienes a la mano, escríbenos.</p>
+              <app-whatsapp-button class="mt-3 block" [fullWidth]="true" label="Enviar comprobante por WhatsApp" [message]="receiptMessage()" />
+            } @else {
+              <div class="app-card p-4 text-center" role="alert">
+                <p class="app-text text-sm font-semibold">No pudimos cargar los datos de pago</p>
+                <button type="button" (click)="loadAccounts()" class="app-btn-soft mt-3 w-full">Reintentar</button>
+              </div>
+            }
           }
 
           <!-- Recorrido -->
@@ -255,6 +277,7 @@ interface Step {
 export class Tracking {
   private readonly orderService = inject(OrderService);
   private readonly orderLive = inject(OrderLiveService);
+  private readonly settings = inject(BusinessSettingsService);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
 
@@ -286,6 +309,13 @@ export class Tracking {
     const t = this.tracking();
     return t?.status === 'pending_payment' ? findPendingPayment(t.orderNumber) : null;
   });
+
+  /** Falta pagarlo y se abrió en otro celular, o desde el enlace de WhatsApp: se muestran las cuentas. */
+  readonly needsAccounts = computed(() => this.tracking()?.status === 'pending_payment' && !this.payable());
+  readonly accounts = signal<PaymentAccount[]>([]);
+  readonly accountsFailed = signal(false);
+  readonly notDigits = /\D/g;
+  readonly receiptMessage = computed(() => whatsappConfirmationReceiptMessage(this.tracking()?.orderNumber ?? ''));
 
   readonly currentIndex = computed(() => {
     const t = this.tracking();
@@ -355,6 +385,12 @@ export class Tracking {
     });
 
     effect(() => {
+      if (this.needsAccounts()) {
+        void this.loadAccounts();
+      }
+    });
+
+    effect(() => {
       const t = this.tracking();
       if (t && t.status !== 'pending_payment') {
         forgetPendingPayment(t.orderNumber);
@@ -396,6 +432,19 @@ export class Tracking {
     this.loadError.set(false);
     this.query.set('');
     this.recent.set(readRecentOrders());
+  }
+
+  async loadAccounts(): Promise<void> {
+    this.accountsFailed.set(false);
+    try {
+      const settings = await this.settings.refresh();
+      this.accounts.set(
+        (['nequi', 'bancolombia'] as const).flatMap((method) => paymentAccount(settings, method) ?? []),
+      );
+    } catch (err) {
+      console.error('No se pudieron cargar los datos de pago', err);
+      this.accountsFailed.set(true);
+    }
   }
 
   private async refresh(orderNumber: string): Promise<void> {

@@ -62,6 +62,15 @@ export function upcomingClosedDates(dates: readonly string[], now = new Date()):
   return [...new Set(dates)].filter((day) => day >= today).sort();
 }
 
+/**
+ * Días cerrados al guardar: a los que hay ahora se les aplica solo lo que esta
+ * persona agregó y quitó, para no deshacer lo que cerraron desde otro celular.
+ */
+export function mergeClosedDates(saved: readonly string[], seen: readonly string[], mine: readonly string[], now = new Date()): string[] {
+  const kept = saved.filter((day) => !seen.includes(day) || mine.includes(day));
+  return upcomingClosedDates([...kept, ...mine.filter((day) => !seen.includes(day))], now);
+}
+
 /** Fiestas de fin de año cercanas que todavía se pueden cerrar. */
 export function nearbyHolidays(closed: readonly string[], now = new Date()): string[] {
   const first = earliestDeliveryIso(now);

@@ -9,6 +9,8 @@ export const environment = {
     name: 'DelisAna',
     city: 'Malambo, Atlántico',
     nequiQrImage: '/nequi-qr2.jpeg',
+    /** Número al que paga ese QR: si en Ajustes hay otro, el QR no se muestra. */
+    nequiQrNumber: '3226195867',
     /** Picadas fritas (fiestas): valor por cada 100 und o fracción. */
     frying: {
       pricePer100: 10000,

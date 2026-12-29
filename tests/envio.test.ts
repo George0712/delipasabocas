@@ -22,6 +22,7 @@ import { ShippingService } from '../src/app/core/services/shipping.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { Payment } from '../src/app/features/checkout/payment';
 import { readPendingPayments } from '../src/app/shared/utils/pending-payments';
+import { removedNotice } from '../src/app/shared/utils/removed-notice';
 
 const memory = (): Storage => {
   const map = new Map<string, string>();
@@ -535,6 +536,49 @@ test('sin las campañas no se quitan sus combos del pedido', async () => {
   await screen.placeOrder();
   assert.deepEqual(again.state.items(), before);
   assert.match(screen.error() ?? '', /Revisa tu conexión/);
+  assert.deepEqual(again.state.removed(), []);
+});
+
+test('un producto que dejó de venderse sale del pedido con aviso, también al volver otro día', async () => {
+  const product = (id: string, name: string) => ({
+    id, name, price: 50000, category: 'party', units: 50, campaignId: null, available: true, description: '',
+  });
+  let menu = [product('p1', 'Combo 50'), product('p2', 'Bandeja 25')];
+  const catalog = [
+    { provide: ProductService, useValue: { getAvailable: () => Promise.resolve(menu) } },
+    { provide: CampaignService, useValue: { getForStorefront: () => Promise.resolve([]) } },
+    { provide: CampaignSkinService, useValue: { follow: () => undefined } },
+    { provide: CatalogService, useClass: CatalogService, deps: [] as [] },
+    { provide: CartService, useClass: CartService, deps: [] as [] },
+  ];
+  const server = new Server();
+  const first = open(server, catalog);
+  await first.injector.get(CatalogService).load();
+  const cart = first.injector.get(CartService);
+  menu.forEach((p) => cart.increment(p as never));
+
+  // Cerró la pestaña; cuando vuelve, el Combo 50 ya no está.
+  world['sessionStorage'] = memory();
+  menu = [menu[1]];
+  const again = open(server, catalog);
+  assert.deepEqual(again.state.cart(), { p1: 1, p2: 1 });
+  await again.injector.get(CatalogService).load();
+  assert.equal(again.injector.get(CartService).commit(), true);
+  assert.deepEqual(again.state.items().map((i) => i.productId), ['p2']);
+  assert.equal(removedNotice(again.state.removed()), 'Combo 50 ya no está disponible y lo quitamos.');
+
+  // El aviso sigue tras recargar en Pago y se va cuando el cliente lo cierra.
+  const reloaded = open(server, catalog).state;
+  assert.deepEqual(reloaded.removed(), ['Combo 50']);
+  reloaded.dismissRemoved();
+  assert.deepEqual(open(server, catalog).state.removed(), []);
+});
+
+test('aviso de lo retirado: uno, varios o sin nombre', () => {
+  assert.equal(removedNotice([]), '');
+  assert.equal(removedNotice(['']), 'Un producto ya no está disponible y lo quitamos.');
+  assert.equal(removedNotice(['Combo 50', 'Bandeja 25']), 'Combo 50 y Bandeja 25 ya no están disponibles y los quitamos.');
+  assert.equal(removedNotice(['Combo 50', '', '']), 'Combo 50 y 2 productos ya no están disponibles y los quitamos.');
 });
 
 test('pantalla que no se descarga: recarga una vez, luego avisa, y no insiste', async () => {
