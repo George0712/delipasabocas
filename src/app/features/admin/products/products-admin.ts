@@ -75,10 +75,6 @@ class ProductGoneError extends Error {}
       }
     </div>
 
-    @if (notice()) {
-      <p class="adm-alert" role="status"><adm-icon name="alert" /> {{ notice() }}</p>
-    }
-
     @if (loading()) {
       <div class="adm-loading"><adm-spinner /></div>
     } @else if (loadFailed()) {
@@ -133,6 +129,14 @@ class ProductGoneError extends Error {}
           Apaga un producto para ocultarlo de la tienda sin borrarlo.
         }
       </p>
+    }
+
+    <!-- Flota: con la lista desplazada, arriba no se vería. Con la hoja abierta la taparía. -->
+    @if (notice() && !showForm()) {
+      <div class="adm-toast adm-float-bottom" role="status">
+        <p class="adm-toast-text"><strong>{{ notice() }}</strong></p>
+        <button type="button" class="adm-toast-close" aria-label="Cerrar aviso" (click)="notice.set(null)"><adm-icon name="close" /></button>
+      </div>
     }
 
     @if (showForm()) {
