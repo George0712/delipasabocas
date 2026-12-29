@@ -6,305 +6,250 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 
 import { environment } from '../../../../environments/environment';
-import {
-  SETTINGS_SECTIONS,
-  SettingsSectionId,
-  BusinessSettings,
-} from '../../../core/models/business-settings.model';
+import { BusinessSettings } from '../../../core/models/business-settings.model';
 import { calculateFryCost } from '../../../core/models/frying.model';
+import { AdminPushService } from '../../../core/services/admin-push.service';
+import { AdminThemeChoice, AdminThemeService } from '../../../core/services/admin-theme.service';
+import { AuthService } from '../../../core/services/auth.service';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
 import { formatCop } from '../../../shared/utils/format';
+import { admAsk } from '../shared/adm-ask';
+import { AdmBar } from '../shared/adm-bar';
+import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmPushCard } from '../shared/adm-push-card';
+import { AdmSpinner } from '../shared/adm-refresh';
 
-const inputClass = 'adm-input';
+type SectionId = 'contact' | 'payments' | 'shipping' | 'frying';
+
+const SECTIONS: { id: SectionId; label: string; icon: AdmIconName; tone: string }[] = [
+  { id: 'contact', label: 'Contacto', icon: 'phone', tone: 'success' },
+  { id: 'payments', label: 'Pagos', icon: 'wallet', tone: 'warning' },
+  { id: 'shipping', label: 'Domicilios', icon: 'truck', tone: 'blue' },
+  { id: 'frying', label: 'Picadas fritas', icon: 'flame', tone: 'tint' },
+];
+
+const THEMES: { value: AdminThemeChoice; label: string }[] = [
+  { value: 'auto', label: 'Automática' },
+  { value: 'light', label: 'Clara' },
+  { value: 'dark', label: 'Oscura' },
+];
 
 @Component({
   selector: 'app-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, AdmPushCard],
+  imports: [ReactiveFormsModule, RouterLink, AdmBar, AdmIcon, AdmPushCard, AdmSpinner],
   template: `
-    <header class="adm-pagehead">
-      <div>
-        <h1 class="adm-heading">Configuración</h1>
-        <p class="adm-subheading">Pagos, contacto, domicilios y fritos: lo que tus clientes ven al pedir.</p>
+    <adm-bar [heading]="meta()?.label ?? 'Ajustes'" [backLabel]="meta() ? 'Ajustes' : 'la pantalla anterior'" (back)="goBack()">
+      @if (form.dirty && !loadFailed() && !loading()) {
+        <button type="button" class="adm-btn adm-btn-primary !h-10" [disabled]="form.invalid || saving()" (click)="save()">
+          {{ saving() ? 'Guardando…' : 'Guardar' }}
+        </button>
+      }
+    </adm-bar>
+
+    @if (error()) {
+      <div class="adm-alert adm-tone-danger" role="alert">
+        <adm-icon name="alert" />
+        <span class="min-w-0 flex-1">{{ error() }}</span>
+        @if (loadFailed()) {
+          <button type="button" class="adm-btn" [disabled]="loading()" (click)="load()">Reintentar</button>
+        }
       </div>
-    </header>
+    } @else if (success() && !form.dirty) {
+      <p class="adm-alert adm-tone-success" role="status"><adm-icon name="check" /> {{ success() }}</p>
+    }
 
-    <adm-push-card />
+    <form [formGroup]="form" (ngSubmit)="save()">
+    @if (!meta()) {
+      <div class="adm-rise">
+        <div class="adm-group adm-section">
+          <div class="adm-business">
+            <img src="/favicon.svg" alt="" width="58" height="58" />
+            <div>
+              <p class="adm-business-name">{{ businessName }}</p>
+              <p class="adm-cell-sub">{{ businessCity }}</p>
+            </div>
+          </div>
+          <a href="/" target="_blank" rel="noopener" class="adm-cell">
+            <span class="adm-cell-main adm-cell-action">Ver la tienda</span>
+            <adm-icon name="external" class="adm-chevron" />
+          </a>
+        </div>
 
-    @if (loading()) {
-      <p class="text-sm" [style.color]="'var(--adm-text-muted)'">Cargando...</p>
-    } @else {
-      <div class="flex flex-col gap-4 lg:flex-row lg:items-start">
-        <nav
-          class="adm-card flex gap-2 overflow-x-auto p-2 lg:w-56 lg:flex-col lg:overflow-visible"
-          aria-label="Secciones de configuración"
-        >
-          @for (section of sections; track section.id) {
-            <button
-              type="button"
-              (click)="activeSection.set(section.id)"
-              class="shrink-0 rounded-xl px-3 py-2.5 text-left transition lg:w-full"
-              [class.adm-chip-active]="activeSection() === section.id"
-              [style.color]="activeSection() === section.id ? '#fff' : 'var(--adm-text-secondary)'"
-              [style.background]="activeSection() === section.id ? 'var(--adm-primary)' : 'transparent'"
-            >
-              <span class="block text-sm font-semibold">{{ section.label }}</span>
-              <span
-                class="mt-0.5 hidden text-[11px] lg:block"
-                [style.color]="activeSection() === section.id ? 'rgba(255,255,255,0.75)' : 'var(--adm-text-muted)'"
-              >
-                {{ section.description }}
-              </span>
-            </button>
+        <adm-push-card />
+
+        <section class="adm-section">
+          <h2 class="adm-group-title">Lo que ven tus clientes</h2>
+          <div class="adm-group">
+            @for (section of sections; track section.id) {
+              <a routerLink="." [queryParams]="{ seccion: section.id }" class="adm-cell adm-cell-icon" (click)="fromList = true">
+                <span class="adm-glyph" [class]="'adm-tone-' + section.tone"><adm-icon [name]="section.icon" /></span>
+                <span class="adm-cell-main">{{ section.label }}</span>
+                <adm-icon name="chevron" class="adm-chevron" />
+              </a>
+            }
+          </div>
+          @if (form.dirty) {
+            <p class="adm-group-foot">
+              Tienes cambios sin guardar.@if (form.invalid) { Falta completar algún dato.}
+            </p>
           }
-        </nav>
+        </section>
 
-        <form
-          [formGroup]="form"
-          (ngSubmit)="save()"
-          class="adm-card min-w-0 flex-1 overflow-hidden"
-        >
-          <div class="adm-divider border-b px-5 py-4">
-            <h2 class="adm-section-title">{{ activeMeta().label }}</h2>
-            <p class="adm-subheading">{{ activeMeta().description }}</p>
-          </div>
-
-          <div class="space-y-4 p-5">
-            @switch (activeSection()) {
-              @case ('general') {
-                <div class="adm-surface-inset px-4 py-3">
-                  <p class="adm-text-muted text-xs uppercase tracking-wide">Negocio</p>
-                  <p class="adm-text mt-1 text-sm font-semibold">{{ businessName }}</p>
-                  <p class="adm-text-secondary text-sm">{{ businessCity }}</p>
-                </div>
-                <p class="adm-text-secondary text-sm">
-                  Nombre y ciudad se definen en el despliegue de la app. Aquí podrás
-                  agregar más opciones generales en futuras versiones (horarios,
-                  pedido mínimo, mensajes automáticos, etc.).
-                </p>
-              }
-
-              @case ('contact') {
-                <div formGroupName="contact">
-                  <label class="block space-y-1.5">
-                    <span class="adm-label">Número de WhatsApp</span>
-                    <input
-                      type="tel"
-                      formControlName="whatsappNumber"
-                      placeholder="573001234567"
-                      [class]="inputClass"
-                    />
-                    <span class="adm-text-muted text-xs">
-                      Código de país + celular, sin espacios ni el signo +.
-                    </span>
-                  </label>
-                </div>
-              }
-
-              @case ('payments') {
-                <div formGroupName="payments" class="space-y-4">
-                  <label class="block space-y-1.5">
-                    <span class="adm-label">Número Nequi</span>
-                    <input type="tel" formControlName="nequi" placeholder="3001234567" [class]="inputClass" />
-                  </label>
-                  <label class="block space-y-1.5">
-                    <span class="adm-label">Cuenta Bancolombia (ahorros)</span>
-                    <input
-                      type="text"
-                      formControlName="bancolombiaAccount"
-                      placeholder="123 456 78910"
-                      [class]="inputClass"
-                    />
-                  </label>
-                  <label class="block space-y-1.5">
-                    <span class="adm-label">Titular de la cuenta</span>
-                    <input
-                      type="text"
-                      formControlName="bancolombiaHolder"
-                      placeholder="Deli Pasabocas"
-                      [class]="inputClass"
-                    />
-                  </label>
-                  <p class="adm-text-muted text-xs">
-                    El código QR de Nequi se actualiza subiendo la imagen en
-                    <code class="adm-code">public/nequi-qr2.jpeg</code>.
-                  </p>
-                </div>
-              }
-
-              @case ('shipping') {
-                <div formGroupName="shipping" class="space-y-4">
-                  <div formGroupName="origin" class="adm-surface-inset space-y-4 p-4">
-                    <p class="adm-text-muted text-xs font-semibold uppercase tracking-wide">
-                      Punto de producción
-                    </p>
-                    <label class="block space-y-1.5">
-                      <span class="adm-label">Nombre del lugar</span>
-                      <input
-                        type="text"
-                        formControlName="label"
-                        placeholder="DelisAna, Malambo"
-                        [class]="inputClass"
-                      />
-                    </label>
-                    <div class="grid grid-cols-2 gap-3">
-                      <label class="block space-y-1.5">
-                        <span class="adm-label">Latitud</span>
-                        <input type="number" step="0.000001" formControlName="lat" [class]="inputClass" />
-                      </label>
-                      <label class="block space-y-1.5">
-                        <span class="adm-label">Longitud</span>
-                        <input type="number" step="0.000001" formControlName="lng" [class]="inputClass" />
-                      </label>
-                    </div>
-                    <p class="adm-text-muted text-xs">
-                      Usa Google Maps: clic derecho en tu cocina → copiar coordenadas.
-                    </p>
-                  </div>
-
-                  <div class="adm-surface-inset space-y-4 p-4">
-                    <p class="adm-text-muted text-xs font-semibold uppercase tracking-wide">
-                      Zona del centro de Malambo
-                    </p>
-                    <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                      <label class="block space-y-1.5">
-                        <span class="adm-label">Valor del domicilio (COP)</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="500"
-                          formControlName="localCost"
-                          [class]="inputClass"
-                        />
-                        <span class="adm-text-muted text-xs">
-                          {{ localCostHint() }}
-                        </span>
-                      </label>
-                      <label class="block space-y-1.5">
-                        <span class="adm-label">Radio de la zona local (km)</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="0.5"
-                          formControlName="freeRadiusKm"
-                          [class]="inputClass"
-                        />
-                        <span class="adm-text-muted text-xs">En línea recta desde el local. 2,5 km cubre el centro hasta El Concorde.</span>
-                      </label>
-                    </div>
-                  </div>
-
-                  <p class="adm-text-muted text-xs font-semibold uppercase tracking-wide">
-                    Fuera de la zona del centro: tarifa fija por municipio
-                  </p>
-                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <label class="block space-y-1.5">
-                      <span class="adm-label">Resto de Malambo (COP)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="500"
-                        formControlName="malamboCost"
-                        [class]="inputClass"
-                      />
-                      <span class="adm-text-muted text-xs">Mesolandia, Caracolí y demás barrios fuera de la zona del centro.</span>
-                    </label>
-                    <label class="block space-y-1.5">
-                      <span class="adm-label">Soledad (COP)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="500"
-                        formControlName="soledadCost"
-                        [class]="inputClass"
-                      />
-                      <span class="adm-text-muted text-xs">Cualquier dirección en Soledad.</span>
-                    </label>
-                    <label class="block space-y-1.5">
-                      <span class="adm-label">Barranquilla y otros municipios (COP)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="500"
-                        formControlName="farCost"
-                        [class]="inputClass"
-                      />
-                      <span class="adm-text-muted text-xs">Barranquilla, Galapa, Puerto Colombia y más lejos.</span>
-                    </label>
-                  </div>
-                </div>
-              }
-
-              @case ('frying') {
-                <div formGroupName="frying" class="space-y-4">
-                  <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                    <label class="block space-y-1.5 sm:col-span-2">
-                      <span class="adm-label">Valor por cada 100 unidades (COP)</span>
-                      <input
-                        type="number"
-                        min="0"
-                        step="500"
-                        formControlName="pricePer100"
-                        [class]="inputClass"
-                      />
-                      <span class="adm-text-muted text-xs">
-                        Se cobra este valor completo por cada 100 unidades o fracción: de 1 a 100 und se cobra una vez; de 101 a 200, dos veces.
-                      </span>
-                    </label>
-                  </div>
-                  <div class="adm-surface-inset px-4 py-3">
-                    <p class="adm-text-muted text-xs uppercase tracking-wide">Ejemplo</p>
-                    <p class="adm-text mt-1 text-sm">{{ fryExample() }}</p>
-                    <p class="adm-text-muted mt-1 text-xs">
-                      Aplica solo a pasabocas de fiesta. Las picadas de desayuno se entregan congeladas.
-                    </p>
-                  </div>
-                </div>
-              }
-            }
-
-            @if (success()) {
-              <p class="adm-alert adm-alert-success">{{ success() }}</p>
-            }
-            @if (error()) {
-              <p class="adm-alert adm-alert-error">{{ error() }}</p>
-            }
-            @if (loadFailed()) {
-              <button type="button" class="adm-btn-ghost" [disabled]="loading()" (click)="load()">
-                {{ loading() ? 'Cargando…' : 'Reintentar' }}
-              </button>
+        <section class="adm-section">
+          <h2 class="adm-group-title">Apariencia</h2>
+          <div class="adm-segmented" role="radiogroup" aria-label="Apariencia" [style.--adm-part]="themeIndex()">
+            @for (option of themes; track option.value) {
+              <button type="button" role="radio" [attr.aria-checked]="theme.choice() === option.value" (click)="theme.setChoice(option.value)">{{ option.label }}</button>
             }
           </div>
+        </section>
 
-          <div class="adm-footer px-5 py-4">
-            <button
-              type="submit"
-              [disabled]="form.invalid || saving() || loadFailed()"
-              class="adm-btn-primary w-full sm:w-auto sm:px-8"
-            >
-              {{ saving() ? 'Guardando...' : 'Guardar cambios' }}
-            </button>
-          </div>
-        </form>
+        <div class="adm-group adm-section">
+          <button type="button" class="adm-cell adm-cell-center adm-cell-danger" (click)="logout()">Cerrar sesión</button>
+        </div>
+        <p class="adm-group-foot">Este dispositivo deja de recibir avisos de pedidos.</p>
+      </div>
+    } @else if (loading()) {
+      <div class="adm-loading"><adm-spinner /></div>
+    } @else {
+      <div class="mt-5">
+        @switch (meta()?.id) {
+          @case ('contact') {
+            <div formGroupName="contact" class="adm-group">
+              <label class="adm-cell">
+                <span class="adm-field-label">WhatsApp</span>
+                <input type="tel" formControlName="whatsappNumber" placeholder="573001234567" class="adm-field" />
+              </label>
+            </div>
+            <p class="adm-group-foot">Código de país y celular, sin espacios ni el signo +.</p>
+          }
+
+          @case ('payments') {
+            <div formGroupName="payments">
+              <div class="adm-group">
+                <label class="adm-cell">
+                <span class="adm-field-label">Nequi</span>
+                <input type="tel" formControlName="nequi" placeholder="3001234567" class="adm-field" />
+              </label>
+              </div>
+              <p class="adm-group-foot">El código QR se cambia subiendo la imagen en public/nequi-qr2.jpeg.</p>
+              <section class="adm-section">
+                <h2 class="adm-group-title">Bancolombia</h2>
+                <div class="adm-group">
+                  <label class="adm-cell">
+                <span class="adm-field-label">Ahorros</span>
+                <input type="text" inputmode="numeric" formControlName="bancolombiaAccount" placeholder="123 456 78910" class="adm-field" />
+              </label>
+                  <label class="adm-cell">
+                <span class="adm-field-label">Titular</span>
+                <input type="text" formControlName="bancolombiaHolder" placeholder="Deli Pasabocas" class="adm-field" />
+              </label>
+                </div>
+              </section>
+            </div>
+          }
+
+          @case ('shipping') {
+            <div formGroupName="shipping">
+              <h2 class="adm-group-title">Centro de Malambo</h2>
+              <div class="adm-group">
+                <label class="adm-cell">
+                <span class="adm-field-label">Domicilio</span>
+                <input type="number" inputmode="numeric" min="0" step="500" formControlName="localCost" class="adm-field" />
+              </label>
+                <label class="adm-cell">
+                <span class="adm-field-label">Radio</span>
+                <input type="number" inputmode="decimal" min="0" step="0.5" formControlName="freeRadiusKm" class="adm-field" />
+                <span class="adm-field-unit">km</span>
+              </label>
+              </div>
+              <p class="adm-group-foot">
+                {{ localCostHint() }} El radio va en línea recta desde el local: 2,5 km cubre el centro hasta El Concorde.
+              </p>
+
+              <section class="adm-section">
+                <h2 class="adm-group-title">Fuera del centro</h2>
+                <div class="adm-group">
+                  <label class="adm-cell">
+                <span class="adm-field-label">Resto de Malambo</span>
+                <input type="number" inputmode="numeric" min="0" step="500" formControlName="malamboCost" class="adm-field" />
+              </label>
+                  <label class="adm-cell">
+                <span class="adm-field-label">Soledad</span>
+                <input type="number" inputmode="numeric" min="0" step="500" formControlName="soledadCost" class="adm-field" />
+              </label>
+                  <label class="adm-cell">
+                <span class="adm-field-label">Barranquilla y otros</span>
+                <input type="number" inputmode="numeric" min="0" step="500" formControlName="farCost" class="adm-field" />
+              </label>
+                </div>
+                <p class="adm-group-foot">Tarifa fija por municipio. Resto de Malambo incluye Mesolandia y Caracolí.</p>
+              </section>
+
+              <section class="adm-section" formGroupName="origin">
+                <h2 class="adm-group-title">Punto de producción</h2>
+                <div class="adm-group">
+                  <label class="adm-cell">
+                <span class="adm-field-label">Nombre</span>
+                <input type="text" formControlName="label" placeholder="DelisAna, Malambo" class="adm-field" />
+              </label>
+                  <label class="adm-cell">
+                <span class="adm-field-label">Latitud</span>
+                <input type="number" step="0.000001" formControlName="lat" class="adm-field" />
+              </label>
+                  <label class="adm-cell">
+                <span class="adm-field-label">Longitud</span>
+                <input type="number" step="0.000001" formControlName="lng" class="adm-field" />
+              </label>
+                </div>
+                <p class="adm-group-foot">En Google Maps, mantén presionada tu cocina y copia las coordenadas.</p>
+              </section>
+            </div>
+          }
+
+          @case ('frying') {
+            <div formGroupName="frying" class="adm-group">
+              <label class="adm-cell">
+                <span class="adm-field-label">Cada 100 unidades</span>
+                <input type="number" inputmode="numeric" min="0" step="500" formControlName="pricePer100" class="adm-field" />
+              </label>
+            </div>
+            <p class="adm-group-foot">
+              Se cobra completo por cada 100 unidades o fracción: {{ fryExample() }}
+              Solo para pasabocas de fiesta; los desayunos se entregan congelados.
+            </p>
+          }
+        }
+        @if (form.dirty && form.invalid) {
+          <p class="adm-form-error">Revisa los datos: falta alguno o no es válido.</p>
+        }
       </div>
     }
+    </form>
   `,
 })
 export class Settings implements OnInit {
   private readonly fb = inject(FormBuilder);
   private readonly settingsService = inject(BusinessSettingsService);
 
-  readonly sections = SETTINGS_SECTIONS;
-  readonly inputClass = inputClass;
+  private readonly auth = inject(AuthService);
+  private readonly push = inject(AdminPushService);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  readonly theme = inject(AdminThemeService);
+
+  readonly sections = SECTIONS;
+  readonly themes = THEMES;
+  readonly themeIndex = computed(() => THEMES.findIndex((option) => option.value === this.theme.choice()));
   readonly businessName = environment.business.name;
   readonly businessCity = environment.business.city;
 
-  readonly activeSection = signal<SettingsSectionId>('general');
   readonly loading = signal(true);
   /** La configuración real no cargó: no se deja guardar encima de ella. */
   readonly loadFailed = signal(false);
@@ -312,9 +257,11 @@ export class Settings implements OnInit {
   readonly success = signal<string | null>(null);
   readonly error = signal<string | null>(null);
 
-  readonly activeMeta = computed(
-    () => this.sections.find((s) => s.id === this.activeSection()) ?? this.sections[0],
-  );
+  private readonly params = toSignal(this.route.queryParamMap, {
+    initialValue: this.route.snapshot.queryParamMap,
+  });
+  /** Sección abierta (?seccion=pagos: el gesto de volver del iPhone regresa a la lista). */
+  readonly meta = computed(() => SECTIONS.find((s) => s.id === this.params().get('seccion')) ?? null);
 
   readonly form = this.fb.nonNullable.group({
     contact: this.fb.nonNullable.group({
@@ -361,8 +308,88 @@ export class Settings implements OnInit {
     )}.`;
   });
 
+  /** Si se llegó desde la lista o desde otra pantalla del panel (y no por enlace). */
+  protected fromList = false;
+  private fromPanel = this.cameFromPanel();
+  /** La flecha ya preguntó: la ruta no vuelve a hacerlo en esa salida. */
+  private leaveConfirmed = false;
+
+  constructor() {
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationEnd) {
+        // El historial llevó a otra sección de Ajustes: el permiso no se guarda para después.
+        this.leaveConfirmed = false;
+      }
+    });
+  }
+
   ngOnInit(): void {
     void this.load();
+  }
+
+  /** Lo pregunta la ruta antes de salir de Ajustes. */
+  async canLeave(): Promise<boolean> {
+    const gesture = this.router.getCurrentNavigation()?.trigger === 'popstate';
+    if (this.leaveConfirmed) {
+      // Vale una vez: si el historial lo trae de nuevo aquí, se vuelve a preguntar.
+      this.leaveConfirmed = false;
+      return true;
+    }
+    if (await this.confirmLeave()) {
+      return true;
+    }
+    if (gesture) {
+      // Con el gesto de volver, el historial ya retrocedió: la flecha no puede contar con él.
+      this.fromPanel = false;
+    }
+    return false;
+  }
+
+  /** El ingreso no cuenta: con la sesión abierta devuelve aquí mismo. */
+  private cameFromPanel(): boolean {
+    const url = this.router.getCurrentNavigation()?.previousNavigation?.finalUrl?.toString() ?? '';
+    return url.startsWith('/admin') && !url.startsWith('/admin/login');
+  }
+
+  private async confirmLeave(): Promise<boolean> {
+    return (
+      !this.form.dirty ||
+      this.auth.leaving ||
+      admAsk({ title: '¿Descartar los cambios?', text: 'Todavía no los has guardado.', ok: 'Descartar', danger: true })
+    );
+  }
+
+  async goBack(): Promise<void> {
+    if (!this.meta()) {
+      // Se pregunta antes de tocar el historial: cancelar después lo dejaría un paso atrás.
+      if (!(await this.confirmLeave())) {
+        return;
+      }
+      this.leaveConfirmed = true;
+    }
+    // Abierta directo por enlace no hay a dónde volver en el historial.
+    if (this.meta() ? this.fromList : this.fromPanel) {
+      history.back();
+    } else {
+      void this.router.navigate([this.meta() ? '/admin/configuracion' : '/admin/dashboard'], { replaceUrl: true });
+    }
+  }
+
+  async logout(): Promise<void> {
+    const unsaved = this.form.dirty ? ' Los cambios sin guardar se pierden.' : '';
+    const ok = await admAsk({
+      title: '¿Cerrar sesión?',
+      text: `Este dispositivo dejará de recibir avisos de pedidos nuevos.${unsaved}`,
+      ok: 'Cerrar sesión',
+      danger: true,
+    });
+    if (!ok) {
+      return;
+    }
+    this.auth.leaving = true;
+    await this.push.forgetDevice();
+    await this.auth.signOut();
+    void this.router.navigate(['/admin/login']);
   }
 
   /**
@@ -388,9 +415,11 @@ export class Settings implements OnInit {
       return;
     }
 
-    const ok = confirm(
-      '¿Guardar los cambios de configuración? Los clientes verán contacto, pagos, domicilio y fritas actualizados.',
-    );
+    const ok = await admAsk({
+      title: '¿Guardar los cambios?',
+      text: 'Tus clientes los verán de inmediato.',
+      ok: 'Guardar',
+    });
     if (!ok) {
       return;
     }
@@ -416,7 +445,8 @@ export class Settings implements OnInit {
         },
         frying: raw.frying,
       });
-      this.success.set('Configuración guardada correctamente.');
+      this.form.markAsPristine();
+      this.success.set('Cambios guardados.');
     } catch (err) {
       console.error('No se pudo guardar la configuración', err);
       const message = err instanceof Error ? err.message : '';
@@ -427,6 +457,7 @@ export class Settings implements OnInit {
       );
     } finally {
       this.saving.set(false);
+      window.scrollTo({ top: 0, behavior: 'smooth' }); // el resultado se lee arriba
     }
   }
 

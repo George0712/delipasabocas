@@ -15,20 +15,20 @@ import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { OrderService } from '../../../core/services/order.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { formatCop } from '../../../shared/utils/format';
+import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmPushCard } from '../shared/adm-push-card';
-import { addDaysIso, OrderView, STATUS_TONES, todayIso, toOrderView } from '../shared/order-view';
+import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
+import { addDaysIso, OrderView, shortDay, STATUS_TONES, todayIso, toOrderView } from '../shared/order-view';
 
 interface TodoTile {
   key: string;
   label: string;
-  hint: string;
   value: number;
   icon: AdmIconName;
   tone: string;
 }
 
-const WEEKDAYS_SHORT = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
 const MONTHS = [
   'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
   'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre',
@@ -48,223 +48,232 @@ let lastMetrics: DashboardMetrics | null = null;
 @Component({
   selector: 'app-dashboard',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, RouterLink, AdmIcon, AdmPushCard],
+  imports: [CopPipe, RouterLink, AdmBar, AdmIcon, AdmPushCard, AdmSpinner],
   template: `
-    <header class="mb-5">
-      <p class="adm-eyebrow">{{ dateLabel() }}</p>
-      <h1 class="adm-heading mt-1.5">{{ greeting() }}</h1>
-      <p class="adm-subheading">{{ summary() }}</p>
-    </header>
+    <adm-bar [heading]="greeting()" [eyebrow]="dateLabel()" [detail]="summary()" />
 
     <adm-push-card [compact]="true" />
 
     @if (lateCount() > 0) {
-      <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos' }" class="adm-alert adm-alert-error mb-4 flex items-center gap-3">
+      <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos' }" class="adm-alert adm-press adm-tone-danger">
         <adm-icon name="alert" />
         <span class="min-w-0 flex-1">
-          <strong>{{ lateCount() }} {{ lateCount() === 1 ? 'pedido atrasado' : 'pedidos atrasados' }}.</strong>
-          Su fecha de entrega ya pasó y no se han entregado.
+          <strong class="font-semibold">{{ lateCount() }} {{ lateCount() === 1 ? 'pedido atrasado' : 'pedidos atrasados' }}.</strong>
+          Su fecha de entrega ya pasó.
         </span>
-        <adm-icon name="chevron" />
+        <adm-icon name="chevron" class="adm-chevron" />
       </a>
     }
 
-    <div class="adm-todo adm-stagger">
+    <div class="adm-tiles adm-wide adm-rise">
       @for (tile of tiles(); track tile.key) {
-        <a
-          routerLink="/admin/pedidos"
-          [queryParams]="{ ver: tile.key }"
-          class="adm-card adm-todo-item"
-          [class.adm-todo-zero]="tile.value === 0"
-        >
-          <span class="adm-todo-icon" [class]="'adm-tone-' + tile.tone"><adm-icon [name]="tile.icon" /></span>
-          <span class="adm-todo-value">{{ store.loaded() ? tile.value : '–' }}</span>
-          <span class="adm-todo-label">{{ tile.label }}</span>
-          <span class="adm-todo-hint">{{ tile.hint }}</span>
+        <a routerLink="/admin/pedidos" [queryParams]="{ ver: tile.key }" class="adm-tile" [class.adm-tile-zero]="tile.value === 0">
+          <span class="adm-glyph" [class]="'adm-tone-' + tile.tone"><adm-icon [name]="tile.icon" /></span>
+          <span class="adm-tile-value">{{ store.loaded() ? tile.value : '–' }}</span>
+          <span class="adm-tile-label">{{ tile.label }}</span>
         </a>
       }
     </div>
 
-    <div class="grid grid-cols-1 gap-x-5 lg:grid-cols-2">
-      <section>
-        <div class="adm-section-head">
-          <h2 class="adm-section-title">Entregas de hoy</h2>
-          <a routerLink="/admin/pedidos" [queryParams]="{ ver: 'activos' }" class="adm-link">
-            Ver pedidos <adm-icon name="chevron" />
-          </a>
-        </div>
-        @if (!store.loaded()) {
-          <div class="adm-card space-y-3 p-4">
-            <div class="adm-skeleton h-10"></div>
-            <div class="adm-skeleton h-10"></div>
-          </div>
-        } @else if (today().length === 0) {
-          <div class="adm-card adm-empty">
-            <span class="adm-empty-icon"><adm-icon name="check" /></span>
-            <p class="adm-empty-title">Nada para entregar hoy</p>
-            <p class="adm-empty-text">Cuando haya pedidos para hoy, aparecen aquí en orden de hora.</p>
-          </div>
-        } @else {
-          <div class="adm-card adm-agenda">
-            @for (view of today(); track view.order.id) {
-              <a
-                routerLink="/admin/pedidos"
-                [queryParams]="{ pedido: view.number }"
-                class="adm-agenda-row"
-                [class.adm-agenda-late]="view.urgency === 'late'"
-              >
-                <span class="adm-agenda-time">
-                  {{ view.timeLabel || 'Sin hora' }}
-                  @if (view.urgency === 'late') {
-                    <small>{{ shortDay(view.dateIso) }}</small>
-                  }
-                </span>
-                <span class="adm-agenda-body">
-                  <span class="adm-agenda-name block">{{ view.order.customerName }}</span>
-                  <span class="adm-agenda-meta block">
-                    <span class="adm-agenda-status" [class]="'adm-ink-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
-                    · {{ view.prepSummary || ('#' + view.number) }}
-                  </span>
-                </span>
-                <adm-icon name="chevron" />
-              </a>
-            }
-          </div>
-        }
-      </section>
-
-      <section>
-        <div class="adm-section-head">
-          <h2 class="adm-section-title">Próximos días</h2>
-        </div>
-        @if (!store.loaded()) {
-          <div class="adm-card space-y-3 p-4">
-            <div class="adm-skeleton h-10"></div>
-            <div class="adm-skeleton h-10"></div>
-          </div>
-        } @else if (upcoming().length === 0) {
-          <div class="adm-card adm-empty">
-            <span class="adm-empty-icon"><adm-icon name="clock" /></span>
-            <p class="adm-empty-title">Sin pedidos agendados</p>
-            <p class="adm-empty-text">Los pedidos para los próximos 7 días aparecen aquí para planear la producción.</p>
-          </div>
-        } @else {
-          <div class="adm-card adm-agenda">
-            @for (view of upcoming(); track view.order.id) {
-              <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-agenda-row">
-                <span class="adm-agenda-time">
-                  {{ shortDay(view.dateIso) }}
-                  <small>{{ view.timeLabel || 'Sin hora' }}</small>
-                </span>
-                <span class="adm-agenda-body">
-                  <span class="adm-agenda-name block">{{ view.order.customerName }}</span>
-                  <span class="adm-agenda-meta block">
-                    <span class="adm-agenda-status" [class]="'adm-ink-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
-                    · {{ view.prepSummary || ('#' + view.number) }}
-                  </span>
-                </span>
-                <adm-icon name="chevron" />
-              </a>
-            }
-          </div>
-          @if (upcomingUnits() > 0) {
-            <p class="adm-text-muted mt-2 px-1 text-xs">
-              Producción de la semana: <strong class="adm-text">{{ upcomingUnits() }} und</strong> en pedidos confirmados y por confirmar.
-            </p>
-          }
-        }
-      </section>
-    </div>
-
-    <div class="adm-section-head">
-      <h2 class="adm-section-title">Ventas</h2>
-    </div>
-
-    @if (metricsLoading()) {
-      <div class="adm-kpis">
-        @for (i of [1, 2, 3, 4]; track i) {
-          <div class="adm-card adm-kpi"><div class="adm-skeleton h-3 w-20"></div><div class="adm-skeleton mt-3 h-6 w-28"></div></div>
-        }
+    @if (failed()) {
+      <div class="adm-empty">
+        <adm-icon name="alert" />
+        <p class="adm-empty-title">No se pudieron cargar los pedidos</p>
+        <p class="adm-empty-text">Revisa la conexión a internet e inténtalo de nuevo.</p>
+        <button type="button" class="adm-btn" (click)="retry()">Reintentar</button>
       </div>
-    } @else if (metrics(); as m) {
-      <div class="adm-kpis adm-stagger">
-        <div class="adm-card-kpi adm-kpi">
-          <p class="adm-kpi-label">Ventas del mes</p>
-          <p class="adm-kpi-value">{{ m.revenue_month | cop }}</p>
-          <p class="adm-kpi-sub">{{ weekTotalLabel() }}</p>
-          @if (m.shipping_month) {
-            <p class="adm-kpi-sub">Incluye {{ m.shipping_month | cop }} de domicilios</p>
-          }
-          @if (m.pending_revenue) {
-            <p class="adm-kpi-sub">+ {{ m.pending_revenue | cop }} por confirmar pago</p>
-          }
-        </div>
-        <div class="adm-card adm-kpi">
-          <p class="adm-kpi-label">Ticket promedio</p>
-          <p class="adm-kpi-value">{{ m.avg_ticket | cop }}</p>
-          <p class="adm-kpi-sub">Por pedido con pago confirmado</p>
-        </div>
-        <div class="adm-card adm-kpi">
-          <p class="adm-kpi-label">Ventas totales</p>
-          <p class="adm-kpi-value">{{ m.revenue | cop }}</p>
-          <p class="adm-kpi-sub">{{ m.delivered }} {{ m.delivered === 1 ? 'entregado' : 'entregados' }}</p>
-          @if (m.shipping_total) {
-            <p class="adm-kpi-sub">Incluye {{ m.shipping_total | cop }} de domicilios</p>
-          }
-        </div>
-        <div class="adm-card adm-kpi">
-          <p class="adm-kpi-label">Clientes</p>
-          <p class="adm-kpi-value">{{ m.customers }}</p>
-          <p class="adm-kpi-sub">{{ m.cancelled }} {{ m.cancelled === 1 ? 'cancelado' : 'cancelados' }}</p>
-        </div>
-      </div>
-
-      <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-5">
-        <div class="adm-card p-5 lg:col-span-3">
-          <div class="flex items-baseline justify-between gap-3">
-            <h3 class="adm-text text-sm font-semibold">Últimos 7 días</h3>
-            <span class="adm-text-muted text-xs">{{ weekTotal() | cop }}</span>
-          </div>
-          <div class="adm-chart mt-5" role="img" [attr.aria-label]="'Ventas de los últimos 7 días: ' + weekTotalLabel()">
-            @for (point of m.sales_7d; track point.day; let last = $last) {
-              <div class="adm-chart-col">
-                <span class="adm-chart-value">{{ point.total > 0 ? compact(point.total) : '' }}</span>
-                <div class="adm-chart-track">
-                  <div
-                    class="adm-bar"
-                    [class.adm-bar-today]="last"
-                    [style.height.%]="barHeight(point.total)"
-                    [style.min-height.px]="4"
-                  ></div>
-                </div>
-                <span class="adm-chart-day">{{ dayLabel(point.day) }}</span>
-              </div>
-            }
-          </div>
-        </div>
-
-        <div class="adm-card p-5 lg:col-span-2">
-          <h3 class="adm-text text-sm font-semibold">Más vendidos</h3>
-          @if (m.top_products.length === 0) {
-            <p class="adm-text-muted mt-4 text-sm">Aún no hay ventas para comparar.</p>
-          } @else {
-            <ul class="adm-rank mt-4">
-              @for (tp of m.top_products; track tp.name) {
-                <li>
-                  <div class="mb-1.5 flex items-center justify-between gap-2 text-xs">
-                    <span class="adm-text-secondary truncate font-medium">{{ tp.name }}</span>
-                    <span class="adm-text shrink-0 font-bold">{{ tp.qty }}</span>
-                  </div>
-                  <div class="adm-rank-bar"><span [style.width.%]="topWidth(tp.qty)"></span></div>
-                </li>
-              }
-            </ul>
-          }
-        </div>
-      </div>
-    } @else {
-      <p class="adm-alert adm-alert-warning">No se pudieron cargar las ventas. Revisa la conexión e inténtalo de nuevo.</p>
     }
+
+    <div class="adm-columns">
+      @if (!failed()) {
+        <section class="adm-section">
+          <div class="adm-section-head">
+            <h2 class="adm-section-title">Entregas de hoy</h2>
+          </div>
+          @if (!store.loaded()) {
+            <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
+          } @else if (today().length === 0) {
+            <div class="adm-group">
+              <div class="adm-empty">
+                <adm-icon name="check" />
+                <p class="adm-empty-title">Nada para entregar hoy</p>
+                <p class="adm-empty-text">Los pedidos de hoy aparecen aquí por hora.</p>
+              </div>
+            </div>
+          } @else {
+            <div class="adm-group">
+              @for (view of today(); track view.order.id) {
+                <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
+                  <span class="adm-when" [class.adm-when-late]="view.urgency === 'late'">
+                    {{ view.timeLabel || 'Sin hora' }}
+                    @if (view.urgency === 'late') {
+                      <small class="!text-inherit">{{ shortDay(view.dateIso) }}</small>
+                    }
+                  </span>
+                  <span class="adm-cell-main">
+                    <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
+                    <span class="adm-cell-sub">{{ view.prepSummary || '#' + view.number }}</span>
+                    <span class="adm-cell-sub adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                  </span>
+                  <adm-icon name="chevron" class="adm-chevron" />
+                </a>
+              }
+            </div>
+          }
+        </section>
+
+        <section class="adm-section">
+          <div class="adm-section-head">
+            <h2 class="adm-section-title">Próximos días</h2>
+          </div>
+          @if (!store.loaded()) {
+            <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
+          } @else if (upcoming().length === 0) {
+            <div class="adm-group">
+              <div class="adm-empty">
+                <adm-icon name="clock" />
+                <p class="adm-empty-title">Sin pedidos agendados</p>
+                <p class="adm-empty-text">Aquí ves los de los próximos 7 días para planear la producción.</p>
+              </div>
+            </div>
+          } @else {
+            <div class="adm-group">
+              @for (view of upcoming(); track view.order.id) {
+                <a routerLink="/admin/pedidos" [queryParams]="{ pedido: view.number }" class="adm-cell adm-cell-when">
+                  <span class="adm-when">
+                    {{ shortDay(view.dateIso) }}
+                    <small>{{ view.timeLabel || 'Sin hora' }}</small>
+                  </span>
+                  <span class="adm-cell-main">
+                    <span class="adm-cell-title font-semibold">{{ view.order.customerName }}</span>
+                    <span class="adm-cell-sub">{{ view.prepSummary || '#' + view.number }}</span>
+                    <span class="adm-cell-sub adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                  </span>
+                  <adm-icon name="chevron" class="adm-chevron" />
+                </a>
+              }
+            </div>
+            @if (upcomingUnits() > 0) {
+              <p class="adm-group-foot">Producción de la semana: {{ upcomingUnits() }} unidades.</p>
+            }
+          }
+        </section>
+      }
+
+      <section class="adm-section">
+        <div class="adm-section-head">
+          <h2 class="adm-section-title">Ventas</h2>
+        </div>
+        @if (metricsLoading()) {
+          <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
+        } @else if (metrics(); as m) {
+          <div class="adm-group">
+            <div class="adm-sales">
+              <p class="adm-sales-label">Este mes</p>
+              <p class="adm-sales-value">{{ m.revenue_month | cop }}</p>
+              <div class="adm-chart" role="img" [attr.aria-label]="'Ventas por día: ' + weekTotalLabel()">
+                @for (point of m.sales_7d; track point.day; let last = $last) {
+                  <div class="adm-chart-col">
+                    <span>{{ point.total > 0 ? compact(point.total) : '' }}</span>
+                    <div class="adm-chart-track">
+                      <div class="adm-chart-bar" [class.adm-chart-today]="last" [style.height.%]="barHeight(point.total)"></div>
+                    </div>
+                    <span>{{ last ? 'hoy' : dayLabel(point.day) }}</span>
+                  </div>
+                }
+              </div>
+            </div>
+            <p class="adm-cell">
+              <span class="adm-cell-main">Últimos 7 días</span>
+              <span class="adm-cell-value">{{ weekTotal() | cop }}</span>
+            </p>
+            @if (m.pending_revenue) {
+              <p class="adm-cell">
+                <span class="adm-cell-main">Por confirmar pago</span>
+                <span class="adm-cell-value">{{ m.pending_revenue | cop }}</span>
+              </p>
+            }
+            @if (m.shipping_month) {
+              <p class="adm-cell">
+                <span class="adm-cell-main">Domicilios del mes</span>
+                <span class="adm-cell-value">{{ m.shipping_month | cop }}</span>
+              </p>
+            }
+            <p class="adm-cell">
+              <span class="adm-cell-main">Promedio por pedido</span>
+              <span class="adm-cell-value">{{ m.avg_ticket | cop }}</span>
+            </p>
+          </div>
+          @if (m.shipping_month) {
+            <p class="adm-group-foot">Las ventas incluyen los domicilios.</p>
+          }
+        } @else {
+          <div class="adm-group">
+            <div class="adm-empty">
+              <adm-icon name="chart" />
+              <p class="adm-empty-title">No se pudieron cargar las ventas</p>
+              <p class="adm-empty-text">Revisa la conexión y actualiza la pantalla.</p>
+            </div>
+          </div>
+        }
+      </section>
+
+      @if (metrics(); as m) {
+        <div>
+          <section class="adm-section">
+            <div class="adm-section-head">
+              <h2 class="adm-section-title">Más vendidos</h2>
+            </div>
+            <div class="adm-group">
+              @for (tp of m.top_products; track tp.name) {
+                <div class="adm-cell">
+                  <span class="adm-cell-main">
+                    <span class="flex justify-between gap-3">
+                      <span class="adm-ellipsis">{{ tp.name }}</span>
+                      <span class="adm-cell-value">{{ tp.qty }}</span>
+                    </span>
+                    <span class="adm-rank-bar"><span [style.width.%]="topWidth(tp.qty)"></span></span>
+                  </span>
+                </div>
+              } @empty {
+                <div class="adm-empty">
+                  <adm-icon name="chart" />
+                  <p class="adm-empty-title">Aún no hay ventas para comparar</p>
+                </div>
+              }
+            </div>
+          </section>
+
+          <section class="adm-section">
+            <h2 class="adm-group-title">Desde el principio</h2>
+            <div class="adm-group">
+              <p class="adm-cell">
+                <span class="adm-cell-main">Ventas</span>
+                <span class="adm-cell-value">{{ m.revenue | cop }}</span>
+              </p>
+              @if (m.shipping_total) {
+                <p class="adm-cell">
+                  <span class="adm-cell-main">Domicilios</span>
+                  <span class="adm-cell-value">{{ m.shipping_total | cop }}</span>
+                </p>
+              }
+              <p class="adm-cell">
+                <span class="adm-cell-main">Pedidos entregados</span>
+                <span class="adm-cell-value">{{ m.delivered }}</span>
+              </p>
+              <p class="adm-cell">
+                <span class="adm-cell-main">Pedidos cancelados</span>
+                <span class="adm-cell-value">{{ m.cancelled }}</span>
+              </p>
+              <p class="adm-cell">
+                <span class="adm-cell-main">Clientes</span>
+                <span class="adm-cell-value">{{ m.customers }}</span>
+              </p>
+            </div>
+          </section>
+        </div>
+      }
+    </div>
   `,
 })
 export class Dashboard implements OnInit {
@@ -311,14 +320,20 @@ export class Dashboard implements OnInit {
   readonly tiles = computed<TodoTile[]>(() => {
     const c = this.store.counts();
     return [
-      { key: 'verificar', label: 'Pagos por verificar', hint: 'Revisa el comprobante', value: c.pending_payment, icon: 'wallet', tone: 'warning' },
-      { key: 'preparar', label: 'Por preparar', hint: 'Pago confirmado', value: c.payment_validated, icon: 'pot', tone: 'info' },
-      { key: 'cocina', label: 'En cocina', hint: 'Listos para enviar', value: c.preparing, icon: 'flame', tone: 'accent' },
-      { key: 'camino', label: 'En camino', hint: 'Por entregar', value: c.on_the_way, icon: 'truck', tone: 'blue' },
+      { key: 'verificar', label: 'Pagos por verificar', value: c.pending_payment, icon: 'wallet', tone: 'warning' },
+      { key: 'preparar', label: 'Por preparar', value: c.payment_validated, icon: 'pot', tone: 'info' },
+      { key: 'cocina', label: 'En cocina', value: c.preparing, icon: 'flame', tone: 'accent' },
+      { key: 'camino', label: 'En camino', value: c.on_the_way, icon: 'truck', tone: 'blue' },
     ];
   });
 
+  /** Nunca se pudieron leer los pedidos; si ya había, se dejan a la vista. */
+  readonly failed = computed(() => this.store.failed() && !this.store.loaded() && !this.store.loading());
+
   readonly summary = computed(() => {
+    if (this.failed()) {
+      return '';
+    }
     if (!this.store.loaded()) {
       return 'Revisando tus pedidos…';
     }
@@ -356,6 +371,11 @@ export class Dashboard implements OnInit {
   private refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
+    const destroyRef = inject(DestroyRef);
+    inject(AdmRefresh).register(() => {
+      this.now.set(new Date());
+      return Promise.all([this.store.load(true), this.loadMetrics()]);
+    }, destroyRef);
     // Un pedido que cambia (pago validado, entregado…) mueve las ventas.
     let first = true;
     effect(() => {
@@ -373,7 +393,7 @@ export class Dashboard implements OnInit {
       }
     };
     document.addEventListener('visibilitychange', onVisible);
-    inject(DestroyRef).onDestroy(() => {
+    destroyRef.onDestroy(() => {
       document.removeEventListener('visibilitychange', onVisible);
       if (this.refreshTimer) {
         clearTimeout(this.refreshTimer);
@@ -382,6 +402,11 @@ export class Dashboard implements OnInit {
   }
 
   ngOnInit(): void {
+    void this.loadMetrics();
+  }
+
+  retry(): void {
+    void this.store.load();
     void this.loadMetrics();
   }
 
@@ -420,17 +445,10 @@ export class Dashboard implements OnInit {
   }
 
   dayLabel(day: string): string {
-    const [y, m, d] = day.split('-').map(Number);
-    return WEEKDAYS_SHORT[new Date(y, m - 1, d).getDay()];
+    return shortDay(day).split(' ')[0];
   }
 
-  shortDay(iso: string): string {
-    if (!iso) {
-      return '';
-    }
-    const [y, m, d] = iso.split('-').map(Number);
-    return `${WEEKDAYS_SHORT[new Date(y, m - 1, d).getDay()]} ${d}`;
-  }
+  readonly shortDay = shortDay;
 
   /** $185.000 → "185 mil"; $1.250.000 → "1,3 M". */
   compact(value: number): string {

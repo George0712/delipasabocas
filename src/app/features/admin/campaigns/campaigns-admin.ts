@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   computed,
+  DestroyRef,
   inject,
   OnInit,
   signal,
@@ -35,6 +36,10 @@ import { CampaignOverlapError, CampaignService } from '../../../core/services/ca
 import { formatDateCo } from '../../../shared/utils/format';
 import { ProductService } from '../../../core/services/product.service';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
+import { admAsk } from '../shared/adm-ask';
+import { AdmBar } from '../shared/adm-bar';
+import { AdmIcon } from '../shared/adm-icon';
+import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet } from '../shared/adm-sheet';
 import { CampaignArt, CampaignParticles } from '../../../shared/components/campaign-art/campaign-art';
 import { CouponsAdmin } from './coupons-admin';
@@ -52,259 +57,220 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
 @Component({
   selector: 'app-campaigns-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, DateCoPipe, AdmSheet, CouponsAdmin, CampaignArt, CampaignParticles],
+  imports: [ReactiveFormsModule, RouterLink, DateCoPipe, AdmBar, AdmIcon, AdmSheet, AdmSpinner, CouponsAdmin, CampaignArt, CampaignParticles],
   template: `
-    <div class="adm-pagehead">
-      <div>
-        <h1 class="adm-heading">Campañas</h1>
-        <p class="adm-subheading">Fechas especiales con portada, banda y combos propios (una a la vez), y cupones de domicilio gratis.</p>
-      </div>
-      <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
-        <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2.5">
-          <path d="M12 5v14M5 12h14" stroke-linecap="round" />
-        </svg>
-        Nueva
-      </button>
-    </div>
+    <adm-bar heading="Campañas">
+      <button type="button" class="adm-round" aria-label="Nueva campaña" (click)="openCreate()"><adm-icon name="plus" /></button>
+    </adm-bar>
 
-    <section class="adm-surface-inset mb-5 px-4 py-3.5" aria-labelledby="campaigns-guide-title">
-      <p id="campaigns-guide-title" class="adm-text text-sm font-semibold">¿Cómo funciona?</p>
-      <ol class="adm-steps">
-        <li>
-          <span class="adm-step-num" aria-hidden="true">1</span>
-          <span>Crea la campaña con sus fechas. Solo puede haber una activa a la vez: sus fechas no pueden cruzarse con las de otra.</span>
-        </li>
-        <li>
-          <span class="adm-step-num" aria-hidden="true">2</span>
-          <span>
-            En <a routerLink="/admin/productos" class="adm-text-primary font-semibold underline">Productos</a>
-            crea los combos y asígnales la campaña.
-          </span>
-        </li>
-        <li>
-          <span class="adm-step-num" aria-hidden="true">3</span>
-          <span>Unos días antes se anuncia como «Próximamente»: tus clientes ven los combos y sus precios, pero aún no pueden pedirlos.</span>
-        </li>
-        <li>
-          <span class="adm-step-num" aria-hidden="true">4</span>
-          <span>Mientras esté vigente, la tienda toma los colores de la ocasión: portada, banda que la acompaña al bajar y sección especial. Al terminar, esos combos se ocultan solos.</span>
-        </li>
+    <details class="adm-group adm-guide adm-wide mt-5">
+      <summary class="adm-cell adm-press">
+        <span class="adm-glyph adm-tone-indigo"><adm-icon name="help" /></span>
+        <span class="adm-cell-main">Cómo funcionan</span>
+        <adm-icon name="chevron" class="adm-chevron" />
+      </summary>
+      <ol>
+        <li>Crea la campaña con sus fechas. Solo puede haber una activa a la vez.</li>
+        <li>En <a routerLink="/admin/productos" class="adm-cell-action">Productos</a>, crea los combos y asígnales la campaña.</li>
+        <li>Unos días antes se anuncia como «Próximamente»: tus clientes ven los combos y sus precios, pero aún no pueden pedirlos.</li>
+        <li>Mientras está vigente, la tienda toma sus colores. Al terminar, esos combos se ocultan solos.</li>
       </ol>
-    </section>
+    </details>
 
     @if (notice()) {
-      <p class="adm-alert adm-alert-warning mb-4">{{ notice() }}</p>
+      <p class="adm-alert" role="status"><adm-icon name="alert" /> {{ notice() }}</p>
     }
 
     @if (loading()) {
-      <p class="adm-text-muted text-sm">Cargando...</p>
+      <div class="adm-loading"><adm-spinner /></div>
+    } @else if (loadFailed()) {
+      <div class="adm-empty">
+        <adm-icon name="alert" />
+        <p class="adm-empty-title">No se pudieron cargar las campañas</p>
+        <p class="adm-empty-text">Revisa la conexión. Tus campañas siguen guardadas.</p>
+        <button type="button" class="adm-btn" (click)="load()">Reintentar</button>
+      </div>
     } @else if (campaigns().length === 0) {
-      <div class="adm-card p-8 text-center">
-        <p class="text-3xl">🎁</p>
-        <p class="adm-text mt-2 text-sm font-semibold">Aún no tienes campañas</p>
-        <p class="adm-text-muted mt-1 text-xs">Crea una para el Día de la Madre, Navidad o cualquier fecha especial.</p>
+      <div class="adm-empty">
+        <adm-icon name="campaigns" />
+        <p class="adm-empty-title">Aún no tienes campañas</p>
+        <p class="adm-empty-text">Crea una para el Día de la Madre, Navidad o cualquier fecha especial.</p>
+        <button type="button" class="adm-btn" (click)="openCreate()">Nueva campaña</button>
       </div>
     } @else {
-      <div class="adm-stagger grid grid-cols-1 gap-4 md:grid-cols-2">
+      <div class="adm-campaigns adm-rise mt-5">
         @for (campaign of campaigns(); track campaign.id) {
-          <div class="adm-card overflow-hidden">
-            <div class="app-skin app-grain px-5 py-4" [style]="skinOf(campaign.theme)">
+          <article class="adm-group">
+            <button type="button" class="adm-campaign-cover app-skin app-grain" [style]="skinOf(campaign.theme)" [attr.aria-label]="'Editar ' + campaign.name" (click)="openEdit(campaign)">
               <app-campaign-art class="absolute right-3 top-2.5 h-16 w-16" [ornament]="themeOf(campaign).ornament" [stroke]="1.2" />
-              <p class="text-[11px] font-semibold uppercase tracking-widest text-[var(--skin-foil)]">{{ campaign.name }}</p>
-              <p class="mt-0.5 pr-16 text-lg font-extrabold leading-tight">{{ campaign.headline }}</p>
+              <span class="block text-[13px] font-semibold text-[var(--skin-foil)]">{{ campaign.name }}</span>
+              <span class="mt-0.5 block pr-16 text-[20px] font-bold leading-tight">{{ campaign.headline }}</span>
               @if (campaign.message) {
-                <p class="mt-1 line-clamp-2 pr-16 text-xs text-white/80">{{ campaign.message }}</p>
+                <span class="mt-1 line-clamp-2 pr-16 text-[15px] leading-snug text-white/80">{{ campaign.message }}</span>
               }
-            </div>
-            <div class="space-y-3 p-4">
-              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <span class="adm-text-secondary">
-                  {{ campaign.startsOn | dateCo }} → {{ campaign.endsOn | dateCo }}
-                </span>
-                <span class="adm-badge" [class]="statusBadge(statusOf(campaign))">
-                  {{ statusLabels[statusOf(campaign)] }}
-                </span>
-              </div>
-              @if (announceLine(campaign); as line) {
-                <p class="adm-text-secondary text-xs">{{ line }}</p>
-              }
-              <p class="adm-text-muted text-xs">
-                {{ productCount(campaign.id) }}
-                {{ productCount(campaign.id) === 1 ? 'combo asignado' : 'combos asignados' }}
-                @if (productCount(campaign.id) === 0) {
-                  · <a routerLink="/admin/productos" class="adm-text-primary font-semibold">asignar combos</a>
+            </button>
+            <div class="adm-cell">
+              <span class="adm-cell-main">
+                <span class="adm-state" [class]="'adm-tone-' + statusTones[statusOf(campaign)]">{{ statusLabels[statusOf(campaign)] }}</span>
+                <span class="adm-cell-sub">{{ campaign.startsOn | dateCo }} a {{ campaign.endsOn | dateCo }}</span>
+                @if (announceLine(campaign); as line) {
+                  <span class="adm-cell-sub">{{ line }}</span>
                 }
-              </p>
-              <div class="flex items-center gap-2">
-                <button type="button" (click)="openEdit(campaign)" class="adm-btn-ghost flex-1">Editar</button>
-                <button
-                  type="button"
-                  (click)="toggle(campaign)"
-                  class="flex-1"
-                  [class.adm-btn-soft-warning]="campaign.active"
-                  [class.adm-btn-soft-success]="!campaign.active"
-                >
-                  {{ campaign.active ? 'Pausar' : 'Activar' }}
-                </button>
-                <button type="button" (click)="remove(campaign)" class="adm-btn-danger" aria-label="Eliminar">
-                  <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-                </button>
-              </div>
+              </span>
+              <button
+                type="button"
+                role="switch"
+                class="adm-switch"
+                [attr.aria-checked]="campaign.active"
+                [attr.aria-label]="campaign.name + ' activa'"
+                (click)="toggle(campaign)"
+              ></button>
             </div>
-          </div>
+            <a routerLink="/admin/productos" class="adm-cell">
+              <span class="adm-cell-main">Combos asignados</span>
+              <span class="adm-cell-value">{{ productCount(campaign.id) || 'Ninguno' }}</span>
+              <adm-icon name="chevron" class="adm-chevron" />
+            </a>
+          </article>
         }
       </div>
     }
 
-    <adm-coupons class="mt-4 block" />
+    <adm-coupons class="adm-section block" />
 
     @if (showForm()) {
       <adm-sheet #sheet labelledBy="campaign-form-title" (closed)="closeForm()">
-          <div class="p-6 pt-2 sm:pt-7">
-            <h2 id="campaign-form-title" class="adm-sheet-title mb-4">
-              {{ editingId() ? 'Editar campaña' : 'Nueva campaña' }}
-            </h2>
-
-            @if (!editingId()) {
-              <p class="adm-label">Plantillas rápidas</p>
-              <div class="mb-4 flex flex-wrap gap-2">
-                @for (preset of presets; track preset.name) {
-                  <button type="button" (click)="applyPreset(preset)" class="adm-chip text-xs">
-                    {{ preset.emoji }} {{ preset.name }}
-                  </button>
-                }
-              </div>
+        <form [formGroup]="form" (ngSubmit)="save()">
+          <div class="adm-sheet-bar">
+            <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.dismiss()"><adm-icon name="close" /></button>
+            <h2 id="campaign-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar campaña' : 'Nueva campaña' }}</h2>
+            <button type="submit" class="adm-btn adm-btn-primary" [disabled]="form.invalid || saving() || !!overlap()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+            @if (error()) {
+              <p class="adm-form-error" role="alert">{{ error() }}</p>
             }
-
-            <!-- Vista previa de la portada en la tienda -->
-            <div class="app-skin app-skin-frame app-grain mb-4 rounded-[2rem] px-5 pb-5 pt-4" [style]="skinOf(previewTheme().id)">
-              <app-campaign-particles [kind]="previewTheme().particles" [count]="10" />
-              <app-campaign-art class="absolute right-3 top-3 h-20 w-20" [ornament]="previewTheme().ornament" [stroke]="1.3" />
-              <p class="text-[10.5px] font-bold uppercase tracking-[0.2em] text-[var(--skin-foil)]">
-                Edición {{ preview().name || 'Nombre de la campaña' }}
-              </p>
-              <p class="mt-2 pr-20 [font-family:var(--app-font-display)] text-[1.6rem] font-semibold leading-none tracking-tight">
-                {{ previewHeadline()[0] }} <em class="font-normal text-[var(--skin-foil)]">{{ previewHeadline()[1] }}</em>
-              </p>
-              <p class="mt-2 pr-6 text-xs text-white/80">{{ preview().message || 'Mensaje que invita a comprar.' }}</p>
-              <p class="mt-3 text-[11px] text-white/60">
-                {{ previewTheme().occasion ? previewTheme().mood + ' · la tienda entera toma estos colores mientras esté vigente.' : 'Solo color: la tienda toma este color, sin los adornos de una ocasión.' }}
-              </p>
-            </div>
-
-            <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
-              <div class="grid grid-cols-[1fr_5rem] gap-3">
-                <label class="block">
-                  <span class="adm-label">Nombre interno</span>
-                  <input type="text" formControlName="name" placeholder="Día de la Madre" class="adm-input" />
-                </label>
-                <label class="block">
-                  <span class="adm-label">Emoji</span>
-                  <input type="text" formControlName="emoji" maxlength="4" class="adm-input text-center text-lg" />
-                </label>
-              </div>
-
-              <label class="block">
-                <span class="adm-label">Titular de la portada</span>
-                <input type="text" formControlName="headline" placeholder="Consiente a mamá" class="adm-input" />
-              </label>
-
-              <label class="block">
-                <span class="adm-label">Mensaje</span>
-                <textarea formControlName="message" rows="2" placeholder="Combos especiales para celebrarla. ¡Pide con tiempo!" class="adm-input"></textarea>
-              </label>
-
-              <div role="radiogroup" aria-labelledby="campaign-theme-label">
-                <span id="campaign-theme-label" class="adm-label">Tema de la ocasión</span>
-                <div class="grid grid-cols-3 gap-2">
-                  @for (theme of occasions; track theme.id) {
-                    <button
-                      type="button"
-                      role="radio"
-                      [attr.aria-checked]="form.controls.theme.value === theme.id"
-                      (click)="form.controls.theme.setValue(theme.id)"
-                      class="app-skin flex flex-col items-start rounded-2xl p-2.5 text-left transition active:scale-95"
-                      [style]="skinOf(theme.id)"
-                      [style.box-shadow]="form.controls.theme.value === theme.id ? '0 0 0 2px var(--adm-surface), 0 0 0 4px ' + theme.foil : 'none'"
-                    >
-                      <app-campaign-art class="h-10 w-10" [ornament]="theme.ornament" [stroke]="1.1" />
-                      <span class="mt-1.5 text-[12px] font-bold leading-tight">{{ theme.label }}</span>
-                      <span class="mt-0.5 text-[10px] leading-tight text-white/65">{{ theme.mood }}</span>
-                    </button>
-                  }
-                </div>
-                <span class="adm-label mt-3">Otros colores</span>
-                <div class="flex flex-wrap gap-2">
-                  @for (theme of colors; track theme.id) {
-                    <button
-                      type="button"
-                      role="radio"
-                      [attr.aria-checked]="form.controls.theme.value === theme.id"
-                      (click)="form.controls.theme.setValue(theme.id)"
-                      [attr.aria-label]="theme.label"
-                      [title]="theme.label"
-                      class="h-9 w-9 rounded-full transition"
-                      [style.background]="theme.gradient"
-                      [style.box-shadow]="form.controls.theme.value === theme.id ? '0 0 0 3px var(--adm-surface), 0 0 0 5px ' + theme.accent : 'none'"
-                    ></button>
-                  }
-                </div>
-              </div>
-
-              <div class="grid grid-cols-2 gap-3">
-                <label class="block">
-                  <span class="adm-label">Desde</span>
-                  <input type="date" formControlName="startsOn" class="adm-input" />
-                </label>
-                <label class="block">
-                  <span class="adm-label">Hasta</span>
-                  <input type="date" formControlName="endsOn" class="adm-input" />
-                </label>
-              </div>
-
-              @if (overlap(); as other) {
-                <p class="adm-alert adm-alert-warning text-xs" role="alert">
-                  Se cruza con «{{ other.name }}» ({{ other.startsOn | dateCo }} → {{ other.endsOn | dateCo }}).
-                  Solo puede haber una campaña activa a la vez: cambia las fechas o pausa una de las dos.
-                </p>
-              }
-
-              <div>
-                <span class="adm-label" id="teaser-days-label">Anunciar antes como «Próximamente»</span>
-                <div class="flex flex-wrap gap-2" role="radiogroup" aria-labelledby="teaser-days-label">
-                  @for (option of teaserOptions(); track option.days) {
-                    <button
-                      type="button"
-                      role="radio"
-                      class="adm-chip text-xs"
-                      [class.adm-chip-active]="form.controls.teaserDays.value === option.days"
-                      [attr.aria-checked]="form.controls.teaserDays.value === option.days"
-                      (click)="form.controls.teaserDays.setValue(option.days)"
-                    >
-                      {{ option.label }}
-                    </button>
-                  }
-                </div>
-                <p class="adm-text-muted mt-1.5 text-xs">{{ teaserHint() }}</p>
-              </div>
-
-              <label class="adm-checkbox-row">
-                <span class="adm-text-secondary text-sm font-medium">Activa (se muestra en las fechas indicadas)</span>
-                <input type="checkbox" formControlName="active" />
-              </label>
-
-              @if (error()) {
-                <p class="adm-alert adm-alert-error text-xs">{{ error() }}</p>
-              }
-
-              <div class="flex justify-end gap-2 pt-2">
-                <button type="button" (click)="sheet.dismiss()" class="adm-btn-ghost">Cancelar</button>
-                <button type="submit" [disabled]="form.invalid || saving() || !!overlap()" class="adm-btn-primary disabled:opacity-40">
-                  {{ saving() ? 'Guardando...' : editingId() ? 'Guardar' : 'Crear campaña' }}
-                </button>
-              </div>
-            </form>
           </div>
+
+          <!-- Vista previa de la portada en la tienda -->
+          <div class="app-skin app-skin-frame app-grain rounded-[2rem] px-5 pb-5 pt-4" [style]="skinOf(previewTheme().id)">
+            <app-campaign-particles [kind]="previewTheme().particles" [count]="10" />
+            <app-campaign-art class="absolute right-3 top-3 h-20 w-20" [ornament]="previewTheme().ornament" [stroke]="1.3" />
+            <p class="text-[10.5px] font-bold uppercase tracking-[0.2em] text-[var(--skin-foil)]">
+              Edición {{ preview().name || 'Nombre de la campaña' }}
+            </p>
+            <p class="mt-2 pr-20 [font-family:var(--app-font-display)] text-[1.6rem] font-semibold leading-none tracking-tight">
+              {{ previewHeadline()[0] }} <em class="font-normal text-[var(--skin-foil)]">{{ previewHeadline()[1] }}</em>
+            </p>
+            <p class="mt-2 pr-6 text-xs text-white/80">{{ preview().message || 'Mensaje que invita a comprar.' }}</p>
+          </div>
+          <p class="adm-group-foot">
+            {{ previewTheme().occasion ? previewTheme().mood + '. La tienda entera toma estos colores mientras esté vigente.' : 'La tienda toma este color, sin los adornos de una ocasión.' }}
+          </p>
+
+          @if (!editingId()) {
+            <div class="adm-filters" aria-label="Plantillas">
+              @for (preset of presets; track preset.name) {
+                <button type="button" (click)="applyPreset(preset)" class="adm-filter">{{ preset.emoji }} {{ preset.name }}</button>
+              }
+            </div>
+          }
+
+          <div class="adm-group adm-section">
+            <label class="adm-cell">
+              <span class="adm-field-label">Nombre</span>
+              <input type="text" formControlName="name" placeholder="Día de la Madre" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="adm-field-label">Emoji</span>
+              <input type="text" formControlName="emoji" maxlength="4" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="adm-field-label">Titular</span>
+              <input type="text" formControlName="headline" placeholder="Consiente a mamá" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="sr-only">Mensaje</span>
+              <textarea formControlName="message" rows="2" placeholder="Mensaje: combos especiales para celebrarla" class="adm-field adm-field-wide"></textarea>
+            </label>
+          </div>
+
+          <section class="adm-section" role="radiogroup" aria-labelledby="campaign-theme-label">
+            <h3 id="campaign-theme-label" class="adm-group-title">Tema</h3>
+            <div class="grid grid-cols-3 gap-2.5">
+              @for (theme of occasions; track theme.id) {
+                <button
+                  type="button"
+                  role="radio"
+                  [attr.aria-checked]="form.controls.theme.value === theme.id"
+                  (click)="form.controls.theme.setValue(theme.id)"
+                  class="app-skin flex flex-col items-start rounded-[18px] p-3 text-left transition active:scale-95"
+                  [style]="skinOf(theme.id)"
+                  [style.box-shadow]="form.controls.theme.value === theme.id ? '0 0 0 2px var(--adm-bg), 0 0 0 4px var(--adm-tint)' : 'none'"
+                >
+                  <app-campaign-art class="h-10 w-10" [ornament]="theme.ornament" [stroke]="1.1" />
+                  <span class="mt-1.5 text-[13px] font-semibold leading-tight">{{ theme.label }}</span>
+                </button>
+              }
+            </div>
+            <div class="mt-4 flex flex-wrap gap-3 px-1">
+              @for (theme of colors; track theme.id) {
+                <button
+                  type="button"
+                  role="radio"
+                  [attr.aria-checked]="form.controls.theme.value === theme.id"
+                  (click)="form.controls.theme.setValue(theme.id)"
+                  [attr.aria-label]="theme.label"
+                  [title]="theme.label"
+                  class="h-9 w-9 rounded-full transition active:scale-90"
+                  [style.background]="theme.gradient"
+                  [style.box-shadow]="form.controls.theme.value === theme.id ? '0 0 0 2px var(--adm-bg), 0 0 0 4px var(--adm-tint)' : 'none'"
+                ></button>
+              }
+            </div>
+          </section>
+
+          <div class="adm-group adm-section">
+            <label class="adm-cell">
+              <span class="adm-field-label">Desde</span>
+              <input type="date" formControlName="startsOn" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="adm-field-label">Hasta</span>
+              <input type="date" formControlName="endsOn" class="adm-field" />
+            </label>
+            <label class="adm-cell adm-cell-select">
+              <span class="adm-field-label">Anunciar antes</span>
+              <select [value]="form.controls.teaserDays.value" (change)="form.controls.teaserDays.setValue(+$any($event.target).value)">
+                @for (option of teaserOptions(); track option.days) {
+                  <option [value]="option.days" [selected]="form.controls.teaserDays.value === option.days">{{ option.label }}</option>
+                }
+              </select>
+              <adm-icon name="updown" />
+            </label>
+          </div>
+          @if (overlap(); as other) {
+            <p class="adm-form-error" role="alert">
+              Se cruza con «{{ other.name }}» ({{ other.startsOn | dateCo }} a {{ other.endsOn | dateCo }}).
+              Cambia las fechas o pausa una de las dos.
+            </p>
+          } @else {
+            <p class="adm-group-foot">{{ teaserHint() }}</p>
+          }
+
+          <div class="adm-group adm-section">
+            <label class="adm-cell">
+              <span class="adm-cell-main">Activa</span>
+              <input type="checkbox" role="switch" class="adm-switch" formControlName="active" />
+            </label>
+          </div>
+          <p class="adm-group-foot">Se muestra solo en las fechas indicadas.</p>
+
+
+          @if (editingId()) {
+            <div class="adm-group adm-section">
+              <button type="button" class="adm-cell adm-cell-center adm-cell-danger" [disabled]="saving()" (click)="removeEditing()">Eliminar campaña</button>
+            </div>
+          }
+        </form>
       </adm-sheet>
     }
   `,
@@ -317,11 +283,21 @@ export class CampaignsAdmin implements OnInit {
   readonly occasions = CAMPAIGN_OCCASIONS;
   readonly colors = CAMPAIGN_COLORS;
   readonly presets = PRESETS;
+  readonly statusTones: Record<CampaignStatus, string> = {
+    live: 'success',
+    announced: 'accent',
+    scheduled: 'info',
+    ended: 'muted',
+    paused: 'warning',
+  };
   readonly statusLabels = CAMPAIGN_STATUS_LABELS;
 
   readonly campaigns = signal<Campaign[]>([]);
   readonly products = signal<Product[]>([]);
   readonly loading = signal(true);
+  /** Falló la primera lectura: no se sabe si hay campañas. */
+  readonly loadFailed = signal(false);
+  private loadedOnce = false;
   readonly saving = signal(false);
   readonly showForm = signal(false);
   private readonly sheet = viewChild(AdmSheet);
@@ -373,7 +349,18 @@ export class CampaignsAdmin implements OnInit {
     return `Tus clientes la verán desde el ${formatDateCo(from)} con sus combos y precios, sin poder pedirlos hasta el ${formatDateCo(v.startsOn)}.`;
   });
 
-  async ngOnInit(): Promise<void> {
+  private readonly couponList = viewChild.required(CouponsAdmin);
+
+  constructor() {
+    inject(AdmRefresh).register(() => Promise.all([this.load(), this.couponList().load()]), inject(DestroyRef));
+  }
+
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  async load(): Promise<void> {
+    this.loading.set(!this.loadedOnce);
     try {
       const [campaigns, products] = await Promise.all([
         this.campaignService.getAll(),
@@ -381,11 +368,16 @@ export class CampaignsAdmin implements OnInit {
       ]);
       this.campaigns.set(campaigns);
       this.products.set(products);
+      this.notice.set(null);
+      this.loadedOnce = true;
+      this.loadFailed.set(false);
     } catch (err) {
       console.error(err);
-      this.notice.set(
-        'No se pudieron cargar las campañas. Si es la primera vez, aplica la migración de supabase/migrations en Supabase.',
-      );
+      if (this.loadedOnce) {
+        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+      } else {
+        this.loadFailed.set(true);
+      }
     } finally {
       this.loading.set(false);
     }
@@ -401,17 +393,6 @@ export class CampaignsAdmin implements OnInit {
 
   statusOf(campaign: Campaign): CampaignStatus {
     return campaignStatus(campaign);
-  }
-
-  statusBadge(status: CampaignStatus): string {
-    const map: Record<CampaignStatus, string> = {
-      live: 'adm-badge adm-badge-success',
-      announced: 'adm-badge adm-badge-accent',
-      scheduled: 'adm-badge adm-badge-info',
-      ended: 'adm-badge adm-badge-muted',
-      paused: 'adm-badge adm-badge-warning',
-    };
-    return map[status];
   }
 
   productCount(campaignId: string): number {
@@ -522,7 +503,7 @@ export class CampaignsAdmin implements OnInit {
       this.error.set(
         err instanceof CampaignOverlapError
           ? 'Se cruza con otra campaña activa. Solo puede haber una a la vez: cambia las fechas o pausa la otra.'
-          : 'No se pudo guardar la campaña. Verifica la conexión y la migración.',
+          : 'No se pudo guardar la campaña. Revisa la conexión e inténtalo de nuevo.',
       );
       // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
       if (!this.showForm()) {
@@ -557,18 +538,29 @@ export class CampaignsAdmin implements OnInit {
     }
   }
 
-  async remove(campaign: Campaign): Promise<void> {
+  async removeEditing(): Promise<void> {
+    const campaign = this.campaigns().find((c) => c.id === this.editingId());
+    if (campaign && (await this.remove(campaign))) {
+      this.closeSheet();
+    }
+  }
+
+  /** false: se arrepintió. */
+  private async remove(campaign: Campaign): Promise<boolean> {
     // Vigente, anunciada o programada: los clientes la ven o la verán.
     const status = this.statusOf(campaign);
     if (status !== 'paused' && status !== 'ended') {
       this.notice.set(`«${campaign.name}» está activa: páusala primero y luego podrás eliminarla.`);
-      return;
+      return true;
     }
-    const ok = confirm(
-      `¿Eliminar la campaña "${campaign.name}"? Sus combos se ocultarán de la tienda (siguen en Productos).`,
-    );
+    const ok = await admAsk({
+      title: `¿Eliminar «${campaign.name}»?`,
+      text: 'Sus combos se ocultan de la tienda, pero siguen en Productos.',
+      ok: 'Eliminar',
+      danger: true,
+    });
     if (!ok) {
-      return;
+      return false;
     }
     this.notice.set(null);
     try {
@@ -587,5 +579,6 @@ export class CampaignsAdmin implements OnInit {
           : 'No se pudo eliminar la campaña.',
       );
     }
+    return true;
   }
 }

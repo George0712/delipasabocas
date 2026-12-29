@@ -28,83 +28,40 @@ const SIGN_IN_PROBLEMS: Record<SignInProblem, string> = {
   changeDetection: ChangeDetectionStrategy.OnPush,
   imports: [ReactiveFormsModule],
   template: `
-    <div class="admin-shell adm-login" [attr.data-theme]="theme.theme()">
-      <section class="adm-login-visual" aria-hidden="true">
-        <img src="/images/hero-picada-600.webp" srcset="/images/hero-picada-600.webp 600w, /images/hero-picada.webp 1200w" sizes="(min-width: 1024px) 55vw, 100vw" alt="" />
-        <div>
-          <p class="adm-eyebrow !text-[#f6c08f]">Panel del negocio</p>
-          <p class="adm-login-quote mt-2">Cada pedido, <em>a tiempo</em> y bien atendido.</p>
-        </div>
-      </section>
+    <main class="admin-shell adm-login" [attr.data-theme]="theme.theme()">
+      <div class="adm-login-box">
+        <header class="adm-login-head">
+          <img src="/favicon.svg" alt="" width="84" height="84" />
+          <h1>DelisAna</h1>
+          <p>Ingresa para atender tus pedidos</p>
+        </header>
 
-      <div class="adm-login-panel">
-      <div class="adm-page w-full max-w-sm">
-        <div class="mb-6 flex items-center gap-3">
-          <img class="adm-brand-mark" src="/favicon.svg" alt="" width="44" height="44" />
-          <div>
-            <span class="adm-brand-name font-brand">DelisAna</span>
-            <span class="adm-brand-tag">Ingreso del administrador</span>
+        <form [formGroup]="form" (ngSubmit)="submit()">
+          <div class="adm-group">
+            <label class="adm-cell">
+              <span class="sr-only">Correo</span>
+              <input type="email" formControlName="email" autocomplete="username" placeholder="Correo" class="adm-field adm-field-wide" />
+            </label>
+            <label class="adm-cell">
+              <span class="sr-only">Contraseña</span>
+              <input type="password" formControlName="password" autocomplete="current-password" placeholder="Contraseña" class="adm-field adm-field-wide" />
+            </label>
           </div>
-        </div>
-        <h1 class="adm-heading">Hola de nuevo</h1>
-        <p class="adm-subheading mb-6">Ingresa para ver y atender tus pedidos.</p>
-
-        <form
-          [formGroup]="form"
-          (ngSubmit)="submit()"
-          class="space-y-4"
-        >
-          <label class="block">
-            <span class="adm-label">Correo</span>
-            <input
-              type="email"
-              formControlName="email"
-              autocomplete="username"
-              placeholder="admin@delipasabocas.com"
-              class="adm-input"
-            />
-          </label>
-
-          <label class="block">
-            <span class="adm-label">Contraseña</span>
-            <input
-              type="password"
-              formControlName="password"
-              autocomplete="current-password"
-              placeholder="••••••••"
-              class="adm-input"
-            />
-          </label>
 
           @if (error()) {
-            <p class="adm-alert adm-alert-error" role="alert">{{ error() }}</p>
+            <p class="adm-form-error" role="alert">{{ error() }}</p>
           } @else if (sessionEnded) {
-            <p class="adm-alert adm-alert-error" role="status">Tu sesión terminó. Ingresa de nuevo para seguir viendo los pedidos.</p>
+            <p class="adm-form-error" role="status">Tu sesión terminó. Ingresa de nuevo para seguir viendo los pedidos.</p>
           }
 
-          <button
-            type="submit"
-            [disabled]="form.invalid || loading()"
-            class="adm-btn-primary w-full"
-          >
+          <button type="submit" [disabled]="form.invalid || loading()" class="adm-btn adm-btn-primary adm-btn-large mt-5">
             {{ loading() ? 'Ingresando…' : 'Ingresar' }}
           </button>
         </form>
 
-        <div class="mt-6 flex items-center justify-between gap-3">
-          <a href="/" class="adm-link">Ir a la tienda</a>
-          <button
-            type="button"
-            (click)="theme.toggle()"
-            class="adm-btn-ghost"
-            [attr.aria-label]="theme.theme() === 'light' ? 'Activar modo oscuro' : 'Activar modo claro'"
-          >
-            {{ theme.theme() === 'light' ? 'Modo oscuro' : 'Modo claro' }}
-          </button>
-        </div>
+        <p class="mt-6 text-center"><a href="/" class="adm-link">Ir a la tienda</a></p>
       </div>
-      </div>
-    </div>
+    </main>
   `,
 })
 export class Login {

@@ -20,7 +20,9 @@ import {
 import { CouponService } from '../../../core/services/coupon.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { DateCoPipe } from '../../../shared/pipes/date-co.pipe';
+import { admAsk } from '../shared/adm-ask';
 import { AdmIcon } from '../shared/adm-icon';
+import { AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet } from '../shared/adm-sheet';
 
 /** Sin letras que se confunden al dictarlas (O/0, I/1). */
@@ -30,149 +32,146 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 @Component({
   selector: 'adm-coupons',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, DateCoPipe, AdmIcon, AdmSheet],
+  imports: [ReactiveFormsModule, CopPipe, DateCoPipe, AdmIcon, AdmSheet, AdmSpinner],
   template: `
-    <div class="adm-section-head !items-center">
-      <div>
-        <h2 class="adm-section-title">Cupones de domicilio gratis</h2>
-        <p class="adm-subheading">Comparte el código: quien lo escriba al pedir no paga domicilio.</p>
-      </div>
-      <button type="button" (click)="openCreate()" class="adm-btn-primary shrink-0">
-        <adm-icon name="plus" />
-        Nuevo
-      </button>
+    <div class="adm-section-head">
+      <h2 class="adm-section-title">Cupones</h2>
+      <button type="button" (click)="openCreate()" class="adm-link">Nuevo cupón</button>
     </div>
 
     @if (notice()) {
-      <p class="adm-alert adm-alert-warning mb-4">{{ notice() }}</p>
+      <p class="adm-alert !mt-0 mb-4" role="status"><adm-icon name="alert" /> {{ notice() }}</p>
     }
 
     @if (loading()) {
-      <p class="adm-text-muted text-sm">Cargando...</p>
+      <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
+    } @else if (loadFailed()) {
+      <div class="adm-group">
+        <div class="adm-empty">
+          <adm-icon name="alert" />
+          <p class="adm-empty-title">No se pudieron cargar los cupones</p>
+          <p class="adm-empty-text">Revisa la conexión. Tus cupones siguen guardados.</p>
+          <button type="button" class="adm-btn" (click)="load()">Reintentar</button>
+        </div>
+      </div>
     } @else if (coupons().length === 0) {
-      <div class="adm-card p-8 text-center">
-        <adm-icon name="ticket" class="adm-text-muted mx-auto !h-8 !w-8" />
-        <p class="adm-text mt-2 text-sm font-semibold">Aún no tienes cupones</p>
-        <p class="adm-text-muted mt-1 text-xs">Crea uno para regalar el domicilio a tus clientes.</p>
+      <div class="adm-group">
+        <div class="adm-empty">
+          <adm-icon name="ticket" />
+          <p class="adm-empty-title">Aún no tienes cupones</p>
+          <p class="adm-empty-text">Crea uno para regalar el domicilio a tus clientes.</p>
+        </div>
       </div>
     } @else {
-      <div class="adm-stagger grid grid-cols-1 gap-3 md:grid-cols-2">
+      <div class="adm-group">
         @for (coupon of coupons(); track coupon.id) {
-          <div class="adm-card adm-coupon-card">
-            <div class="flex items-start gap-3">
-              <span class="adm-coupon-icon"><adm-icon name="ticket" /></span>
-              <div class="min-w-0 flex-1">
-                <div class="flex flex-wrap items-center gap-2">
-                  <button type="button" class="adm-coupon-code" (click)="copy(coupon)" [attr.aria-label]="'Copiar el código ' + coupon.code">
-                    {{ coupon.code }}
-                  </button>
-                  <span [class]="statusBadge(statusOf(coupon))">{{ statusLabels[statusOf(coupon)] }}</span>
-                  @if (copied() === coupon.id) {
-                    <span class="adm-text-muted text-xs">Copiado</span>
-                  }
-                </div>
-                @if (coupon.description) {
-                  <p class="adm-text-secondary mt-1 text-xs">{{ coupon.description }}</p>
+          <div class="adm-prod" style="--adm-indent: 16px">
+            <button type="button" class="adm-prod-open" [attr.aria-label]="'Editar el cupón ' + coupon.code" (click)="openEdit(coupon)">
+              <span class="adm-cell-main">
+                <span class="adm-code">{{ coupon.code }}</span>
+                <span class="adm-cell-sub">
+                  <span class="adm-state" [class]="'adm-tone-' + statusTones[statusOf(coupon)]">{{ statusLabels[statusOf(coupon)] }}</span>
+                  · {{ usesLabel(coupon) }}
+                </span>
+                @if (coupon.expiresOn || coupon.minSubtotal > 0) {
+                  <span class="adm-cell-sub !text-[13px]">
+                    @if (coupon.expiresOn) {Vence {{ coupon.expiresOn | dateCo }}}@if (coupon.expiresOn && coupon.minSubtotal > 0) { · }@if (coupon.minSubtotal > 0) {Pedido desde {{ coupon.minSubtotal | cop }}}
+                  </span>
                 }
-                <p class="adm-text-muted mt-1.5 text-xs leading-relaxed">
-                  {{ usesLabel(coupon) }}
-                  · {{ coupon.expiresOn ? 'vence ' + (coupon.expiresOn | dateCo) : 'no vence' }}
-                  @if (coupon.minSubtotal > 0) {
-                    · pedido desde {{ coupon.minSubtotal | cop }}
-                  }
-                </p>
-              </div>
-            </div>
-            <div class="mt-3 flex items-center gap-2">
-              <button type="button" (click)="openEdit(coupon)" class="adm-btn-ghost flex-1">Editar</button>
-              <button
-                type="button"
-                (click)="toggle(coupon)"
-                class="flex-1"
-                [class.adm-btn-soft-warning]="coupon.active"
-                [class.adm-btn-soft-success]="!coupon.active"
-              >
-                {{ coupon.active ? 'Pausar' : 'Activar' }}
-              </button>
-              <button type="button" (click)="remove(coupon)" class="adm-btn-danger" aria-label="Eliminar cupón">
-                <adm-icon name="trash" />
-              </button>
-            </div>
+                @if (coupon.description) {
+                  <span class="adm-cell-sub !text-[13px]">{{ coupon.description }}</span>
+                }
+              </span>
+            </button>
+            <button type="button" class="adm-quick" [attr.aria-label]="copied() === coupon.id ? 'Copiado' : 'Copiar el código ' + coupon.code" (click)="copy(coupon)">
+              <adm-icon [name]="copied() === coupon.id ? 'check' : 'copy'" />
+            </button>
+            <button
+              type="button"
+              role="switch"
+              class="adm-switch"
+              [attr.aria-checked]="coupon.active"
+              [attr.aria-label]="'Cupón ' + coupon.code + ' activo'"
+              (click)="toggle(coupon)"
+            ></button>
           </div>
         }
       </div>
     }
+    <p class="adm-group-foot">Quien escriba el código al pedir no paga domicilio.</p>
 
     @if (showForm()) {
       <adm-sheet labelledBy="coupon-form-title" (closed)="closeForm()">
-        <div class="p-6 pt-2 sm:pt-7">
-          <h2 id="coupon-form-title" class="adm-sheet-title mb-4">
-            {{ editingId() ? 'Editar cupón' : 'Nuevo cupón' }}
-          </h2>
-
-          <form [formGroup]="form" (ngSubmit)="save()" class="space-y-3">
-            <label class="block">
-              <span class="adm-label">Código</span>
-              <div class="flex gap-2">
-                <input
-                  #codeInput
-                  type="text"
-                  formControlName="code"
-                  (input)="normalizeCode(codeInput)"
-                  placeholder="DOMIGRATIS"
-                  maxlength="30"
-                  autocapitalize="characters"
-                  autocomplete="off"
-                  spellcheck="false"
-                  class="adm-input flex-1 font-semibold uppercase tracking-wider"
-                />
-                <button type="button" (click)="generateCode()" class="adm-btn-ghost shrink-0">Generar</button>
-              </div>
-              <span class="adm-text-muted mt-1 block text-[11px]">Letras, números, guion. Entre 3 y 30 caracteres, sin espacios.</span>
-            </label>
-
-            <label class="block">
-              <span class="adm-label">Nota interna <span class="font-normal normal-case">(opcional)</span></span>
-              <input type="text" formControlName="description" placeholder="Para clientes de Instagram" maxlength="120" class="adm-input" />
-            </label>
-
-            <div class="grid grid-cols-2 gap-3">
-              <label class="block">
-                <span class="adm-label">Vence <span class="font-normal normal-case">(opcional)</span></span>
-                <input type="date" formControlName="expiresOn" class="adm-input" />
-              </label>
-              <label class="block">
-                <span class="adm-label">Usos máximos</span>
-                <input type="number" inputmode="numeric" min="1" step="1" formControlName="maxUses" placeholder="Sin límite" class="adm-input" />
-              </label>
-            </div>
-
-            <label class="block">
-              <span class="adm-label">Pedido mínimo <span class="font-normal normal-case">(sin domicilio)</span></span>
-              <input type="number" inputmode="numeric" min="0" step="1000" formControlName="minSubtotal" placeholder="Sin mínimo" class="adm-input" />
-            </label>
-
-            <label class="adm-checkbox-row">
-              <span class="adm-text-secondary text-sm font-medium">Activo (los clientes pueden usarlo)</span>
-              <input type="checkbox" formControlName="active" />
-            </label>
-
-            @if (editingUsed() > 0) {
-              <p class="adm-text-muted text-xs">Ya se usó en {{ editingUsed() }} {{ editingUsed() === 1 ? 'pedido' : 'pedidos' }}.</p>
-            }
-
+        <form [formGroup]="form" (ngSubmit)="save()">
+          <div class="adm-sheet-bar">
+            <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet()?.dismiss()"><adm-icon name="close" /></button>
+            <h2 id="coupon-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar cupón' : 'Nuevo cupón' }}</h2>
+            <button type="submit" class="adm-btn adm-btn-primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
             @if (error()) {
-              <p class="adm-alert adm-alert-error text-xs">{{ error() }}</p>
+              <p class="adm-form-error" role="alert">{{ error() }}</p>
             }
+          </div>
 
-            <div class="flex justify-end gap-2 pt-2">
-              <button type="button" (click)="sheet()?.dismiss()" class="adm-btn-ghost">Cancelar</button>
-              <button type="submit" [disabled]="saving()" class="adm-btn-primary disabled:opacity-40">
-                {{ saving() ? 'Guardando...' : editingId() ? 'Guardar' : 'Crear cupón' }}
-              </button>
+          <div class="adm-group">
+            <div class="adm-cell">
+              <label class="adm-field-label" for="coupon-code">Código</label>
+              <input
+                #codeInput
+                id="coupon-code"
+                type="text"
+                formControlName="code"
+                (input)="normalizeCode(codeInput)"
+                placeholder="DOMIGRATIS"
+                maxlength="30"
+                autocapitalize="characters"
+                autocomplete="off"
+                spellcheck="false"
+                class="adm-field adm-code uppercase"
+              />
             </div>
-          </form>
-        </div>
+            <button type="button" class="adm-cell adm-cell-action" (click)="generateCode()">Generar uno seguro</button>
+          </div>
+          <p class="adm-group-foot">De 3 a 30 letras, números o guiones, sin espacios.</p>
+
+          <div class="adm-group adm-section">
+            <label class="adm-cell">
+              <span class="adm-field-label">Vence</span>
+              <input type="date" formControlName="expiresOn" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="adm-field-label">Usos máximos</span>
+              <input type="number" inputmode="numeric" min="1" step="1" formControlName="maxUses" placeholder="Sin límite" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="adm-field-label">Pedido mínimo</span>
+              <input type="number" inputmode="numeric" min="0" step="1000" formControlName="minSubtotal" placeholder="Sin mínimo" class="adm-field" />
+            </label>
+          </div>
+          <p class="adm-group-foot">
+            Déjalos vacíos si no aplican. El pedido mínimo no cuenta el domicilio.
+            @if (editingUsed() > 0) {
+              Ya se usó en {{ editingUsed() }} {{ editingUsed() === 1 ? 'pedido' : 'pedidos' }}.
+            }
+          </p>
+
+          <div class="adm-group adm-section">
+            <label class="adm-cell">
+              <span class="adm-field-label">Nota</span>
+              <input type="text" formControlName="description" placeholder="Solo la ves tú" maxlength="120" class="adm-field" />
+            </label>
+            <label class="adm-cell">
+              <span class="adm-cell-main">Activo</span>
+              <input type="checkbox" role="switch" class="adm-switch" formControlName="active" />
+            </label>
+          </div>
+
+
+          @if (editingId()) {
+            <div class="adm-group adm-section">
+              <button type="button" class="adm-cell adm-cell-center adm-cell-danger" [disabled]="saving()" (click)="removeEditing()">Eliminar cupón</button>
+            </div>
+          }
+        </form>
       </adm-sheet>
     }
   `,
@@ -181,10 +180,19 @@ export class CouponsAdmin implements OnInit {
   private readonly couponService = inject(CouponService);
   private readonly fb = inject(FormBuilder);
 
+  readonly statusTones: Record<CouponStatus, string> = {
+    live: 'success',
+    paused: 'warning',
+    expired: 'muted',
+    exhausted: 'muted',
+  };
   readonly statusLabels = COUPON_STATUS_LABELS;
 
   readonly coupons = signal<Coupon[]>([]);
   readonly loading = signal(true);
+  /** Falló la primera lectura: no se sabe si hay cupones. */
+  readonly loadFailed = signal(false);
+  private loadedOnce = false;
   readonly saving = signal(false);
   readonly showForm = signal(false);
   readonly editingId = signal<string | null>(null);
@@ -203,12 +211,24 @@ export class CouponsAdmin implements OnInit {
     active: this.fb.nonNullable.control(true),
   });
 
-  async ngOnInit(): Promise<void> {
+  ngOnInit(): void {
+    void this.load();
+  }
+
+  async load(): Promise<void> {
+    this.loading.set(!this.loadedOnce);
     try {
       this.coupons.set(await this.couponService.getAll());
+      this.notice.set(null);
+      this.loadedOnce = true;
+      this.loadFailed.set(false);
     } catch (err) {
       console.error(err);
-      this.notice.set('No se pudieron cargar los cupones. Corre la migración 20261210_cupones_domicilio.sql en Supabase.');
+      if (this.loadedOnce) {
+        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+      } else {
+        this.loadFailed.set(true);
+      }
     } finally {
       this.loading.set(false);
     }
@@ -216,16 +236,6 @@ export class CouponsAdmin implements OnInit {
 
   statusOf(coupon: Coupon): CouponStatus {
     return couponStatus(coupon);
-  }
-
-  statusBadge(status: CouponStatus): string {
-    const map: Record<CouponStatus, string> = {
-      live: 'adm-badge adm-badge-success',
-      paused: 'adm-badge adm-badge-warning',
-      expired: 'adm-badge adm-badge-muted',
-      exhausted: 'adm-badge adm-badge-muted',
-    };
-    return map[status];
   }
 
   usesLabel(coupon: Coupon): string {
@@ -330,7 +340,7 @@ export class CouponsAdmin implements OnInit {
           ? 'Ya existe un cupón con ese código. Usa otro.'
           : code === '23514' && /coupon_code_too_short/.test((err as Error).message)
             ? `El código debe tener al menos ${COUPON_CODE_MIN_NEW} caracteres.`
-            : 'No se pudo guardar el cupón. Verifica la conexión y la migración.',
+            : 'No se pudo guardar el cupón. Revisa la conexión e inténtalo de nuevo.',
       );
       // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
       if (!this.showForm()) {
@@ -351,9 +361,23 @@ export class CouponsAdmin implements OnInit {
     }
   }
 
-  async remove(coupon: Coupon): Promise<void> {
-    if (!confirm(`¿Eliminar el cupón ${coupon.code}? Los pedidos que ya lo usaron no cambian.`)) {
-      return;
+  async removeEditing(): Promise<void> {
+    const coupon = this.coupons().find((c) => c.id === this.editingId());
+    if (coupon && (await this.remove(coupon))) {
+      this.sheet()?.dismiss();
+    }
+  }
+
+  /** false: se arrepintió. */
+  private async remove(coupon: Coupon): Promise<boolean> {
+    const ok = await admAsk({
+      title: `¿Eliminar el cupón ${coupon.code}?`,
+      text: 'Los pedidos que ya lo usaron no cambian.',
+      ok: 'Eliminar',
+      danger: true,
+    });
+    if (!ok) {
+      return false;
     }
     try {
       await this.couponService.remove(coupon.id);
@@ -362,6 +386,7 @@ export class CouponsAdmin implements OnInit {
       console.error(err);
       this.notice.set('No se pudo eliminar el cupón.');
     }
+    return true;
   }
 
   async copy(coupon: Coupon): Promise<void> {

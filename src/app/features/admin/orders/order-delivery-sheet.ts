@@ -43,109 +43,102 @@ const MAX_SHIPPING = 100_000;
   imports: [CopPipe, AdmIcon, AdmSheet],
   template: `
     <adm-sheet labelledBy="delivery-edit-title" (closed)="closed.emit()">
-      <form class="space-y-4 p-6 pt-2 sm:pt-7" (submit)="$event.preventDefault(); submit()">
-        <div>
-          <h2 id="delivery-edit-title" class="adm-sheet-title">Dirección y domicilio</h2>
-          <p class="adm-text-muted mt-1 text-xs">#{{ view().number }} · {{ view().order.customerName }}</p>
+      <form (submit)="$event.preventDefault(); submit()">
+        <div class="adm-sheet-bar">
+          <button type="button" class="adm-round" aria-label="Volver" (click)="dismiss()"><adm-icon name="close" /></button>
+          <h2 id="delivery-edit-title" class="adm-sheet-title">Entrega</h2>
+          <button type="submit" class="adm-btn adm-btn-primary" [disabled]="saving() || !changed()">
+            {{ saving() ? 'Guardando…' : 'Guardar' }}
+          </button>
+            @if (error()) {
+              <p class="adm-form-error" role="alert">{{ error() }}</p>
+            }
         </div>
 
-        <div class="relative">
-          <label class="adm-label" for="delivery-edit-address">Dirección con barrio y municipio</label>
-          <input
-            id="delivery-edit-address"
-            type="text"
-            class="adm-input"
-            autocomplete="off"
-            enterkeyhint="done"
-            maxlength="240"
-            placeholder="Cra 10 #12-34, El Carmen, Malambo"
-            [value]="address()"
-            (input)="onAddress($any($event.target).value)"
-          />
-          @if (suggestions().length > 0) {
-            <ul class="adm-select-menu" aria-label="Direcciones sugeridas">
-              @for (item of suggestions(); track item.id) {
-                <li>
-                  <button type="button" class="adm-select-option" (click)="pick(item)">
-                    <span class="min-w-0">
-                      <span class="block font-semibold">{{ item.title }}</span>
-                      <span class="adm-text-muted block text-xs">{{ item.subtitle }}</span>
-                    </span>
-                  </button>
-                </li>
-              }
-            </ul>
+        <label class="adm-group-title block" for="delivery-edit-address">Dirección con barrio y municipio</label>
+        <div class="adm-group">
+          <div class="adm-cell">
+            <input
+              id="delivery-edit-address"
+              type="text"
+              class="adm-field adm-field-wide"
+              autocomplete="off"
+              enterkeyhint="done"
+              maxlength="240"
+              placeholder="Cra 10 #12-34, El Carmen, Malambo"
+              [value]="address()"
+              (input)="onAddress($any($event.target).value)"
+            />
+          </div>
+          @for (item of suggestions(); track item.id) {
+            <button type="button" class="adm-cell" [attr.aria-label]="'Usar ' + item.title + ', ' + item.subtitle" (click)="pick(item)">
+              <span class="adm-cell-main">
+                <span class="adm-cell-title">{{ item.title }}</span>
+                <span class="adm-cell-sub">{{ item.subtitle }}</span>
+              </span>
+            </button>
           }
         </div>
-
-        <div class="adm-quote" aria-live="polite">
-          <adm-icon name="map" />
+        <p class="adm-group-foot" aria-live="polite">
           @if (quoting()) {
-            <span>Buscando la dirección en el mapa…</span>
+            Buscando la dirección en el mapa…
           } @else if (located(); as q) {
-            <span class="min-w-0 flex-1">
-              Según el mapa: {{ q.label }}@if (q.cost > 0) { · <strong>{{ q.cost | cop }}</strong> }
-            </span>
+            Según el mapa: {{ q.label }}@if (q.cost > 0) { · {{ q.cost | cop }}}.
             @if (cost() !== q.cost) {
-              <button type="button" class="adm-link shrink-0" (click)="useQuote(q)">Usar</button>
+              <button type="button" class="adm-cell-action font-semibold" (click)="useQuote(q)">Usar este valor</button>
             }
           } @else {
-            <span>El mapa no la ubicó. Escoge el valor tú.</span>
+            El mapa no la ubicó. Escoge el valor tú.
           }
-        </div>
+        </p>
 
-        <fieldset>
-          <legend class="adm-label">Valor del domicilio</legend>
-          <div class="adm-rates">
+        <section class="adm-section" role="group" aria-labelledby="delivery-rate-title">
+          <h3 id="delivery-rate-title" class="adm-group-title">Valor del domicilio</h3>
+          <div class="adm-group">
             @for (rate of rates(); track rate.key) {
-              <button
-                type="button"
-                class="adm-rate"
-                [class.adm-rate-on]="!custom() && rateKey() === rate.key"
-                [attr.aria-pressed]="!custom() && rateKey() === rate.key"
-                (click)="choose(rate)"
-              >
-                <span>{{ rate.name }}</span>
-                <strong>{{ rate.cost > 0 ? (rate.cost | cop) : 'Gratis' }}</strong>
+              <button type="button" class="adm-cell" [attr.aria-pressed]="!custom() && rateKey() === rate.key" (click)="choose(rate)">
+                <span class="adm-cell-main">{{ rate.name }}</span>
+                <span class="adm-cell-value">{{ rate.cost > 0 ? (rate.cost | cop) : 'Gratis' }}</span>
+                <span class="adm-check">@if (!custom() && rateKey() === rate.key) {<adm-icon name="check" />}</span>
               </button>
             }
-            <button
-              type="button"
-              class="adm-rate"
-              [class.adm-rate-on]="custom()"
-              [attr.aria-pressed]="custom()"
-              (click)="chooseCustom()"
-            >
-              <span>Otro valor</span>
-              <strong>Escribirlo</strong>
+            <button type="button" class="adm-cell" [attr.aria-pressed]="custom()" (click)="chooseCustom()">
+              <span class="adm-cell-main">Otro valor</span>
+              <span class="adm-check">@if (custom()) {<adm-icon name="check" />}</span>
             </button>
+            @if (custom()) {
+              <label class="adm-cell">
+                <span class="adm-field-label">Valor</span>
+                <input
+                  type="number"
+                  inputmode="numeric"
+                  min="0"
+                  step="500"
+                  class="adm-field"
+                  aria-label="Otro valor de domicilio"
+                  placeholder="6000"
+                  [value]="cost() ?? ''"
+                  (input)="onCustom($any($event.target).value)"
+                />
+              </label>
+            }
           </div>
-          @if (custom()) {
-            <input
-              type="number"
-              inputmode="numeric"
-              min="0"
-              step="500"
-              class="adm-input mt-2"
-              aria-label="Otro valor de domicilio"
-              placeholder="Ej: 6000"
-              [value]="cost() ?? ''"
-              (input)="onCustom($any($event.target).value)"
-            />
-          }
-        </fieldset>
+        </section>
 
-        <div class="adm-surface-inset space-y-1 p-4 text-sm">
-          <p class="adm-text-secondary flex justify-between gap-3">
-            <span>Total anterior</span><span class="tabular-nums">{{ view().order.total | cop }}</span>
-          </p>
-          <p class="adm-text flex justify-between gap-3 font-semibold">
-            <span>Total nuevo</span><span class="tabular-nums">{{ newTotal() | cop }}</span>
-          </p>
+
+        <section class="adm-section">
+          <div class="adm-group">
+            <p class="adm-cell">
+              <span class="adm-cell-main">Total anterior</span><span class="adm-cell-value">{{ view().order.total | cop }}</span>
+            </p>
+            <p class="adm-cell adm-cell-strong">
+              <span class="adm-cell-main">Total nuevo</span><span class="adm-cell-value">{{ newTotal() | cop }}</span>
+            </p>
+          </div>
           @if (view().order.couponCode) {
-            <p class="adm-text-muted pt-1 text-xs">Usó un cupón de domicilio gratis: el cliente no lo paga.</p>
+            <p class="adm-group-foot">Usó un cupón de domicilio gratis: el cliente no lo paga.</p>
           } @else if (difference() !== 0) {
-            <p class="adm-text-muted pt-1 text-xs">
+            <p class="adm-group-foot">
               @if (!view().paid) {
                 Aún no has confirmado su pago. Si ya te transfirió {{ view().order.total | cop }}, cierra, confirma
                 primero el pago y luego corrige el domicilio: así solo queda pendiente la diferencia.
@@ -158,18 +151,7 @@ const MAX_SHIPPING = 100_000;
               }
             </p>
           }
-        </div>
-
-        @if (error()) {
-          <p class="adm-alert adm-alert-error text-sm" role="alert">{{ error() }}</p>
-        }
-
-        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <button type="button" class="adm-btn-ghost" (click)="dismiss()">Volver</button>
-          <button type="submit" class="adm-btn-primary" [disabled]="saving() || !changed()">
-            {{ saving() ? 'Guardando…' : 'Guardar' }}
-          </button>
-        </div>
+        </section>
       </form>
     </adm-sheet>
   `,

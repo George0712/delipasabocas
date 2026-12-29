@@ -1,5 +1,6 @@
 import { Routes } from '@angular/router';
 
+import type { Settings } from './features/admin/settings/settings';
 import { adminGuard } from './core/guards/admin.guard';
 import { adminGuestGuard } from './core/guards/admin-guest.guard';
 import { adminStylesGuard } from './core/guards/admin-styles.guard';
@@ -101,7 +102,8 @@ export const routes: Routes = [
         path: 'configuracion',
         loadComponent: () =>
           import('./features/admin/settings/settings').then((m) => m.Settings),
-        title: 'Configuración | Admin',
+        canDeactivate: [(settings: Settings) => settings.canLeave()],
+        title: 'Ajustes | Admin',
       },
     ],
   },

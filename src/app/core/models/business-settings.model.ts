@@ -2,43 +2,6 @@ import { environment } from '../../../environments/environment';
 import { FryingConfig } from './frying.model';
 import { ShippingConfig } from './shipping.model';
 
-/** Secciones del panel de configuración (extensible). */
-export type SettingsSectionId = 'general' | 'contact' | 'payments' | 'shipping' | 'frying';
-
-export interface SettingsSection {
-  id: SettingsSectionId;
-  label: string;
-  description: string;
-}
-
-export const SETTINGS_SECTIONS: SettingsSection[] = [
-  {
-    id: 'general',
-    label: 'General',
-    description: 'Información base del negocio.',
-  },
-  {
-    id: 'contact',
-    label: 'Contacto',
-    description: 'Canales visibles para tus clientes.',
-  },
-  {
-    id: 'payments',
-    label: 'Pagos',
-    description: 'Datos para Nequi y Bancolombia.',
-  },
-  {
-    id: 'shipping',
-    label: 'Domicilio',
-    description: 'Valor del domicilio y tarifas por distancia.',
-  },
-  {
-    id: 'frying',
-    label: 'Picadas fritas',
-    description: 'Valor del servicio de freír por cada 100 unidades o fracción.',
-  },
-];
-
 export interface BusinessSettings {
   whatsappNumber: string;
   nequi: string;
