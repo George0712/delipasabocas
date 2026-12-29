@@ -6,9 +6,12 @@ import {
   signal,
 } from '@angular/core';
 
+import { DialogFocus } from '../../directives/dialog-focus';
+
 @Component({
   selector: 'app-qr-image',
   changeDetection: ChangeDetectionStrategy.OnPush,
+  imports: [DialogFocus],
   template: `
     @if (failed()) {
       <div class="app-qr-empty" role="img" [attr.aria-label]="alt() + ' no disponible'">
@@ -42,7 +45,7 @@ import {
     }
 
     @if (expanded()) {
-      <div class="app-modal-overlay z-50 flex items-center justify-center p-6" role="dialog" aria-modal="true" [attr.aria-label]="alt()" (click)="close()">
+      <div class="app-modal-overlay z-50 flex items-center justify-center p-6" appDialogFocus role="dialog" aria-modal="true" [attr.aria-label]="alt()" (click)="close()">
         <div class="app-card w-full max-w-sm p-4" (click)="$event.stopPropagation()">
           <img [src]="src()" [alt]="alt()" class="qr-code mx-auto block w-full bg-white" />
           <p class="app-text-muted mt-3 text-center text-sm">Escanea con la cámara de Nequi</p>
