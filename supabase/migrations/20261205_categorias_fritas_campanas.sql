@@ -5,8 +5,16 @@
 --   2. Parámetros editables por el admin: valor del domicilio en la zona
 --      local y valor de las picadas fritas por cada 100 unidades.
 --   3. Campañas para fechas especiales con combos propios y banner.
--- Es idempotente: puede ejecutarse más de una vez en el SQL Editor.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 -- ---------------------------------------------------------------------
 -- 1. products: categoría, unidades y campaña

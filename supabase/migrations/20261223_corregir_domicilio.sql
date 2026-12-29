@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Corregir la dirección y cobrar el domicilio de un pedido ya creado.
 -- Correr después de 20261217_borrar_campanas.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- Caso: el pedido entró sin domicilio (o con uno equivocado) porque la
 -- dirección estaba por verificar. Desde el panel se corrige la dirección y
@@ -16,6 +16,14 @@
 -- Las ventas del panel cuentan solo lo recibido: total - balance_due.
 -- Prueba: supabase/tests/20261223_corregir_domicilio.test.sql
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 alter table public.orders add column if not exists balance_due numeric not null default 0;
 

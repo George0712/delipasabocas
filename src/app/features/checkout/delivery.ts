@@ -39,7 +39,7 @@ import { TimePicker } from '../../shared/components/time-picker/time-picker';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { colombianMobile } from '../../shared/utils/phone';
 import { whatsappDeliveryMessage } from '../../shared/utils/whatsapp-messages';
-import { earliestDeliveryIso, isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
+import { earliestDeliveryIso, isDeliveryDateAllowed, latestDeliveryIso } from '../../shared/utils/delivery-dates';
 
 /** Dirección armada desde una calle sugerida sin el número de la casa ("Calle 12 # , ..."). */
 function houseNumberValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -72,6 +72,9 @@ function matchesPlace(address: string, place: DeliveryPlace): boolean {
 
 /** No se agendan pedidos para el mismo día (ver delivery-dates.ts). */
 function deliveryDateValidator(control: AbstractControl<string>): ValidationErrors | null {
+  if (control.value && control.value > latestDeliveryIso()) {
+    return { tooFar: true };
+  }
   return !control.value || isDeliveryDateAllowed(control.value) ? null : { tooSoon: true };
 }
 
@@ -167,6 +170,7 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
                 formControlName="customerName"
                 placeholder="Ej: María López"
                 autocomplete="name"
+                maxlength="120"
                 autocapitalize="words"
                 enterkeyhint="next"
                 class="app-field-input"
@@ -189,6 +193,7 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
                   formControlName="customerPhone"
                   placeholder="300 123 4567"
                   autocomplete="tel-national"
+                  maxlength="30"
                   enterkeyhint="next"
                   class="app-field-input"
                 />
@@ -218,6 +223,7 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
                 formControlName="address"
                 placeholder="Ej: Cra 10 #12-34, El Carmen, Malambo"
                 autocomplete="street-address"
+                maxlength="300"
                 enterkeyhint="next"
                 role="combobox"
                 aria-autocomplete="list"
@@ -294,6 +300,7 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
               <textarea
                 formControlName="notes"
                 rows="2"
+                maxlength="1000"
                 placeholder="Punto de referencia, color de la casa…"
                 class="app-field-input resize-none"
               ></textarea>
@@ -322,6 +329,8 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
         </div>
         @if (form.controls.deliveryDate.hasError('tooSoon')) {
           <p class="app-field-error">Los pedidos se agendan a partir de mañana. Elige otro día.</p>
+        } @else if (form.controls.deliveryDate.hasError('tooFar')) {
+          <p class="app-field-error">Agendamos pedidos hasta con un año de anticipación. Elige otro día.</p>
         } @else if (showError('deliveryDate') || showError('deliveryTime')) {
           <p class="app-field-error">Elige el día y la hora de entrega.</p>
         } @else {
@@ -464,9 +473,9 @@ export class Delivery implements OnInit {
   readonly couponError = signal<string | null>(null);
 
   readonly form = this.fb.nonNullable.group({
-    customerName: ['', [Validators.required, Validators.minLength(3)]],
+    customerName: ['', [Validators.required, Validators.minLength(3), Validators.maxLength(120)]],
     customerPhone: ['', [Validators.required, mobileValidator]],
-    address: ['', [Validators.required, Validators.minLength(5), houseNumberValidator]],
+    address: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(300), houseNumberValidator]],
     deliveryDate: ['', [Validators.required, deliveryDateValidator]],
     deliveryTime: ['', Validators.required],
     notes: [''],

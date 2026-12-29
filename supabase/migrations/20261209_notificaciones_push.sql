@@ -12,9 +12,17 @@
 --      push firmado con las llaves VAPID y reporta las suscripciones vencidas
 --      para borrarlas.
 --
--- Es idempotente: puede ejecutarse más de una vez en el SQL Editor.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 -- Si cambias el dominio de la tienda, actualiza push_config.function_url.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 create extension if not exists pg_net;
 

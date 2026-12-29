@@ -33,6 +33,16 @@ test('tarjeta del pedido: unidades, urgencia y saldo', () => {
   assert.equal(toOrderView({ ...order, status: 'delivered' }, '2027-01-11').urgency, null);
   const owed = toOrderView({ ...order, balanceDue: 5000 }, '2027-01-10');
   assert.deepEqual([owed.balance, owed.amountPaid], [5000, 115000]);
+  // Cancelado tras bajarle el domicilio: se devuelve el pago entero, y el saldo del domicilio va aparte.
+  const cancelled = { ...order, status: 'cancelled' as const, paymentValidated: true };
+  const refund = (balanceDue: number) => {
+    const v = toOrderView({ ...cancelled, balanceDue }, '2027-01-10');
+    return [v.refund, v.balance, v.amountPaid];
+  };
+  assert.deepEqual(refund(-4000), [120000, -4000, 124000]);
+  assert.deepEqual(refund(0), [120000, 0, 120000]);
+  assert.deepEqual(refund(5000), [115000, 0, 115000]);
+  assert.equal(toOrderView({ ...cancelled, paymentValidated: false }, '2027-01-10').refund, 0);
 });
 
 test('domicilio por revisar según la etiqueta', () => {

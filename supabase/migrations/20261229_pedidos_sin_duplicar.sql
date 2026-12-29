@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Pedidos sin duplicar.
 -- Correr después de 20261228_seguimiento_sin_datos.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- La tienda manda un identificador por intento (p_order.request_id). Si el
 -- mismo intento llega otra vez, create_order devuelve el pedido que ya
@@ -12,6 +12,14 @@
 -- el identificador.
 -- Prueba: supabase/tests/20261229_pedidos_sin_duplicar.test.sql
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 alter table public.orders add column if not exists request_id uuid;
 create unique index if not exists orders_request_id_key on public.orders (request_id);
 

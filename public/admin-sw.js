@@ -166,7 +166,7 @@ self.addEventListener('pushsubscriptionchange', (event) => {
       if (!old || !fresh) {
         return;
       }
-      await saveRotation({ action: 'rotate', oldEndpoint: old.endpoint, subscription: fresh.toJSON() });
+      await saveRotation({ action: 'rotate', oldEndpoint: old.endpoint, oldAuth: old.toJSON().keys?.auth, subscription: fresh.toJSON() });
     })(),
   );
 });

@@ -5,8 +5,16 @@
 -- El cálculo por bloques vive en la app (frying.model.ts); aquí solo se
 -- ajusta el valor por bloque. Después se puede cambiar desde
 -- Configuración › Picadas fritas.
--- Es idempotente: puede ejecutarse más de una vez en el SQL Editor.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 alter table public.business_settings
   alter column fry_price_per_100 set default 10000;

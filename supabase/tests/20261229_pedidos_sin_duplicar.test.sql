@@ -29,12 +29,13 @@ begin
     'subtotal', 30000, 'shipping_cost', 4000, 'coupon_code', 'PRUEBASEG', 'request_id', v_request);
   v_items := jsonb_build_array(jsonb_build_object('product_id', v_product, 'quantity', 1));
 
-  v_first := public.create_order(v_order, v_items, 'nequi');
+  -- (desde 20270101 devuelve jsonb: se quitan las comillas)
+  v_first := trim('"' from public.create_order(v_order, v_items, 'nequi')::text);
   -- El mismo intento devuelve el mismo pedido, aunque el cupón ya se gastó
   -- y aunque el precio haya cambiado entre uno y otro.
   update public.products set price = 35000 where id = v_product;
   for i in 1..10 loop
-    assert public.create_order(v_order, v_items, 'nequi') = v_first, 'el mismo intento da el mismo pedido';
+    assert trim('"' from public.create_order(v_order, v_items, 'nequi')::text) = v_first, 'el mismo intento da el mismo pedido';
   end loop;
   update public.products set price = 30000 where id = v_product;
 
@@ -48,9 +49,9 @@ begin
 
   -- Otro intento, o ninguno (la tienda anterior), sí crea otro pedido.
   v_order := (v_order - 'coupon_code') || jsonb_build_object('request_id', gen_random_uuid());
-  v_other := public.create_order(v_order, v_items, 'nequi');
+  v_other := trim('"' from public.create_order(v_order, v_items, 'nequi')::text);
   assert v_other <> v_first, 'otro intento es otro pedido';
-  assert public.create_order(v_order - 'request_id', v_items, 'nequi') not in (v_first, v_other), 'sin identificador';
+  assert trim('"' from public.create_order(v_order - 'request_id', v_items, 'nequi')::text) not in (v_first, v_other), 'sin identificador';
 
   -- Un identificador que no es válido se rechaza.
   begin

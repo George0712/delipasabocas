@@ -1,7 +1,7 @@
 -- =====================================================================
 -- Ventas del panel: solo pedidos con pago confirmado, por día de Colombia.
 -- Correr después de 20261215_domicilio_tarifas_fijas.sql.
--- Es seguro correrla más de una vez.
+-- Solo se puede repetir mientras no se haya corrido una posterior.
 --
 -- Antes, admin_dashboard_metrics sumaba como venta todo pedido no
 -- cancelado: un pedido recién creado (pendiente de pago) ya contaba en
@@ -21,6 +21,14 @@
 --     aunque se haya escrito distinto (phone_key, de 20261212).
 --   - Mismas claves de antes: el panel actual sigue funcionando.
 -- =====================================================================
+
+-- No se repite: devolvería funciones o valores a una versión anterior.
+do $$
+begin
+  if to_regclass('public.app_migrations') is not null then
+    raise exception 'Ya se aplicaron migraciones posteriores: esta no se vuelve a correr.';
+  end if;
+end $$;
 
 create or replace function public.order_is_sale(p_status order_status)
 returns boolean
