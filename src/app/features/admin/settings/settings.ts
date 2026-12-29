@@ -6,9 +6,9 @@ import {
   OnInit,
   signal,
 } from '@angular/core';
-import { toSignal } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/router';
 
 import { environment } from '../../../../environments/environment';
 import { BusinessSettings } from '../../../core/models/business-settings.model';
@@ -313,6 +313,15 @@ export class Settings implements OnInit {
   private fromPanel = this.cameFromPanel();
   /** La flecha ya preguntó: la ruta no vuelve a hacerlo en esa salida. */
   private leaveConfirmed = false;
+
+  constructor() {
+    this.router.events.pipe(takeUntilDestroyed()).subscribe((event) => {
+      if (event instanceof NavigationEnd) {
+        // El historial llevó a otra sección de Ajustes: el permiso no se guarda para después.
+        this.leaveConfirmed = false;
+      }
+    });
+  }
 
   ngOnInit(): void {
     void this.load();
