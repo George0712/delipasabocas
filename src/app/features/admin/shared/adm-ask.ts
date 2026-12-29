@@ -16,19 +16,19 @@ const LEAVE_MS = 180;
  */
 export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolean> {
   const dialog = document.createElement('dialog');
-  dialog.className = 'adm-ask';
+  dialog.className = 'adm-confirm';
   dialog.setAttribute('role', 'alertdialog');
-  dialog.setAttribute('aria-labelledby', 'adm-ask-title');
+  dialog.setAttribute('aria-labelledby', 'adm-confirm-title');
   dialog.tabIndex = -1;
   dialog.autofocus = true;
 
   const heading = document.createElement('h2');
-  heading.id = 'adm-ask-title';
+  heading.id = 'adm-confirm-title';
   heading.textContent = title;
   dialog.append(heading);
   if (text) {
     const body = document.createElement('p');
-    body.id = 'adm-ask-text';
+    body.id = 'adm-confirm-text';
     body.textContent = text;
     dialog.setAttribute('aria-describedby', body.id);
     dialog.append(body);
@@ -43,7 +43,7 @@ export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolea
     return el;
   };
   const actions = document.createElement('div');
-  actions.className = 'adm-ask-actions';
+  actions.className = 'adm-confirm-actions';
   actions.append(button('Cancelar', '', false), button(ok, danger ? 'adm-btn-danger' : 'adm-btn-primary', true));
   dialog.append(actions);
 
@@ -58,7 +58,7 @@ export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolea
     }
     answered = true;
     window.removeEventListener('popstate', onBack);
-    dialog.classList.add('adm-ask-out');
+    dialog.classList.add('adm-confirm-out');
     setTimeout(() => {
       dialog.close();
       dialog.remove();

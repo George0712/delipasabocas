@@ -1349,7 +1349,7 @@ textarea.adm-field {
 }
 
 /* Aviso de confirmación (adm-ask.ts): va en la capa superior del navegador. */
-.adm-ask {
+.adm-confirm {
   margin: auto;
   width: min(300px, calc(100vw - 48px));
   border: 0;
@@ -1357,29 +1357,30 @@ textarea.adm-field {
   background: var(--adm-cell);
   padding: 22px 16px 16px;
   color: var(--adm-text);
+  text-align: center;
   box-shadow: 0 24px 60px var(--adm-shade);
   outline: none;
   overflow: hidden;
-  animation: adm-ask-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1);
+  animation: adm-confirm-in 320ms cubic-bezier(0.2, 0.9, 0.3, 1);
 }
 
-.adm-ask:focus-visible {
+.adm-confirm:focus-visible {
   outline: none;
 }
 
-.adm-ask::backdrop {
+.adm-confirm::backdrop {
   background: rgb(0 0 0 / 32%);
   animation: adm-fade-in 220ms ease;
 }
 
-.adm-ask h2 {
+.adm-confirm h2 {
   padding: 0 8px;
   font: 600 17px/1.3 var(--adm-font);
   letter-spacing: -0.024em;
   text-wrap: balance;
 }
 
-.adm-ask p {
+.adm-confirm p {
   margin-top: 6px;
   padding: 0 8px;
   font-size: 15px;
@@ -1387,32 +1388,32 @@ textarea.adm-field {
   color: var(--adm-text-2);
 }
 
-.adm-ask-actions {
+.adm-confirm-actions {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 8px;
   margin-top: 20px;
 }
 
-.adm-ask-actions .adm-btn {
+.adm-confirm-actions .adm-btn {
   height: 48px;
   padding-inline: 8px;
   font-size: 17px;
   white-space: nowrap;
 }
 
-.adm-ask-out {
+.adm-confirm-out {
   opacity: 0;
   transform: scale(0.96);
   transition: opacity 180ms ease, transform 180ms ease;
 }
 
-.adm-ask-out::backdrop {
+.adm-confirm-out::backdrop {
   opacity: 0;
   transition: opacity 180ms ease;
 }
 
-@keyframes adm-ask-in {
+@keyframes adm-confirm-in {
   from {
     opacity: 0;
     transform: scale(1.12);
@@ -1575,6 +1576,10 @@ html.adm-sheet-open {
   line-height: 1.4;
   letter-spacing: -0.015em;
   color: var(--adm-text-2);
+}
+
+.adm-ask p.adm-cell-danger {
+  color: var(--adm-red-ink);
 }
 
 .adm-ask-actions {
