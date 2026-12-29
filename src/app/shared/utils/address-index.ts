@@ -231,6 +231,24 @@ export function addressFromSuggestion(suggestion: AddressSuggestion, typed: stri
   return { value, caret: number ? value.length : suggestion.title.length + 3 };
 }
 
+/** ¿Aparece la frase completa? "calle 1" no coincide dentro de "calle 15". */
+function containsPhrase(text: string, phrase: string): boolean {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(text);
+}
+
+/** El texto sigue siendo el sitio elegido: solo se le agregó el número o detalles. Con otro barrio ya es otro sitio. */
+export function matchesPlace(address: string, place: { title: string; area?: string; city: string }): boolean {
+  const text = normalizeAddress(address);
+  return [place.title, ...(place.area?.split(',') ?? []), place.city]
+    .map(normalizeAddress)
+    .every((part) => !part || containsPhrase(text, part));
+}
+
+function normalizeAddress(value: string): string {
+  return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
+}
+
 /** ¿Falta el número de la casa en una dirección armada desde una calle? */
 export function missingHouseNumber(value: string): boolean {
   return /#\s*(,|$)/.test(value);

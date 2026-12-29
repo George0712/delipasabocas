@@ -36,7 +36,7 @@ import { ShippingService } from '../../core/services/shipping.service';
 import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
-import { addressFromSuggestion, AddressSuggestion, missingHouseNumber } from '../../shared/utils/address-index';
+import { addressFromSuggestion, AddressSuggestion, matchesPlace, missingHouseNumber } from '../../shared/utils/address-index';
 import { formatCop, formatFriendlyDate } from '../../shared/utils/format';
 import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
@@ -56,25 +56,6 @@ function houseNumberValidator(control: AbstractControl<string>): ValidationError
 /** Con un número incompleto no se le puede avisar de su pedido. */
 function mobileValidator(control: AbstractControl<string>): ValidationErrors | null {
   return !control.value || colombianMobile(control.value) ? null : { notMobile: true };
-}
-
-function normalizeText(value: string): string {
-  return value.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/\s+/g, ' ').trim();
-}
-
-/** ¿Aparece la frase completa? "calle 1" no coincide dentro de "calle 15". */
-function containsPhrase(text: string, phrase: string): boolean {
-  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  return new RegExp(`(^|[^\\p{L}\\p{N}])${escaped}($|[^\\p{L}\\p{N}])`, 'u').test(text);
-}
-
-/** El texto sigue siendo la calle elegida (solo se le agregó número o detalles). */
-function matchesPlace(address: string, place: DeliveryPlace): boolean {
-  const text = normalizeText(address);
-  return (
-    containsPhrase(text, normalizeText(place.title)) &&
-    (!place.city || containsPhrase(text, normalizeText(place.city)))
-  );
 }
 
 /** No se agendan pedidos para el mismo día (ver delivery-dates.ts). */
@@ -887,7 +868,13 @@ export class Delivery implements OnInit {
     const control = this.form.controls.address;
     const { value, caret } = addressFromSuggestion(suggestion, control.value);
     this.searchAbort?.abort();
-    this.selectedPlace.set({ title: suggestion.title, city: suggestion.city, lat: suggestion.lat, lng: suggestion.lng });
+    this.selectedPlace.set({
+      title: suggestion.title,
+      area: suggestion.subtitle,
+      city: suggestion.city,
+      lat: suggestion.lat,
+      lng: suggestion.lng,
+    });
     this.suggestions.set([]);
     this.activeSuggestion.set(-1);
     control.setValue(value);

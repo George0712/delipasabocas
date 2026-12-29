@@ -11,6 +11,7 @@ import {
   AddressData,
   addressFromSuggestion,
   buildAddressIndex,
+  matchesPlace,
   pointInIndex,
   searchAddresses,
   streetName,
@@ -170,5 +171,27 @@ test('con el mapa lento o colgado hay valor en 5 segundos, y lo que llegue despu
     assert.deepEqual(await after('Calle 10 #9-39', 12_000), ['Zona por confirmar 5000']);
   } finally {
     mock.timers.reset();
+  }
+});
+
+test('las coordenadas de la calle elegida solo valen en su barrio', () => {
+  const [street] = search('Calle 10 #24-32, Caracolí');
+  const place = { title: street.title, area: street.subtitle, city: street.city };
+  assert.equal(matchesPlace('Calle 10 # 24-32, Caracolí, Malambo', place), true);
+  assert.equal(matchesPlace('calle 10 # 24-32 apto 301, caracoli, malambo, frente al parque', place), true);
+  assert.equal(matchesPlace('Calle 10 # 24-32, El Concorde, Malambo', place), false);
+  assert.equal(matchesPlace('Calle 10 # 24-32, Malambo', place), false);
+  assert.equal(matchesPlace('Calle 10 # 24-32, Caracolí, Soledad', place), false);
+  assert.equal(matchesPlace('Calle 100 # 24-32, Caracolí, Malambo', place), false);
+  // Lo guardado antes no trae el barrio: se compara como entonces.
+  assert.equal(matchesPlace('Calle 10 # 24-32, Malambo', { title: street.title, city: street.city }), true);
+});
+
+test('recién elegida, cualquier sugerencia conserva sus coordenadas', () => {
+  for (const text of ['calle 1', 'carrera 2', 'diagonal', 'transversal', 'barrio', 'conjunto', 'villa', 'san', 'la ', 'soledad', 'colegio', 'parque']) {
+    for (const s of search(text)) {
+      const { value } = addressFromSuggestion(s, text);
+      assert.equal(matchesPlace(value, { title: s.title, area: s.subtitle, city: s.city }), true, value);
+    }
   }
 });
