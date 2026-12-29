@@ -36,7 +36,7 @@ import { ShippingService } from '../../core/services/shipping.service';
 import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
-import { addressFromSuggestion, AddressSuggestion, matchesPlace, missingHouseNumber } from '../../shared/utils/address-index';
+import { addressFromSuggestion, AddressSuggestion, matchesPlace, missingHouseNumber, namesPlaceOutside } from '../../shared/utils/address-index';
 import { formatCop, formatFriendlyDate } from '../../shared/utils/format';
 import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
@@ -243,7 +243,7 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
                 @if (shippingLoading()) {
                   <span class="app-text-muted flex-1">Calculando el domicilio…</span>
                 } @else {
-                  <span class="min-w-0 flex-1 truncate">{{ shippingPlace() }}</span>
+                  <span class="min-w-0 flex-1 truncate">{{ addressTip() ?? shippingPlace() }}</span>
                   @if (orderState.shippingDiscount() > 0) {
                     <s class="app-text-muted shrink-0 tabular-nums">{{ orderState.shippingCost() | cop }}</s>
                   }
@@ -793,10 +793,13 @@ export class Delivery implements OnInit {
     }
   }
 
-  /** «Malambo» o «El Concorde, Malambo» no dicen a qué casa llevar el pedido. */
+  /**
+   * «Malambo» o «El Concorde, Malambo» no dicen a qué casa llevar el pedido.
+   * Fuera de Malambo la lista mezcla barrios con edificios: allí solo se avisa (ver addressTip).
+   */
   private onlyPlaceValidator(control: AbstractControl<string>): ValidationErrors | null {
     const text = control.value ?? '';
-    if (!this.addressSearch.onlyNamesPlace(text)) {
+    if (!this.addressSearch.onlyNamesPlace(text) || namesPlaceOutside(text)) {
       return null;
     }
     if (!this.addressSearch.namesVereda(text)) {
@@ -808,6 +811,12 @@ export class Delivery implements OnInit {
   /** Bajo la dirección siempre va una sola línea: lo que falta o el valor del domicilio. Mientras se elige una sugerencia no estorba. */
   showAddressNote(): boolean {
     return this.submitted() || (this.addressValue().trim() !== '' && !this.suggestionsOpen());
+  }
+
+  /** Lo que conviene agregar, sin impedir seguir. */
+  addressTip(): string | null {
+    const text = this.addressValue();
+    return namesPlaceOutside(text) && this.addressSearch.onlyNamesPlace(text) ? 'Agrega calle y número' : null;
   }
 
   addressProblem(): string | null {

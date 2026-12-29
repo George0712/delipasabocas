@@ -353,6 +353,12 @@ export function onlyNamesPlace(index: AddressIndex, text: string): boolean {
     && (places[0].place === 'centro' || barriosOf(index).some((barrio) => barrio.isZone && barrio.key === places[0].place && barrio.town.includes(town))));
 }
 
+/** ¿Nombra un sitio de otro municipio, además del municipio? "Rebolo, Barranquilla" sí; "Barranquilla" no. */
+export function namesPlaceOutside(text: string): boolean {
+  const parts = text.split(',').map(splitTown);
+  return parts.some(({ town }) => town !== '' && town !== 'malambo') && parts.some(({ place }) => place !== '');
+}
+
 /** ¿Es una vereda? Allí no hay calles ni manzanas: basta una referencia. */
 export function namesVereda(index: AddressIndex, text: string): boolean {
   return /\bvereda\b/.test(normalizeAddress(text)) || text.split(',').some((part) => {

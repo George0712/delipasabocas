@@ -13,6 +13,7 @@ import {
   buildAddressIndex,
   matchesPlace,
   namesOtherTownBarrio,
+  namesPlaceOutside,
   namesVereda,
   onlyNamesPlace,
   pointInIndex,
@@ -213,6 +214,15 @@ test('ninguna sugerencia que no sea un barrio, una vereda o un municipio pide m�
     'Conjunto Residencial Coralina, Barranquilla', 'Hospital de Tubará, Tubará',
   ]) {
     assert.equal(onlyNamesPlace(index, text), false, text);
+  }
+});
+
+test('fuera de Malambo, un barrio o un edificio solo se avisa; el municipio solo no alcanza', () => {
+  for (const text of ['Rebolo, Barranquilla', 'Aquanova, Puerto Colombia', 'centro soledad', 'Villa Katanga, Soledad, Atlántico']) {
+    assert.deepEqual([onlyNamesPlace(index, text), namesPlaceOutside(text)], [true, true], text);
+  }
+  for (const text of ['Soledad', 'barranquilla, atlántico', 'Puerto Colombia', 'El Concorde, Malambo', 'Malambo']) {
+    assert.deepEqual([onlyNamesPlace(index, text), namesPlaceOutside(text)], [true, false], text);
   }
 });
 
