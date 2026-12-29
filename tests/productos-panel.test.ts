@@ -3,6 +3,7 @@ import { answerWith, asked, Base, openScreen, Row } from './panel-falso';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
+import { addDaysIso, todayIso } from '../src/app/core/models/campaign.model';
 import { CampaignsAdmin } from '../src/app/features/admin/campaigns/campaigns-admin';
 import { CouponsAdmin } from '../src/app/features/admin/campaigns/coupons-admin';
 import { ProductsAdmin } from '../src/app/features/admin/products/products-admin';
@@ -135,4 +136,14 @@ test('un producto no se guarda con el nombre en blanco', async () => {
   a.form.patchValue({ name: '   ', price: 20000 });
   await a.save();
   assert.deepEqual(base.writes, []);
+});
+
+test('un combo de una campaña terminada dice que no se vende', async () => {
+  const campaign = (id: string, days: number, active = true) => ({
+    id, name: id, headline: '', message: null, emoji: '🎄', theme: 'navidad', starts_on: '2020-01-01', ends_on: addDaysIso(todayIso(), days), active, teaser_days: 0,
+  });
+  const base = new Base({ products: [tray()], campaigns: [campaign('ayer', -1), campaign('pausada', -1, false), campaign('hoy', 0)] });
+  const a = await openScreen(base, ProductsAdmin);
+  assert.deepEqual(a.campaignOptions().map((o) => o.label), ['Sin campaña', '🎄 ayer (terminada)', '🎄 pausada (terminada)', '🎄 hoy']);
+  assert.deepEqual(['ayer', 'pausada', 'hoy', null].map((id) => a.campaignEnded(id)), [true, true, false, false]);
 });

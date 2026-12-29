@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
-import { Campaign } from '../../../core/models/campaign.model';
+import { Campaign, todayIso } from '../../../core/models/campaign.model';
 import {
   isCombo,
   Product,
@@ -98,7 +98,7 @@ class ProductGoneError extends Error {}
     } @else {
       <div class="adm-group adm-prods mt-5">
         @for (product of filtered(); track product.id) {
-          <article class="adm-prod" [class.adm-prod-off]="!product.available">
+          <article class="adm-prod" [class.adm-prod-off]="!product.available || campaignEnded(product.campaignId)">
             <button type="button" class="adm-prod-open" [attr.aria-label]="'Editar ' + product.name" (click)="openEdit(product)">
               <app-img imgClass="adm-prod-thumb" [src]="photo(product)" alt="" />
               <span class="adm-cell-main">
@@ -109,6 +109,9 @@ class ProductGoneError extends Error {}
                 <span class="adm-cell-sub !text-[13px]">
                   {{ categoryLabels[product.category] }}@if (isCombo(product)) { · Combo de {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}}@if (campaignName(product.campaignId); as name) { · {{ name }}}
                 </span>
+                @if (campaignEnded(product.campaignId)) {
+                  <span class="adm-cell-sub adm-state adm-tone-warning !text-[13px]">No se vende: la campaña terminó</span>
+                }
               </span>
             </button>
             <button
@@ -249,7 +252,11 @@ class ProductGoneError extends Error {}
               <input type="checkbox" role="switch" class="adm-switch" formControlName="available" />
             </label>
           </div>
-          <p class="adm-group-foot">Con campaña, solo se vende mientras esté vigente y aparece en su sección especial.</p>
+          @if (campaignEnded(form.controls.campaignId.value)) {
+            <p class="adm-form-error">No se vende: la campaña terminó. Elige otra, o «Sin campaña» para venderlo siempre.</p>
+          } @else {
+            <p class="adm-group-foot">Con campaña, solo se vende mientras esté vigente y aparece en su sección especial.</p>
+          }
 
 
           @if (editingId()) {
@@ -286,7 +293,7 @@ export class ProductsAdmin implements OnInit {
   readonly campaigns = signal<Campaign[]>([]);
   readonly campaignOptions = computed(() => [
     { value: '', label: 'Sin campaña' },
-    ...this.campaigns().map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}` })),
+    ...this.campaigns().map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}${this.campaignEnded(c.id) ? ' (terminada)' : ''}` })),
   ]);
 
   readonly kindOptions = [
@@ -679,6 +686,12 @@ export class ProductsAdmin implements OnInit {
       return null;
     }
     return this.campaigns().find((c) => c.id === id)?.name ?? 'Campaña';
+  }
+
+  /** Pausada o no, después de su último día la tienda ya no vende sus combos. */
+  campaignEnded(id: string | null): boolean {
+    const campaign = this.campaigns().find((c) => c.id === id);
+    return !!campaign && campaign.endsOn < todayIso();
   }
 
   async toggleAvailability(product: Product): Promise<void> {
