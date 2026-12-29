@@ -28,7 +28,7 @@ type WhatsappVariant = 'solid' | 'soft' | 'bar' | 'link';
           />
         </svg>
         @if (label()) {
-          <span class="whitespace-nowrap">{{ label() }}</span>
+          <span [class]="fullWidth() ? 'text-center' : 'whitespace-nowrap'">{{ label() }}</span>
         }
       </a>
     }
