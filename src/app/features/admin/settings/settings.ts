@@ -669,7 +669,7 @@ export class Settings implements OnInit {
       const message = err instanceof Error ? err.message : '';
       this.error.set(
         /column|schema cache/i.test(message)
-          ? 'Falta aplicar la migración de base de datos (supabase/migrations). Ejecútala en Supabase y vuelve a intentar.'
+          ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
           : 'No se pudo guardar. Inténtalo de nuevo.',
       );
     } finally {

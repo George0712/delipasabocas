@@ -269,7 +269,7 @@ async function fetchPublicKey(): Promise<string> {
   const res = await fetch(PUSH_FUNCTION, { headers: { Accept: 'application/json' } });
   const body = (await res.json().catch(() => ({}))) as { publicKey?: string };
   if (!res.ok || !body.publicKey) {
-    throw new PushSetupError('Faltan las llaves de notificaciones en el servidor (scripts/setup-push.mjs).');
+    throw new PushSetupError('Los avisos todavía no están listos. Pídele a quien te ayuda con la página que los active.');
   }
   return body.publicKey;
 }
@@ -291,7 +291,7 @@ function describeError(err: unknown): string {
   }
   const message = err instanceof Error ? err.message : String((err as { message?: string })?.message ?? '');
   if (/function .*does not exist|admin_(save|test)_push|schema cache/i.test(message)) {
-    return 'Falta correr la migración 20261209_notificaciones_push.sql en Supabase.';
+    return 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.';
   }
   return 'No se pudo completar. Revisa la conexión e inténtalo de nuevo.';
 }

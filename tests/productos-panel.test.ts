@@ -45,3 +45,14 @@ test('si las dos cambian el precio, se elige cuál queda; guardar sin cambios no
   assert.equal(asked[0].text, 'Ahora: $ 27.000. Tú pusiste: $ 28.000. ¿Cuál dejamos?');
   assert.equal(saved['price'], 27000);
 });
+
+test('los avisos de fallo se entienden sin saber de la base de datos', async () => {
+  const { base, a } = await twoPhones();
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ price: 27000 });
+  base.network = ['lost', { error: "Could not find the 'units' column of 'products' in the schema cache" }];
+  for (const expected of ['No se pudo guardar. Revisa la conexión e inténtalo de nuevo.', 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.']) {
+    await a.save();
+    assert.equal(a.error(), expected);
+  }
+});

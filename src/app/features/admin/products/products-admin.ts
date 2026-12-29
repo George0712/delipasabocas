@@ -591,8 +591,8 @@ export class ProductsAdmin implements OnInit {
         err instanceof ProductGoneError
           ? 'Otra persona eliminó este producto. Ciérralo y revisa la lista.'
           : /column|schema cache/i.test(message)
-          ? 'Falta aplicar la migración de base de datos (supabase/migrations) en Supabase.'
-          : 'No se pudo guardar. Verifica la conexión con Supabase.',
+            ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
+            : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.',
       );
       console.error(err);
       // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.

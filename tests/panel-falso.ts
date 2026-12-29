@@ -65,8 +65,8 @@ export function comeBack(): void {
 export const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 export class Base {
-  /** Qué le pasa a cada escritura: no llega, o llega y se pierde la respuesta. */
-  network: ('ok' | 'lost' | 'lost-answer')[] = [];
+  /** Qué le pasa a cada escritura: no llega, llega y se pierde la respuesta, o la base la rechaza con ese error. */
+  network: ('ok' | 'lost' | 'lost-answer' | { error: string })[] = [];
   /** Columnas que mandó cada escritura. */
   readonly writes: string[][] = [];
 
@@ -82,6 +82,9 @@ export class Base {
     const network = method === 'GET' ? 'ok' : (this.network.shift() ?? 'ok');
     if (network === 'lost') {
       throw new TypeError('Failed to fetch');
+    }
+    if (typeof network === 'object') {
+      return new Response(JSON.stringify({ message: network.error }), { status: 400, headers: { 'content-type': 'application/json' } });
     }
     const table = this.tables[url.pathname.split('/').pop() ?? ''] ?? [];
     let rows = table.filter((row) =>
