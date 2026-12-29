@@ -45,6 +45,61 @@
         document.querySelector('meta[name="theme-color"]').content = dark ? '#000000' : '#f2f2f7';
       }
     </script>
+    <!--
+      Pantalla de arranque de la tienda: se ve mientras baja la app y se quita sola con la primera pantalla.
+      Tarda un poco en salir para que no parpadee con buena señal. Sin :has() no se muestra: nadie la quitaría.
+    -->
+    <style>
+      #boot {
+        display: none;
+      }
+      @supports selector(:has(*)) {
+        #boot {
+          position: fixed;
+          inset: 0;
+          z-index: 50;
+          display: grid;
+          place-content: center;
+          justify-items: center;
+          gap: 1.25rem;
+          background: #f6f0e7;
+          color: #5b4a42;
+          font: 400 0.95rem/1.4 system-ui, sans-serif;
+          text-align: center;
+          animation: boot-in 0.25s 0.3s both;
+        }
+        app-root:has(router-outlet + *) ~ #boot,
+        html.adm-boot #boot,
+        html.adm-boot-dark #boot {
+          display: none;
+        }
+      }
+      #boot img {
+        border-radius: 18px;
+        box-shadow: 0 14px 30px -14px rgba(74, 15, 25, 0.55);
+      }
+      #boot p {
+        margin: 0;
+        visibility: hidden;
+        animation: boot-in 0.3s 12s both;
+      }
+      #boot a {
+        display: inline-block;
+        padding: 0.8rem 1rem;
+        color: #7a1f2d;
+        font-weight: 600;
+      }
+      @keyframes boot-in {
+        from {
+          opacity: 0;
+          visibility: hidden;
+        }
+        to {
+          opacity: 1;
+          visibility: visible;
+        }
+      }
+    </style>
     <!-- Ruta de la hoja del panel: scripts/hash-admin-css.mjs le pone el hash al compilar. -->
     <meta name="admin-styles" content="/admin.css" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
@@ -73,6 +128,10 @@
   </head>
   <body>
     <app-root></app-root>
-    <noscript>Activa JavaScript para usar DelisAna.</noscript>
+    <div id="boot">
+      <img src="/favicon.svg?v=2" width="72" height="72" alt="DelisAna" />
+      <p>Está tardando más de lo normal.<br /><a href="">Volver a intentar</a></p>
+    </div>
+    <noscript><style>#boot { display: none !important; }</style>Activa JavaScript para usar DelisAna.</noscript>
   </body>
 </html>
