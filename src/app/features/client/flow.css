@@ -509,6 +509,9 @@ app-time-picker {
   margin-inline: auto;
   display: flex;
   max-height: 86dvh;
+  /* Con el celular apaisado el calendario no cabe entero. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
   max-width: 40rem;
   flex-direction: column;
   border-radius: 1.9rem 1.9rem 0 0;

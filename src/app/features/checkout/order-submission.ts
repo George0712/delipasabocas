@@ -22,6 +22,11 @@ const UNCONFIRMED_MESSAGE =
 const TOO_SOON_MESSAGE = 'No alcanzamos a preparar tu pedido para ese día. Elige otra fecha de entrega.';
 const CLOSED_MESSAGE = 'Ese día no hacemos entregas. Elige otra fecha de entrega.';
 
+/** Si el pedido no salió por el día, y no por otra causa que el cliente también tiene que leer. */
+export function isDateProblem(message: string | null): boolean {
+  return message === TOO_SOON_MESSAGE || message === CLOSED_MESSAGE;
+}
+
 /** Los datos de entrega como se envían. */
 function normalized(info: DeliveryInfo): DeliveryInfo {
   return {

@@ -46,7 +46,7 @@ import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp
 import { colombianMobile } from '../../shared/utils/phone';
 import { whatsappDeliveryMessage, whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messages';
 import { earliestDeliveryIso, firstOpenDeliveryIso, isDeliveryDateAllowed, latestDeliveryIso } from '../../shared/utils/delivery-dates';
-import { OrderSubmission } from './order-submission';
+import { OrderSubmission, isDateProblem } from './order-submission';
 
 /** Dirección armada desde una calle sugerida sin el número de la casa ("Calle 12 # , ..."). */
 function houseNumberValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -507,6 +507,7 @@ export class Delivery implements OnInit {
   /** Ya vio cómo va a pagar: hasta entonces el botón lleva allá y no confirma. */
   readonly paymentSeen = signal(this.orderState.hasOpenAttempt() || this.orderState.sending !== null);
   private readonly paymentBlock = viewChild<ElementRef<HTMLElement>>('paymentBlock');
+  private paymentTimer?: ReturnType<typeof setTimeout>;
   private readonly addressValue = signal('');
 
   readonly closedDates = this.settingsService.closedDates;
@@ -721,6 +722,7 @@ export class Delivery implements OnInit {
 
     this.destroyRef.onDestroy(() => {
       this.searchAbort?.abort();
+      clearTimeout(this.paymentTimer);
       // Un cálculo que llegue tarde no pisa el de la pantalla que se abra después.
       this.quoteSeq++;
     });
@@ -960,13 +962,23 @@ export class Delivery implements OnInit {
       return;
     }
     if (!this.paymentSeen()) {
-      window.scrollTo({ top: document.documentElement.scrollHeight, behavior: 'smooth' });
+      this.goToPayment();
       return;
     }
     // El total que se confirma es siempre el que se está viendo.
     if (!this.calculating()) {
       void this.submission.placeOrder().then(() => this.showDateProblem());
     }
+  }
+
+  /**
+   * Con la pantalla muy baja o la letra grande el pago nunca llega a caber sobre la barra del total, y esperar a verlo
+   * entero dejaría el botón en «Continuar» para siempre: haber llegado hasta él también vale.
+   */
+  private goToPayment(): void {
+    this.paymentBlock()?.nativeElement.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    clearTimeout(this.paymentTimer);
+    this.paymentTimer = setTimeout(() => this.paymentSeen.set(true), 900);
   }
 
   /** El pedido no salió por el día (cerraron, o pasó la medianoche): se muestra dónde cambiarlo. */
@@ -978,7 +990,9 @@ export class Delivery implements OnInit {
     const date = this.form.controls.deliveryDate;
     date.updateValueAndValidity({ emitEvent: false });
     if (date.invalid) {
-      this.submission.error.set(null);
+      if (isDateProblem(this.submission.error())) {
+        this.submission.error.set(null);
+      }
       this.showField('deliveryDate');
     }
   }
