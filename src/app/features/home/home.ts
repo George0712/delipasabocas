@@ -360,7 +360,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                 <p class="app-teaser-msg">{{ next.campaign.message }}</p>
               }
               <div class="app-teaser-when">
-                <app-campaign-seal class="app-teaser-seal" aria-hidden="true" [text]="'Muy pronto ✦ ' + next.campaign.name + ' ✦ Solo por temporada'">
+                <app-campaign-seal class="app-teaser-seal" aria-hidden="true" [text]="'Muy pronto ✦ ' + next.campaign.name">
                   <b>{{ daysToStart(next.campaign) }}</b>
                   <small>{{ daysToStart(next.campaign) === 1 ? 'día' : 'días' }}</small>
                 </app-campaign-seal>
