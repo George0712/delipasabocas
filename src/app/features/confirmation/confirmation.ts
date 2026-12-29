@@ -108,14 +108,14 @@ import { environment } from '../../../environments/environment';
                 <app-copy-field label="Valor a pagar" [value]="'' + (order()?.total ?? 0)" [display]="(order()?.total | cop) ?? ''" />
               </div>
               @if (order()?.paymentMethod === 'nequi' && qrMatches()) {
-                <details class="app-done-qr">
-                  <summary>¿Pagas desde otro celular? Ver código QR</summary>
+                <details class="app-done-qr open:pb-3.5">
+                  <summary class="cursor-pointer font-semibold">¿Pagas desde otro celular? Ver código QR</summary>
                   <app-qr-image class="mt-3 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
                 </details>
               }
               @if (otherAccount(); as other) {
-                <details class="app-done-qr">
-                  <summary>¿Prefieres pagar por {{ other.name }}?</summary>
+                <details class="app-done-qr open:pb-3.5">
+                  <summary class="cursor-pointer font-semibold">¿Prefieres pagar por {{ other.name }}?</summary>
                   <app-copy-field class="mt-1 block" [label]="other.label" [value]="digits(other.number)" [display]="other.number" />
                   @if (other.holder) {
                     <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ other.holder }}</p>
