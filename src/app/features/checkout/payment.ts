@@ -305,7 +305,7 @@ export class Payment implements OnInit, OnDestroy {
       try {
         const saved = await this.orderService.findByRequest(attempt.id);
         if (saved && !(attempt.changed && (await this.alreadyHandled(saved)))) {
-          this.confirm(saved, attempt.previous, {
+          this.confirm(attempt.id, saved, attempt.previous, {
             keptPrevious: attempt.changed,
             totalDiffers: !attempt.changed && attempt.previous.total !== order.total,
             recovered: true,
@@ -314,7 +314,7 @@ export class Payment implements OnInit, OnDestroy {
         }
         if (saved) {
           // Aquel ya se pagó o se canceló: este es otro pedido.
-          this.orderState.endAttempt();
+          this.orderState.endAttempt(attempt.id);
           attempt = this.orderState.startAttempt(order);
         }
       } catch (err) {
@@ -358,7 +358,7 @@ export class Payment implements OnInit, OnDestroy {
       this.orderState.markSent(attempt.id, order);
       const orderNumber = await this.orderService.createOrder(order, attempt.id);
       const keptPrevious = this.changedSince(order, selection);
-      this.confirm(orderNumber, order, {
+      this.confirm(attempt.id, orderNumber, order, {
         keptPrevious,
         totalDiffers: !keptPrevious && order.total !== this.orderState.total(),
         recovered: attempt.retry,
@@ -422,6 +422,7 @@ export class Payment implements OnInit, OnDestroy {
 
   /** El pedido quedó guardado: se muestra y el siguiente empieza en blanco. */
   private confirm(
+    attemptId: string,
     orderNumber: string,
     order: Order,
     extra: Pick<ConfirmedOrder, 'totalDiffers' | 'keptPrevious' | 'recovered'>,
@@ -437,7 +438,7 @@ export class Payment implements OnInit, OnDestroy {
     };
     savePendingPayment(confirmed);
     this.orderState.setConfirmedOrder({ ...confirmed, customerName: order.customerName, ...extra });
-    this.orderState.clearCart();
+    this.orderState.clearCart(attemptId);
     this.router.navigate(['/confirmacion']);
   }
 

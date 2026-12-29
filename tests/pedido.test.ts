@@ -108,6 +108,30 @@ test('al cerrar la pestaña quedan los productos y cantidades, y nada del client
   assert.deepEqual(new OrderStateService().cart(), {});
 });
 
+test('si cierra la pestaña sin saber si el pedido quedó guardado, no crea otro', () => {
+  const state = new OrderStateService();
+  state.setQuantity('p1', 2);
+  const sent = state.startAttempt(order);
+  state.markSent(sent.id, order);
+  // Se recuerda el envío, no quién lo hizo.
+  assert.doesNotMatch([...phone.values()].join(), /Ana|300111|Calle/);
+
+  store.clear();
+  const back = new OrderStateService();
+  const again = back.startAttempt(order);
+  // Mismo identificador, y antes de mandarlo se pregunta por el anterior.
+  assert.deepEqual([again.id, again.retry, again.previous?.total], [sent.id, false, 104000]);
+
+  // Ya se supo: el siguiente es otro pedido.
+  back.clearCart(again.id);
+  assert.notEqual(back.startAttempt(order).id, sent.id);
+  // Lo mismo si el servidor lo rechazó.
+  back.markSent('otro', order);
+  back.endAttempt();
+  store.clear();
+  assert.notEqual(new OrderStateService().startAttempt(order).id, 'otro');
+});
+
 test('un carrito guardado dañado no rompe la tienda ni pide cantidades imposibles', () => {
   const savedAt = Date.now();
   for (const bad of ['{"version":1', 'null', '[]', '7', '{"version":1,"cart":{"p1":2}}', `{"version":1,"savedAt":${savedAt},"cart":"x"}`]) {
@@ -136,13 +160,13 @@ test('varias pestañas: comparten el carrito, sin tocar un pedido que ya se est�
   b.notify();
   assert.deepEqual(b.state.cart(), { p1: 1 });
 
-  // «b» lo confirma: lo que «a» agregó después no era de ese pedido.
+  // «b» lo confirma: queda lo que «a» agregó después, sin repetir lo ya pedido.
   b.state.clearCart();
-  assert.deepEqual(readSavedCart()?.cart, { p1: 1, p2: 3 });
+  assert.deepEqual([readSavedCart()?.cart, b.state.cart()], [{ p2: 3 }, { p2: 3 }]);
+  a.notify();
+  assert.deepEqual(a.state.cart(), { p2: 3 });
 
-  // «a» lo pide todo: «b», que no tiene nada en curso, queda vacía.
-  b.notify();
-  assert.deepEqual(b.state.cart(), { p1: 1, p2: 3 });
+  // «a» pide el resto: «b», que no tiene nada en curso, queda vacía.
   a.state.clearCart();
   b.notify();
   assert.deepEqual(b.state.cart(), {});

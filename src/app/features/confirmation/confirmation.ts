@@ -97,13 +97,15 @@ import { environment } from '../../../environments/environment';
           <li>
             <p class="app-done-step">Paga {{ order()?.total | cop }} por {{ method() }}</p>
             <p class="app-done-note">Si ya pagaste, sigue al paso 2.@if (order()?.shippingToConfirm) { El domicilio está por confirmar: si te damos otro valor por WhatsApp, paga ese.} @else if (returning()) { Si te confirmamos otro valor por WhatsApp, paga ese.}@if (order()?.totalDiffers) { Este es el total con el que quedó guardado tu pedido.}</p>
-            @if (business(); as account) {
+            @if (business()) {
               <div class="app-done-pay">
-                @if (order()?.paymentMethod === 'bancolombia') {
-                  <app-copy-field label="Cuenta de ahorros Bancolombia" [value]="digits(account.bancolombiaAccount)" [display]="account.bancolombiaAccount" />
-                  <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ account.bancolombiaHolder }}</p>
+                @if (chosenAccount(); as chosen) {
+                  <app-copy-field [label]="chosen.label" [value]="digits(chosen.number)" [display]="chosen.number" />
+                  @if (chosen.holder) {
+                    <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ chosen.holder }}</p>
+                  }
                 } @else {
-                  <app-copy-field label="Número Nequi" [value]="digits(account.nequi)" />
+                  <p class="app-text py-3 text-sm">Escríbenos por WhatsApp y te damos el número de {{ method() }}.</p>
                 }
                 <app-copy-field label="Valor a pagar" [value]="'' + (order()?.total ?? 0)" [display]="(order()?.total | cop) ?? ''" />
               </div>
@@ -197,6 +199,8 @@ export class Confirmation implements OnInit {
   readonly business = signal<BusinessSettings | null>(null);
   readonly businessFailed = signal(false);
   readonly qrMatches = computed(() => nequiQrMatches(this.business()?.nequi ?? ''));
+  /** La cuenta del medio elegido; sin configurar no se muestra ningún número. */
+  readonly chosenAccount = computed(() => paymentAccount(this.business(), this.order()?.paymentMethod ?? 'nequi'));
   /** El otro medio de pago, por si cambia de idea después de confirmar. */
   readonly otherAccount = computed(() =>
     paymentAccount(this.business(), this.order()?.paymentMethod === 'bancolombia' ? 'nequi' : 'bancolombia'),

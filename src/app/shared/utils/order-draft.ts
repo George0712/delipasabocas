@@ -115,6 +115,60 @@ export function readSavedCart(now = Date.now()): SavedCart | null {
   }
 }
 
+/**
+ * Envío del que no se supo si quedó guardado, por si se cierra la pestaña: sin
+ * él, pedir otra vez crearía un segundo pedido. Va sin los datos del cliente.
+ */
+const OPEN_KEY = 'delisana.open-order';
+
+export function readOpenOrder(now = Date.now()): { id: string; order: Order } | null {
+  try {
+    const raw = JSON.parse(localStorage.getItem(OPEN_KEY) ?? 'null') as
+      | { version?: unknown; savedAt?: unknown; id?: unknown; order?: Order }
+      | null;
+    if (
+      raw?.version !== VERSION ||
+      typeof raw.savedAt !== 'number' ||
+      !(Math.abs(now - raw.savedAt) < MAX_AGE_MS) ||
+      typeof raw.id !== 'string' ||
+      !Array.isArray(raw.order?.items)
+    ) {
+      return null;
+    }
+    return { id: raw.id, order: raw.order };
+  } catch {
+    return null;
+  }
+}
+
+export function writeOpenOrder(id: string, order: Order, now = Date.now()): void {
+  const anonymous: Order = {
+    ...order,
+    customerName: '',
+    customerPhone: '',
+    address: '',
+    notes: '',
+    deliveryPoint: null,
+    couponCode: null,
+  };
+  try {
+    localStorage.setItem(OPEN_KEY, JSON.stringify({ version: VERSION, savedAt: now, id, order: anonymous }));
+  } catch {
+    /* Almacenamiento no disponible (modo privado): se omite. */
+  }
+}
+
+/** Ya se supo de ese envío. Si el guardado es de otra pestaña, se queda. */
+export function forgetOpenOrder(id: string): void {
+  try {
+    if (readOpenOrder()?.id === id) {
+      localStorage.removeItem(OPEN_KEY);
+    }
+  } catch {
+    /* Almacenamiento no disponible (modo privado): se omite. */
+  }
+}
+
 export function writeSavedCart(
   cart: Record<string, number>,
   names: Record<string, string> = {},

@@ -8,10 +8,13 @@ import {
 import { ShippingQuote } from '../models/shipping.model';
 import {
   CART_KEY,
+  forgetOpenOrder,
   forgetOrderDraft,
   OrderDraft,
+  readOpenOrder,
   readOrderDraft,
   readSavedCart,
+  writeOpenOrder,
   writeOrderDraft,
   writeSavedCart,
 } from '../../shared/utils/order-draft';
@@ -73,9 +76,13 @@ export function isSameRequest(a: Order, b: Order): boolean {
   return chosen(a) === chosen(b) && (!b.couponCode || b.couponCode === a.couponCode);
 }
 
-function sameCart(a: Record<string, number>, b: Record<string, number>): boolean {
-  const ids = Object.keys(a);
-  return ids.length === Object.keys(b).length && ids.every((id) => a[id] === b[id]);
+/** Lo que queda del carrito al quitar lo que ya se pidió. */
+function withoutOrdered(cart: Record<string, number>, ordered: Record<string, number>): Record<string, number> {
+  return Object.fromEntries(
+    Object.entries(cart)
+      .map(([id, quantity]) => [id, quantity - (ordered[id] ?? 0)] as const)
+      .filter(([, quantity]) => quantity > 0),
+  );
 }
 
 /** ¿Se cobra lo mismo y por los mismos conceptos? */
@@ -337,6 +344,11 @@ export class OrderStateService {
   startAttempt(order: Order): { id: string; order: Order; retry: boolean; previous: Order | null; changed: boolean } {
     const last = this.attempt;
     if (!last) {
+      // Cerró la pestaña (o tiene otra) sin saber si aquel envío quedó guardado.
+      const open = readOpenOrder();
+      if (open) {
+        return { id: open.id, order, retry: false, previous: open.order, changed: true };
+      }
       return { id: crypto.randomUUID(), order, retry: false, previous: null, changed: false };
     }
     const changed = !isSameRequest(last.order, order);
@@ -349,6 +361,7 @@ export class OrderStateService {
   /** El pedido sale hacia el servidor: desde aquí pudo quedar guardado. */
   markSent(id: string, order: Order): void {
     this.attempt = { id, order };
+    writeOpenOrder(id, order);
     this.save();
   }
 
@@ -358,7 +371,10 @@ export class OrderStateService {
   }
 
   /** El servidor respondió (lo guardó o lo rechazó): el siguiente envío es nuevo. */
-  endAttempt(): void {
+  endAttempt(id = this.attempt?.id): void {
+    if (id) {
+      forgetOpenOrder(id);
+    }
     this.attempt = null;
     this.save();
   }
@@ -372,14 +388,19 @@ export class OrderStateService {
    * crear el pedido, pero conserva `confirmedOrder` para la pantalla de
    * confirmación.
    */
-  clearCart(): void {
-    // Si otra pestaña siguió agregando después, eso no era de este pedido.
-    if (sameCart(readSavedCart()?.cart ?? {}, this._cart())) {
-      writeSavedCart({});
+  clearCart(id = this.attempt?.id): void {
+    if (id) {
+      forgetOpenOrder(id);
     }
+    // Lo que otra pestaña agregó después no era de este pedido: es del siguiente.
+    const saved = readSavedCart();
+    const rest = withoutOrdered(saved?.cart ?? {}, this._cart());
+    const names = Object.fromEntries(Object.entries(saved?.names ?? {}).filter(([name]) => rest[name]));
+    writeSavedCart(rest, names);
     this._items.set([]);
     this._removed.set([]);
-    this._cart.set({});
+    this._cart.set(rest);
+    this.names = names;
     this._fried.set(false);
     this._delivery.set(null);
     this._deliveryDraft.set(null);
@@ -392,7 +413,6 @@ export class OrderStateService {
     this._coupon.set(null);
     this.attempt = null;
     forgetOrderDraft();
-    this.followSavedCart(0);
   }
 
   /** Deja atrás el pedido confirmado. El carrito ya se vació al crearlo: lo que haya es del siguiente. */
