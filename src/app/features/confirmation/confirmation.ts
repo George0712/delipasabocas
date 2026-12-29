@@ -12,6 +12,7 @@ import {
 import { Router } from '@angular/router';
 
 import { BusinessSettings } from '../../core/models/business-settings.model';
+import { nequiQrMatches, paymentAccount } from '../../core/models/payment-account.model';
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { ConfirmedOrder, OrderStateService } from '../../core/services/order-state.service';
 import { OrderService } from '../../core/services/order.service';
@@ -106,10 +107,20 @@ import { environment } from '../../../environments/environment';
                 }
                 <app-copy-field label="Valor a pagar" [value]="'' + (order()?.total ?? 0)" [display]="(order()?.total | cop) ?? ''" />
               </div>
-              @if (order()?.paymentMethod === 'nequi') {
+              @if (order()?.paymentMethod === 'nequi' && qrMatches()) {
                 <details class="app-done-qr">
                   <summary>¿Pagas desde otro celular? Ver código QR</summary>
                   <app-qr-image class="mt-3 block" [src]="nequiQrImage" alt="Código QR de Nequi para pagar" />
+                </details>
+              }
+              @if (otherAccount(); as other) {
+                <details class="app-done-qr">
+                  <summary>¿Prefieres pagar por {{ other.name }}?</summary>
+                  <app-copy-field class="mt-1 block" [label]="other.label" [value]="digits(other.number)" [display]="other.number" />
+                  @if (other.holder) {
+                    <p class="app-text-muted -mt-1 pb-2 text-xs">Titular: {{ other.holder }}</p>
+                  }
+                  <p class="app-done-note">Paga el mismo valor y envíanos el comprobante igual.</p>
                 </details>
               }
             } @else if (businessFailed()) {
@@ -185,6 +196,11 @@ export class Confirmation implements OnInit {
   /** Datos de pago del negocio. Sin ellos no se muestra ninguna cuenta. */
   readonly business = signal<BusinessSettings | null>(null);
   readonly businessFailed = signal(false);
+  readonly qrMatches = computed(() => nequiQrMatches(this.business()?.nequi ?? ''));
+  /** El otro medio de pago, por si cambia de idea después de confirmar. */
+  readonly otherAccount = computed(() =>
+    paymentAccount(this.business(), this.order()?.paymentMethod === 'bancolombia' ? 'nequi' : 'bancolombia'),
+  );
 
   readonly firstName = computed(() => this.order()?.customerName?.trim().split(/\s+/)[0] ?? '');
   readonly method = computed(() => (this.order()?.paymentMethod === 'bancolombia' ? 'Bancolombia' : 'Nequi'));

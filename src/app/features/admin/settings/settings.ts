@@ -13,6 +13,7 @@ import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/rout
 import { environment } from '../../../../environments/environment';
 import { BusinessSettings } from '../../../core/models/business-settings.model';
 import { calculateFryCost } from '../../../core/models/frying.model';
+import { nequiQrMatches } from '../../../core/models/payment-account.model';
 import { AdminPushService } from '../../../core/services/admin-push.service';
 import { AdminThemeChoice, AdminThemeService } from '../../../core/services/admin-theme.service';
 import { AuthService } from '../../../core/services/auth.service';
@@ -138,7 +139,7 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
                 <input type="tel" formControlName="nequi" placeholder="3001234567" class="adm-field" />
               </label>
               </div>
-              <p class="adm-group-foot">El código QR se cambia subiendo la imagen en public/nequi-qr2.jpeg.</p>
+              <p class="adm-group-foot">{{ qrHint() }}</p>
               <section class="adm-section">
                 <h2 class="adm-group-title">Bancolombia</h2>
                 <div class="adm-group">
@@ -299,6 +300,13 @@ export class Settings implements OnInit {
       ? `Los clientes en Malambo pagarán ${formatCop(cost)}.`
       : 'En 0 el domicilio en Malambo es gratis.';
   });
+
+  /** Mientras escribe el número ya sabe qué pasa con el QR. */
+  readonly qrHint = computed(() =>
+    nequiQrMatches(this.formValue().payments?.nequi ?? '')
+      ? 'Tus clientes también ven el código QR de este número. Si lo cambias, el código se oculta y pagan copiando el nuevo.'
+      : 'El código QR guardado es de otro número, así que no se muestra: tus clientes pagan copiando este. Si quieres un código nuevo, pídeselo a quien te ayuda con la página.',
+  );
 
   readonly fryExample = computed(() => {
     const frying = this.formValue().frying;

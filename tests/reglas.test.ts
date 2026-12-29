@@ -3,7 +3,9 @@ import { test } from 'node:test';
 
 import { Campaign, campaignOrders, campaignsOverlap, campaignStatus, findActiveOverlap } from '../src/app/core/models/campaign.model';
 import { calculateFryCost } from '../src/app/core/models/frying.model';
+import { nequiQrMatches, paymentAccount } from '../src/app/core/models/payment-account.model';
 import { inferUnits } from '../src/app/core/models/product.model';
+import { environment } from '../src/environments/environment';
 import { addDaysIso, businessTodayIso, earliestDeliveryIso, isDeliveryDateAllowed } from '../src/app/shared/utils/delivery-dates';
 
 test('entrega: «hoy» es el de Colombia y se agenda desde mañana', () => {
@@ -62,4 +64,23 @@ test('campaña: la fecha límite es el último día en que el pedido aún llega 
   assert.equal(orders('2027-01-01', '2026-12-31T15:00:00Z')[2], 'Pide hoy y recibe mañana');
   assert.equal(orders('2027-01-06', '2027-01-01T04:59:00Z')[2], 'Pide hasta el 5 ene y recibe el 6 ene');
   assert.equal(orders('2027-01-06', '2027-01-01T05:00:00Z')[2], 'Pide hasta el 5 y recibe el 6');
+});
+
+test('el QR de Nequi solo vale para su número, escrito como sea', () => {
+  const own = environment.business.nequiQrNumber;
+  assert.equal(nequiQrMatches(own), true);
+  assert.equal(nequiQrMatches(`+57 ${own.slice(0, 3)} ${own.slice(3, 6)} ${own.slice(6)}`), true);
+  assert.equal(nequiQrMatches('3001112222'), false);
+  assert.equal(nequiQrMatches(''), false);
+});
+
+test('una cuenta sin configurar, o con los datos de ejemplo, no se ofrece para pagar', () => {
+  const settings = { nequi: '300 111 2222', bancolombiaAccount: '111 222 33344', bancolombiaHolder: ' Titular Prueba ' };
+  assert.equal(paymentAccount(settings, 'nequi')?.number, '300 111 2222');
+  assert.equal(paymentAccount(settings, 'bancolombia')?.holder, 'Titular Prueba');
+  assert.equal(paymentAccount(null, 'nequi'), null);
+  for (const bancolombiaAccount of ['', '  ', 'pendiente', '123 456 78910']) {
+    assert.equal(paymentAccount({ ...settings, bancolombiaAccount }, 'bancolombia'), null, bancolombiaAccount);
+  }
+  assert.equal(paymentAccount({ ...settings, nequi: '3009999999' }, 'nequi'), null);
 });
