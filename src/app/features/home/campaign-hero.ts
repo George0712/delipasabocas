@@ -11,6 +11,7 @@ import {
 
 import {
   addDaysIso,
+  campaignOrders,
   campaignSkinVars,
   campaignTheme,
   countdownTo,
@@ -30,7 +31,7 @@ const CLOCK_TICK_MS = 20_000;
 /**
  * Portada de la campaña vigente: reemplaza la foto de inicio con la piel de
  * la ocasión: cabecera editorial, titular, el combo estrella en un arco con
- * el sello de temporada encima, y la cuenta regresiva hasta el cierre.
+ * el sello de temporada encima, y la cuenta regresiva para que el pedido alcance a llegar.
  */
 @Component({
   selector: 'app-campaign-hero',
@@ -55,7 +56,8 @@ const CLOCK_TICK_MS = 20_000;
         }
         <em>{{ headline()[1] }}</em>
       </h1>
-      @if (campaign().message) {
+      <!-- El mensaje invita a pedir para la fecha: se retira cuando ya no alcanza a llegar. -->
+      @if (campaign().message && orders().open) {
         <p class="app-chero-msg">{{ campaign().message }}</p>
       }
 
@@ -101,14 +103,18 @@ const CLOCK_TICK_MS = 20_000;
       </div>
 
       <div class="app-chero-foot">
-        <div class="app-clock" role="timer" [attr.aria-label]="clockLabel()">
-          <span class="app-clock-label" aria-hidden="true">Cierra en</span>
-          <span class="app-clock-digits" aria-hidden="true">
-            <b>{{ clock().days }}</b><small>{{ clock().days === 1 ? 'día' : 'días' }}</small>
-            <i></i><b>{{ pad(clock().hours) }}</b><small>h</small>
-            <i></i><b>{{ pad(clock().minutes) }}</b><small>min</small>
-          </span>
-        </div>
+        @if (orders().open) {
+          <div class="app-clock" role="timer" [attr.aria-label]="clockLabel()">
+            <span class="app-clock-label" aria-hidden="true">{{ orders().label }}</span>
+            <span class="app-clock-digits" aria-hidden="true">
+              <b>{{ clock().days }}</b><small>{{ clock().days === 1 ? 'día' : 'días' }}</small>
+              <i></i><b>{{ pad(clock().hours) }}</b><small>h</small>
+              <i></i><b>{{ pad(clock().minutes) }}</b><small>min</small>
+            </span>
+          </div>
+        } @else {
+          <p class="app-clock app-clock-label">{{ orders().label }}</p>
+        }
 
         <button type="button" class="app-chero-cta app-foil-cta" (click)="explore.emit()">
           Comprar ahora
@@ -183,9 +189,11 @@ export class CampaignHero {
     () => this.campaign().name.replace(this.year(), '').replace(/\s{2,}/g, ' ').trim() || this.campaign().name,
   );
 
-  /** La campaña cierra al terminar su último día. */
+  /** Hasta cuándo un pedido alcanza a llegar dentro de la campaña. */
+  readonly orders = computed(() => campaignOrders(this.campaign(), this.now()));
+  /** Corre hasta que termina el último día para pedir. */
   readonly clock = computed(() =>
-    countdownTo(startOfDayIso(addDaysIso(this.campaign().endsOn, 1)), this.now()),
+    countdownTo(startOfDayIso(addDaysIso(this.orders().lastOrderDay, 1)), this.now()),
   );
 
   readonly clockLabel = computed(() => {
@@ -197,7 +205,7 @@ export class CampaignHero {
         : hours > 0
           ? `${unit(hours, 'hora', 'horas')} y ${unit(minutes, 'minuto', 'minutos')}`
           : unit(minutes, 'minuto', 'minutos');
-    return `Cierra en ${rest}`;
+    return `${this.orders().label}. Tiempo para pedir: ${rest}`;
   });
 
   constructor() {

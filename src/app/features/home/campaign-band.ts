@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, computed, input, output } from '@an
 
 import {
   Campaign,
+  campaignOrders,
   campaignSkinVars,
   campaignTheme,
-  daysLeft,
   daysUntilStart,
 } from '../../core/models/campaign.model';
 import { CampaignArt, CampaignParticles } from '../../shared/components/campaign-art/campaign-art';
@@ -12,7 +12,7 @@ import { formatShortDate } from '../../shared/utils/format';
 
 /**
  * Banda de la campaña: aparece bajo la barra superior cuando la portada
- * sale de la vista, para no perder de vista el evento. Vigente: cuántos días quedan. En la previa:
+ * sale de la vista, para no perder de vista el evento. Vigente: hasta cuándo pedir. En la previa:
  * cuándo empieza. Al tocarla lleva a su sección.
  */
 @Component({
@@ -62,11 +62,7 @@ export class CampaignBand {
       const days = Math.max(1, daysUntilStart(campaign));
       return `${days === 1 ? 'Mañana' : `En ${days} días`} · ${formatShortDate(campaign.startsOn)}`;
     }
-    const left = daysLeft(campaign);
-    if (left === 0) {
-      return '¡Último día para pedir!';
-    }
-    return left === 1 ? 'Termina mañana' : `Quedan ${left} días`;
+    return campaignOrders(campaign).label;
   });
 
   readonly label = computed(

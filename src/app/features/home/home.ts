@@ -17,10 +17,10 @@ import { Router, RouterLink } from '@angular/router';
 
 import {
   Campaign,
+  campaignOrders,
   campaignSkinVars,
   campaignTheme,
   CampaignThemeMeta,
-  daysLeft,
   daysUntilStart,
   splitHeadline,
 } from '../../core/models/campaign.model';
@@ -214,7 +214,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                 <app-campaign-art [ornament]="themeOf(section.campaign).ornament" [stroke]="1.2" />
               </span>
               <div class="min-w-0">
-                <p class="app-eyebrow" [style.color]="themeOf(section.campaign).accent">{{ countdown(section.campaign) }}</p>
+                <p class="app-eyebrow" [style.color]="themeOf(section.campaign).accent">{{ ordersLabel(section.campaign) }}</p>
                 <h2 class="app-line-title">{{ section.campaign.name }}</h2>
               </div>
             </header>
@@ -762,15 +762,8 @@ export class Home implements OnInit {
     return splitHeadline(campaign.headline);
   }
 
-  countdown(campaign: Campaign): string {
-    const days = daysLeft(campaign);
-    if (days === 0) {
-      return '¡Último día!';
-    }
-    if (days === 1) {
-      return 'Termina mañana';
-    }
-    return `Quedan ${days} días`;
+  ordersLabel(campaign: Campaign): string {
+    return campaignOrders(campaign).label;
   }
 
   daysToStart(campaign: Campaign): number {

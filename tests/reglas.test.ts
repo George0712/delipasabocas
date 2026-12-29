@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { Campaign, campaignsOverlap, campaignStatus, findActiveOverlap } from '../src/app/core/models/campaign.model';
+import { Campaign, campaignOrders, campaignsOverlap, campaignStatus, findActiveOverlap } from '../src/app/core/models/campaign.model';
 import { calculateFryCost } from '../src/app/core/models/frying.model';
 import { inferUnits } from '../src/app/core/models/product.model';
 import { addDaysIso, businessTodayIso, earliestDeliveryIso, isDeliveryDateAllowed } from '../src/app/shared/utils/delivery-dates';
@@ -43,4 +43,23 @@ test('campañas: estado por fecha y una sola activa a la vez', () => {
   assert.equal(findActiveOverlap({ ...base, id: 'b' }, [a])?.id, 'a');
   assert.equal(findActiveOverlap({ ...base, id: 'a' }, [a]), null);
   assert.equal(findActiveOverlap({ ...base, id: 'b', active: false }, [a]), null);
+});
+
+test('campaña: la fecha límite es el último día en que el pedido aún llega dentro de ella', () => {
+  const orders = (endsOn: string, now: string) => {
+    const { open, lastOrderDay, label } = campaignOrders({ endsOn }, new Date(now));
+    return [open, lastOrderDay, label];
+  };
+  // Termina el 31: lo último que alcanza a llegar se pide el 30.
+  assert.deepEqual(orders('2026-12-31', '2026-12-29T15:00:00Z'), [true, '2026-12-30', 'Pide hasta el 30 y recibe el 31']);
+  assert.deepEqual(orders('2026-12-31', '2026-12-30T15:00:00Z'), [true, '2026-12-30', 'Pide hoy y recibe mañana']);
+  // 11:59 p. m. del 30 en Colombia (ya 31 en UTC) todavía alcanza; un minuto después, no.
+  assert.equal(orders('2026-12-31', '2026-12-31T04:59:00Z')[2], 'Pide hoy y recibe mañana');
+  assert.deepEqual(orders('2026-12-31', '2026-12-31T05:00:00Z').slice(0, 1), [false]);
+  assert.equal(orders('2026-12-31', '2026-12-31T15:00:00Z')[2], 'Entregas desde mañana');
+  // Cambio de mes y de año.
+  assert.equal(orders('2027-01-01', '2026-12-30T15:00:00Z')[2], 'Pide hasta el 31 dic y recibe el 1 ene');
+  assert.equal(orders('2027-01-01', '2026-12-31T15:00:00Z')[2], 'Pide hoy y recibe mañana');
+  assert.equal(orders('2027-01-06', '2027-01-01T04:59:00Z')[2], 'Pide hasta el 5 ene y recibe el 6 ene');
+  assert.equal(orders('2027-01-06', '2027-01-01T05:00:00Z')[2], 'Pide hasta el 5 y recibe el 6');
 });

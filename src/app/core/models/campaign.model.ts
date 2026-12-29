@@ -1,4 +1,5 @@
-import { addDaysIso, businessTodayIso as todayIso } from '../../shared/utils/delivery-dates';
+import { addDaysIso, businessTodayIso as todayIso, earliestDeliveryIso } from '../../shared/utils/delivery-dates';
+import { formatShortDate } from '../../shared/utils/format';
 
 // «Hoy» es el de Colombia, como en el servidor, sin importar el teléfono.
 export { addDaysIso, todayIso };
@@ -479,7 +480,38 @@ export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
   paused: 'Pausada',
 };
 
-/** Días que faltan para que termine (0 = último día). */
-export function daysLeft(campaign: Campaign, today = todayIso()): number {
-  return Math.max(0, daysBetween(today, campaign.endsOn));
+export interface CampaignOrders {
+  /** Hoy todavía se puede pedir para recibir dentro de la campaña. */
+  open: boolean;
+  /** Último día para pedirlo (YYYY-MM-DD). */
+  lastOrderDay: string;
+  /** «Pide hasta el 30 y recibe el 31» · «Pide hoy y recibe mañana» · «Entregas desde mañana». */
+  label: string;
+}
+
+/**
+ * Hasta cuándo un pedido alcanza a llegar dentro de la campaña. No es su
+ * último día: ese día ya solo se entrega después, y anunciarlo como el
+ * último para pedir vendería una fiesta a la que el pedido no llega.
+ */
+export function campaignOrders(campaign: Pick<Campaign, 'endsOn'>, now = new Date()): CampaignOrders {
+  const today = todayIso(now);
+  const arrives = (orderDay: string) => earliestDeliveryIso(startOfDayIso(orderDay));
+  let lastOrderDay = campaign.endsOn;
+  while (lastOrderDay >= today && arrives(lastOrderDay) > campaign.endsOn) {
+    lastOrderDay = addDaysIso(lastOrderDay, -1);
+  }
+  const open = lastOrderDay >= today;
+  const arrival = open ? arrives(lastOrderDay) : earliestDeliveryIso(now);
+  const when = arrival === addDaysIso(today, 1) ? 'mañana' : `el ${formatShortDate(arrival)}`;
+  if (!open) {
+    return { open, lastOrderDay, label: `Entregas desde ${when}` };
+  }
+  if (lastOrderDay === today) {
+    return { open, lastOrderDay, label: `Pide hoy y recibe ${when}` };
+  }
+  // El mes solo hace falta si alguno de los dos días no es de este.
+  const sameMonth = [lastOrderDay, arrival].every((iso) => iso.slice(0, 7) === today.slice(0, 7));
+  const day = (iso: string) => (sameMonth ? String(Number(iso.slice(8))) : formatShortDate(iso));
+  return { open, lastOrderDay, label: `Pide hasta el ${day(lastOrderDay)} y recibe el ${day(arrival)}` };
 }
