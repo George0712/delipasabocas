@@ -14,10 +14,10 @@ function angularFetch(status = 200): (url: string) => Promise<Response> {
     location: { href: 'https://tienda.test/admin-sw.js', origin: 'https://tienda.test' },
     navigator: { userAgent: '' },
     addEventListener: () => undefined,
-    fetch: async () => new Response(served, { status, headers: { 'content-type': 'text/html' } }),
+    fetch: async () => new Response(served, { status, headers: { 'content-type': 'text/html', 'x-frame-options': 'DENY', etag: '"1"' } }),
   };
   const importScripts = () => (seen = self['fetch'] as typeof seen);
-  vm.runInNewContext(readFileSync('public/admin-sw.js', 'utf8'), { self, importScripts, URL, Response });
+  vm.runInNewContext(readFileSync('public/admin-sw.js', 'utf8'), { self, importScripts, URL, Response, Headers });
   return seen!;
 }
 
@@ -26,6 +26,8 @@ test('panel instalado: index.html llega como se compiló, sin el comentario de N
   const response = await fetch('https://tienda.test/index.html?ngsw-cache-bust=0.1');
   assert.equal(await response.text(), compiled);
   assert.equal(response.headers.get('content-type'), 'text/html');
+  assert.equal(response.headers.get('x-frame-options'), 'DENY');
+  assert.equal(response.headers.get('etag'), null);
   assert.equal(await (await fetch('/index.html')).text(), compiled);
   // Lo demás pasa sin tocar: otros archivos, otros sitios y los errores.
   assert.equal(await (await fetch('/main.js')).text(), served);

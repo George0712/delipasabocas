@@ -24,10 +24,10 @@ self.fetch = async (input, init) => {
   if (!response.ok || url.origin !== self.location.origin || url.pathname !== '/index.html') {
     return response;
   }
-  const html = await response.text();
-  return new Response(html.replace(NETLIFY_COMMENT, ''), {
-    headers: { 'content-type': response.headers.get('content-type') ?? 'text/html; charset=UTF-8' },
-  });
+  // Las demás cabeceras (entre ellas, las de seguridad) siguen; estas describían el cuerpo original.
+  const headers = new Headers(response.headers);
+  ['content-length', 'content-encoding', 'etag'].forEach((name) => headers.delete(name));
+  return new Response((await response.text()).replace(NETLIFY_COMMENT, ''), { headers });
 };
 
 importScripts('./ngsw-worker.js');
