@@ -76,7 +76,7 @@ interface Toast {
         type="search"
         enterkeyhint="search"
         autocomplete="off"
-        placeholder="Número, cliente o celular"
+        placeholder="Nombre, número o valor"
         [value]="query()"
         (input)="setQuery($any($event.target).value)"
         aria-label="Buscar pedidos"

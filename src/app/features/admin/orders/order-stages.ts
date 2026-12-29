@@ -29,20 +29,32 @@ export interface OrderGroup {
   total?: number;
 }
 
-/** Lo que se busca, sin mayúsculas ni el «#» del número. */
+/** Lo que se busca, sin mayúsculas, tildes ni el «#» del número. */
 export function searchText(query: string): string {
-  return query.trim().toLowerCase().replace(/^#/, '');
+  return plain(query).trim().replace(/\s+/g, ' ').replace(/^#\s*/, '').replace(/^dpb[\s-]*(?=\d)/, 'dpb-');
 }
 
-/** Pedidos por número, cliente o celular (desde 4 dígitos). `text` sale de searchText. */
+/** Pedidos por número, cliente, celular (desde 4 dígitos) o valor exacto. `text` sale de searchText. */
 export function matchingOrders(views: OrderView[], text: string): OrderView[] {
-  const digits = text.replace(/[^0-9]/g, '');
+  const phone = nationalPhone(text.replace(/^(?:\+|00)57/, ''));
+  const amount = amountIn(text);
   return views.filter(
     (v) =>
       v.number.toLowerCase().includes(text) ||
-      v.order.customerName.toLowerCase().includes(text) ||
-      (digits.length >= 4 && nationalPhone(v.order.customerPhone).includes(digits)),
+      searchText(v.order.customerName).includes(text) ||
+      (phone.length >= 4 && nationalPhone(v.order.customerPhone).includes(phone)) ||
+      // El del comprobante: si después cambió el domicilio, lo que pagó ya no es el total.
+      (amount > 0 && (v.order.total === amount || v.amountPaid === amount)),
   );
+}
+
+function plain(text: string): string {
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/** «68000», «68.000» o «$ 68.000,00», como lo muestra el comprobante; 0 si no es un valor. */
+function amountIn(text: string): number {
+  return /^\$?\s*\d[\d.,\s]*$/.test(text) ? Number(text.replace(/[.,]00$/, '').replace(/\D/g, '')) : 0;
 }
 
 /** Entregados y cancelados, el último cambio primero. */
