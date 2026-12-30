@@ -445,9 +445,8 @@ export class ProductsAdmin implements OnInit {
     await this.load();
   }
 
-  /** En silencio mantiene la lista actual a la vista (y si algo falla, también). */
-  /** false: no se pudo leer la lista. */
-  private async load(silent = false): Promise<boolean> {
+  /** En silencio mantiene la lista actual a la vista (y si algo falla, también). false: no se pudo leer. */
+  private async load(silent = false, keepNotice = false): Promise<boolean> {
     if (!silent) {
       this.loading.set(true);
     }
@@ -458,12 +457,14 @@ export class ProductsAdmin implements OnInit {
     try {
       this.products.set(await this.productService.getAll());
       this.loadFailed.set(false);
-      this.notice.set(null);
+      if (!keepNotice) {
+        this.notice.set(null);
+      }
       return true;
     } catch (err) {
       console.error('No se pudieron cargar los productos', err);
       if (silent && !this.loadFailed()) {
-        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+        this.notice.update((now) => (keepNotice && now) || 'No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
       } else {
         this.loadFailed.set(true);
       }
@@ -619,7 +620,7 @@ export class ProductsAdmin implements OnInit {
     this.resetPhoto(null);
     if (this.unsure) {
       this.unsure = false;
-      void this.load(true);
+      void this.load(true, true);
     }
   }
 
@@ -768,14 +769,13 @@ export class ProductsAdmin implements OnInit {
         this.unsure = true;
         this.error.set('No se pudo guardar. Revisa la conexión e inténtalo de nuevo.');
       } else {
-        this.notice.set(
-          await unsureSaveNotice({
-            name,
-            isNew: !id,
-            reload: () => this.load(true),
-            listed: () => this.products().some((p) => p.id === newId),
-          }),
-        );
+        await unsureSaveNotice({
+          name,
+          isNew: !id,
+          reload: () => this.load(true),
+          listed: () => this.products().some((p) => p.id === newId),
+          show: (text) => this.notice.set(text),
+        });
       }
     } finally {
       this.saving.set(false);

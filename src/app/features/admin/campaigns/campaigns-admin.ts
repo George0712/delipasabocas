@@ -369,10 +369,12 @@ export class CampaignsAdmin implements OnInit {
   }
 
   /** false: no se pudo leer la lista. */
-  async load(): Promise<boolean> {
+  async load(keepNotice = false): Promise<boolean> {
     this.loading.set(!this.loadedOnce);
     // Al empezar: Campañas y Cupones comparten aviso, y el éxito de una no borra el fallo de la otra.
-    this.notice.set(null);
+    if (!keepNotice) {
+      this.notice.set(null);
+    }
     try {
       const [campaigns, products] = await Promise.all([
         this.campaignService.getAll(),
@@ -386,7 +388,7 @@ export class CampaignsAdmin implements OnInit {
     } catch (err) {
       console.error(err);
       if (this.loadedOnce) {
-        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+        this.notice.update((now) => (keepNotice && now) || 'No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
       } else {
         this.loadFailed.set(true);
       }
@@ -500,7 +502,7 @@ export class CampaignsAdmin implements OnInit {
     this.showForm.set(false);
     if (this.unsure) {
       this.unsure = false;
-      void this.load();
+      void this.load(true);
     }
   }
 
@@ -545,16 +547,17 @@ export class CampaignsAdmin implements OnInit {
         this.unsure ||= !known;
         this.error.set(known ?? 'No se pudo guardar la campaña. Revisa la conexión e inténtalo de nuevo.');
       } else {
-        this.notice.set(
-          known
-            ? `No se guardaron los cambios de «${name}»: ${known}`
-            : await unsureSaveNotice({
-                name,
-                isNew: !id,
-                reload: () => this.load(),
-                listed: () => this.campaigns().some((c) => c.id === newId),
-              }),
-        );
+        if (known) {
+          this.notice.set(`No se guardaron los cambios de «${name}»: ${known}`);
+        } else {
+          await unsureSaveNotice({
+            name,
+            isNew: !id,
+            reload: () => this.load(),
+            listed: () => this.campaigns().some((c) => c.id === newId),
+            show: (text) => this.notice.set(text),
+          });
+        }
       }
     } finally {
       this.saving.set(false);

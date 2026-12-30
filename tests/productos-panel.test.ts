@@ -184,6 +184,9 @@ test('si se pierde la respuesta con la hoja ya cerrada, no dice que falló sin s
     base.offline = true;
     saving = s.save();
     s.closeForm();
+    await settle();
+    // Los reintentos de la lectura tardan: mientras tanto ya se dice qué pasó.
+    assert.equal(s.notice(), `Algo falló al guardar «${fresher}». Estamos mirando si quedó…`);
     await saving;
     base.offline = false;
     assert.equal(s.notice(), `No sabemos si se guardó «${fresher}». Actualiza la lista antes de intentarlo otra vez.`);
@@ -202,6 +205,23 @@ test('al cerrar la hoja después de un fallo, la lista enseña lo que sí se gua
     await settle();
     assert.ok(names().includes(fresher), `${fresher} no sale en la lista`);
     assert.equal(s.notice(), null);
+  }
+});
+
+test('la relectura al cerrar no borra lo que se acaba de avisar', async () => {
+  const { base, screens } = await threeScreens();
+  for (const { s, edit, old } of screens) {
+    for (const offline of [false, true]) {
+      edit();
+      base.network = ['lost'];
+      await s.save();
+      s.notice.set(`No se pudo eliminar ${old}`);
+      base.offline = offline;
+      s.closeForm();
+      await settle();
+      base.offline = false;
+      assert.equal(s.notice(), `No se pudo eliminar ${old}`);
+    }
   }
 });
 
