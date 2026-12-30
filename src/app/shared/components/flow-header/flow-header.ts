@@ -8,7 +8,7 @@ import { Location } from '@angular/common';
 
 import { CampaignGarland } from '../campaign-art/campaign-garland';
 
-const FLOW_STEPS = ['Pedido', 'Entrega', 'Pago'];
+const FLOW_STEPS = ['Pedido', 'Entrega y pago'];
 
 @Component({
   selector: 'app-flow-header',
@@ -55,7 +55,7 @@ const FLOW_STEPS = ['Pedido', 'Entrega', 'Pago'];
 export class FlowHeader {
   readonly title = input.required<string>();
   readonly showBack = input<boolean>(true);
-  /** Paso actual del flujo de compra (1 = pedido, 2 = entrega, 3 = pago). */
+  /** Paso actual del flujo de compra (1 = pedido, 2 = entrega y pago). */
   readonly step = input<number | null>(null);
 
   readonly steps = FLOW_STEPS;
