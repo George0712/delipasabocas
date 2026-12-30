@@ -62,3 +62,16 @@ test('los días cerrados se guardan solo si se cambiaron', async () => {
   await service.save({ ...settings, closedDates: [] });
   assert.deepEqual(service.closedDates(), []);
 });
+
+test('sin las columnas del horario: vale el de siempre y los demás ajustes se guardan', async () => {
+  const service = open({ ...base });
+  const settings = await service.refresh();
+  assert.deepEqual([settings.savesRules, service.rules()], [false, { firstTime: '07:00', lastTime: '20:00', leadDays: 1, maxPerProduct: 30 }]);
+  assert.equal((await service.save({ ...settings, nequi: '2' })).nequi, '2');
+});
+
+test('el horario y los máximos se leen como los devuelve la base', async () => {
+  const service = open({ ...base, delivery_first_time: '09:00:00', delivery_last_time: '17:30:00', min_lead_days: 3, max_per_product: 40 });
+  const settings = await service.refresh();
+  assert.deepEqual([settings.savesRules, service.rulesKnown(), service.rules()], [true, true, { firstTime: '09:00', lastTime: '17:30', leadDays: 3, maxPerProduct: 40 }]);
+});

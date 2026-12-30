@@ -119,8 +119,12 @@ export interface Order {
   couponCode?: string | null;
   /** Domicilio que se regaló con el cupón (shippingCost ya queda en 0). */
   shippingDiscount?: number;
-  /** Saldo tras corregir el domicilio de un pedido ya pagado: > 0 falta cobrar, < 0 por devolver. */
+  /** Saldo tras cambiar el domicilio o los productos de un pedido ya pagado: > 0 falta cobrar, < 0 por devolver. */
   balanceDue?: number;
+  /** Parte de ese saldo que es de productos (migración 20270108; ausente antes). */
+  balanceProducts?: number;
+  /** Lo creó alguien del negocio en el panel. */
+  fromPanel?: boolean;
   /** El domicilio cobrado no cuadra con la dirección escrita (lo marca la base al pedir). */
   shippingReview?: boolean;
   /** Punto con el que se cotizó el domicilio (el servidor lo recalcula). */

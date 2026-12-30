@@ -8,6 +8,7 @@ import { Subject } from 'rxjs';
 
 import { OrderItem } from '../src/app/core/models/order.model';
 import { AddressSearchService } from '../src/app/core/services/address-search.service';
+import { DEFAULT_RULES } from '../src/app/shared/utils/delivery-slots';
 import { BusinessSettingsService } from '../src/app/core/services/business-settings.service';
 import { CampaignService } from '../src/app/core/services/campaign.service';
 import { CampaignSkinService } from '../src/app/core/services/campaign-skin.service';
@@ -22,7 +23,7 @@ import { ShippingService } from '../src/app/core/services/shipping.service';
 import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { OrderSubmission } from '../src/app/features/checkout/order-submission';
 import { readPendingPayments } from '../src/app/shared/utils/pending-payments';
-import { removedNotice } from '../src/app/shared/utils/removed-notice';
+import { limitNotice, removedNotice } from '../src/app/shared/utils/removed-notice';
 
 const memory = (): Storage => {
   const map = new Map<string, string>();
@@ -167,6 +168,8 @@ function open(server: Server, extra: { provide: unknown; useValue?: unknown; use
           shippingConfig: signal({ origin: { lat: 0, lng: 0 }, freeRadiusKm: 1, localCost: 0, malamboCost: 4000 }),
           fryingConfig: signal({ pricePer100: 1000 }),
           closedDates: signal<string[]>([]),
+          rules: signal(DEFAULT_RULES),
+          rulesKnown: signal(true),
         },
       },
       { provide: CatalogService, useValue: { reload: () => Promise.resolve(), products: () => [], isIncomplete: () => true } },
@@ -550,6 +553,36 @@ test('pasó la medianoche con la pantalla abierta: no se envía y pide otra fech
   assert.match(screen.error() ?? '', /Elige otra fecha/);
 });
 
+test('cambiaron el horario o la anticipación mientras compraba: dice qué elegir y no pierde lo escrito', async () => {
+  for (const [rejection, message] of [
+    ['delivery_time_closed', /A esa hora no hacemos entregas/],
+    ['delivery_date_too_soon', /No alcanzamos a preparar/],
+  ] as const) {
+    const server = new Server();
+    server.rejection = rejection;
+    const { state, payment, injector } = open(server);
+    const settings = injector.get(BusinessSettingsService);
+    let read = 0;
+    settings.refresh = async () => (read++, {}) as never;
+    fill(state);
+    const screen = payment();
+    await screen.placeOrder();
+    assert.match(screen.error() ?? '', message);
+    assert.deepEqual([read, state.deliveryDraft(), state.hasOpenAttempt()], [1, delivery, false]);
+  }
+});
+
+test('una hora fuera del horario que ya se conoce no se envía', async () => {
+  const server = new Server();
+  const { state, payment, injector } = open(server);
+  injector.get(BusinessSettingsService).rules.set({ ...DEFAULT_RULES, firstTime: '19:00', lastTime: '19:30' });
+  fill(state);
+  const screen = payment();
+  await screen.placeOrder();
+  assert.deepEqual([server.calls, screen.submitting()], [[], false]);
+  assert.match(screen.error() ?? '', /A esa hora/);
+});
+
 test('un reenvío no se frena porque cerraran el día: el pedido pudo quedar guardado', async () => {
   const server = new Server();
   server.network = ['lost-answer', 'lost-answer'];
@@ -634,6 +667,31 @@ test('un producto que dejó de venderse sale del pedido con aviso, también al v
   assert.deepEqual(reloaded.removed(), ['Combo 50']);
   reloaded.dismissRemoved();
   assert.deepEqual(open(server, catalog).state.removed(), []);
+});
+
+test('el negocio bajó el máximo por producto: se ajusta el pedido y se avisa', async () => {
+  const product = { id: 'p1', name: 'Combo 50', price: 1000, category: 'party', units: 50, campaignId: null, available: true, description: '' };
+  const { state, injector } = open(new Server(), [
+    { provide: CatalogService, useValue: { products: () => [product], isIncomplete: () => false } },
+    { provide: CartService, useClass: CartService, deps: [] as [] },
+  ]);
+  const cart = injector.get(CartService);
+  const settings = injector.get(BusinessSettingsService);
+  settings.rules.set({ ...DEFAULT_RULES, maxPerProduct: 20 });
+  state.setQuantity('p1', 25);
+  // Sin los ajustes todavía no se sabe: no se toca.
+  settings.rulesKnown.set(false);
+  cart.trimToMax();
+  assert.deepEqual([state.cart(), state.limitedTo()], [{ p1: 25 }, null]);
+  settings.rulesKnown.set(true);
+  assert.equal(cart.commit(), true);
+  assert.deepEqual([state.items()[0].quantity, state.limitedTo(), cart.total()], [20, 20, 20000]);
+  assert.equal(limitNotice(state.limitedTo()), 'Ahora se pueden pedir hasta 20 de cada producto: ajustamos tu pedido.');
+  // Ya en el máximo, no pasa de ahí.
+  cart.increment(product as never);
+  assert.equal(state.quantityOf('p1'), 20);
+  state.dismissRemoved();
+  assert.equal(limitNotice(state.limitedTo()), '');
 });
 
 test('aviso de lo retirado: uno, varios o sin nombre', () => {

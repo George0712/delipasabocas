@@ -3,7 +3,7 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Order, OrderStatus } from '../models/order.model';
 import { AdminOrderNotifyService } from './admin-order-notify.service';
 import { AuthService } from './auth.service';
-import { DeliveryChange, NotAdminError, OrderChangedError, OrderService, OrderStage } from './order.service';
+import { DeliveryChange, ItemsChange, NotAdminError, OrderChangedError, OrderService, OrderStage, PanelOrder } from './order.service';
 
 /** Al volver al panel tras este tiempo se recarga (el tiempo real se corta en segundo plano). */
 const STALE_AFTER_MS = 30_000;
@@ -212,7 +212,7 @@ export class AdminOrdersStore {
     }
     const known = new Set(this.orders().map((o) => o.id));
     for (const order of fresh) {
-      if (order.id && order.status === 'pending_payment' && !known.has(order.id)) {
+      if (order.id && order.status === 'pending_payment' && !order.fromPanel && !known.has(order.id)) {
         this.notify.showFromPush({
           id: order.id,
           orderNumber: order.orderNumber ?? '',
@@ -401,6 +401,22 @@ export class AdminOrdersStore {
   /** Cambia fecha, dirección o domicilio; espera la lista con los valores del servidor. */
   async setDelivery(order: Order, change: DeliveryChange): Promise<void> {
     await this.write(() => this.orderService.updateDelivery(order, change));
+    await this.reload(order);
+  }
+
+  /** Crea un pedido desde el panel y lo deja en la lista. Repetirlo con el mismo identificador no lo duplica. */
+  async createOrder(draft: PanelOrder, requestId: string): Promise<string> {
+    let number = '';
+    await this.write(async () => {
+      number = await this.orderService.createFromPanel(draft, requestId);
+    });
+    await this.ensureOrder(number);
+    return number;
+  }
+
+  /** Cambia los productos; espera la lista con los valores del servidor. */
+  async setItems(order: Order, change: ItemsChange): Promise<void> {
+    await this.write(() => this.orderService.updateItems(order, change));
     await this.reload(order);
   }
 

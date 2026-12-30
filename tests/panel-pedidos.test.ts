@@ -10,7 +10,7 @@ import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { groupByStage, matchingOrders, searchText } from '../src/app/features/admin/orders/order-stages';
 import { kitchenDetail, kitchenList, kitchenText, unitsLabel } from '../src/app/features/admin/shared/kitchen-list';
 import { customerMessage, deliveryChangeMessage, rescheduleMessage, toOrderView } from '../src/app/features/admin/shared/order-view';
-import { DELIVERY_SLOTS } from '../src/app/shared/utils/delivery-slots';
+import { DEFAULT_RULES, deliverySlots } from '../src/app/shared/utils/delivery-slots';
 
 type Row = Record<string, string | number | boolean | null>;
 
@@ -187,8 +187,11 @@ test('cambiar la fecha guarda día y hora, y no pisa otra fecha puesta desde otr
   assert.deepEqual([base.order['delivery_date'], base.order['delivery_time']], ['2099-01-15', '09:30']);
 });
 
-test('las franjas del panel son las de la tienda', () => {
-  assert.deepEqual([DELIVERY_SLOTS[0], DELIVERY_SLOTS[1], DELIVERY_SLOTS.at(-1), DELIVERY_SLOTS.length], ['07:00', '07:30', '20:00', 27]);
+test('horas de entrega: cada 30 minutos, con la primera y la última', () => {
+  const slots = deliverySlots(DEFAULT_RULES);
+  assert.deepEqual([slots[0], slots[1], slots.at(-1), slots.length], ['07:00', '07:30', '20:00', 27]);
+  assert.deepEqual(deliverySlots({ firstTime: '09:30', lastTime: '10:30' }), ['09:30', '10:00', '10:30']);
+  assert.deepEqual(deliverySlots({ firstTime: '09:00', lastTime: '09:00' }), ['09:00']);
 });
 
 test('el aviso de pago confirmado no termina la hora con dos puntos', () => {

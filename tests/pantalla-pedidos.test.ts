@@ -9,7 +9,7 @@ import { test } from 'node:test';
 
 import { Order } from '../src/app/core/models/order.model';
 import { AdminOrdersStore } from '../src/app/core/services/admin-orders.store';
-import { OrderChangedError } from '../src/app/core/services/order.service';
+import { OrderChangedError, OrderRejectedError } from '../src/app/core/services/order.service';
 import { Orders } from '../src/app/features/admin/orders/orders';
 import { closedDayRow } from '../src/app/features/admin/settings/settings';
 
@@ -249,4 +249,25 @@ test('en «Por preparar» el botón de cocina sale por día, desde dos pedidos y
   ]);
   screen.setTab('activos');
   assert.ok(screen.groups().every((g) => !g.day));
+});
+
+test('llegar a un pedido desde un aviso no borra sin preguntar el que se está escribiendo', async () => {
+  const { screen } = await open({}, [order('1', 'preparing', '2099-12-31')]);
+  const answers = [false, true];
+  let dismissed = 0;
+  Object.assign(screen, { newSheet: () => ({ canClose: () => Promise.resolve(answers.shift()!), dismiss: () => void dismissed++ }) });
+  for (const expected of [0, 1]) {
+    screen['afterClosing'](() => undefined);
+    await settle();
+    assert.equal(dismissed, expected);
+  }
+});
+
+test('si un producto cambió mientras se guardaba, se dice en la hoja y no se cierra', async () => {
+  const one = order('1', 'preparing', '2099-12-31');
+  const { screen } = await open({}, [one], { setItems: () => Promise.reject(new OrderRejectedError('price_changed', '1')) });
+  const calls: string[] = [];
+  Object.assign(screen, { itemsSheet: () => ({ dismiss: () => calls.push('cierra'), pricesChanged: () => calls.push('precios') }) });
+  await screen.saveItems(screen.views()[0], { lines: [], fried: false, total: 1 });
+  assert.deepEqual([calls, screen.toast()], [['precios'], null]);
 });

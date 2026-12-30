@@ -37,6 +37,7 @@ import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { addressFromSuggestion, AddressSuggestion, matchesPlace, missingHouseNumber, namesPlaceOutside } from '../../shared/utils/address-index';
+import { reportError } from '../../shared/utils/error-report';
 import { formatCop, formatFriendlyDate } from '../../shared/utils/format';
 import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
@@ -46,6 +47,7 @@ import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp
 import { colombianMobile } from '../../shared/utils/phone';
 import { whatsappDeliveryMessage, whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messages';
 import { earliestDeliveryIso, firstOpenDeliveryIso, isDeliveryDateAllowed, latestDeliveryIso } from '../../shared/utils/delivery-dates';
+import { deliverySlots, isDeliveryTimeAllowed } from '../../shared/utils/delivery-slots';
 import { OrderSubmission, isDateProblem } from './order-submission';
 
 /** Dirección armada desde una calle sugerida sin el número de la casa ("Calle 12 # , ..."). */
@@ -56,14 +58,6 @@ function houseNumberValidator(control: AbstractControl<string>): ValidationError
 /** Con un número incompleto no se le puede avisar de su pedido. */
 function mobileValidator(control: AbstractControl<string>): ValidationErrors | null {
   return !control.value || colombianMobile(control.value) ? null : { notMobile: true };
-}
-
-/** No se agendan pedidos para el mismo día (ver delivery-dates.ts). */
-function deliveryDateValidator(control: AbstractControl<string>): ValidationErrors | null {
-  if (control.value && control.value > latestDeliveryIso()) {
-    return { tooFar: true };
-  }
-  return !control.value || isDeliveryDateAllowed(control.value) ? null : { tooSoon: true };
 }
 
 interface Amounts {
@@ -317,18 +311,20 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             formControlName="deliveryDate"
             [minDate]="minDeliveryDate()"
             [closedDates]="closedDates()"
-            hint="Preparamos tu pedido con un día de anticipación"
+            [hint]="leadHint()"
             [invalid]="showError('deliveryDate') || form.controls.deliveryDate.hasError('tooSoon') || form.controls.deliveryDate.hasError('closed')"
             (picked)="timePicker.value() || timePicker.toggle()"
           />
-          <app-time-picker #timePicker id="field-deliveryTime" label="Hora aproximada" formControlName="deliveryTime" [minDate]="selectedDate()" [invalid]="showError('deliveryTime')" />
+          <app-time-picker #timePicker id="field-deliveryTime" label="Hora aproximada" formControlName="deliveryTime" [slots]="slots()" [minDate]="selectedDate()" [invalid]="showError('deliveryTime') || form.controls.deliveryTime.hasError('outOfHours')" />
         </div>
         @if (form.controls.deliveryDate.hasError('tooSoon')) {
-          <p class="app-field-error" role="alert">Los pedidos se agendan a partir de mañana. Elige otro día.</p>
+          <p class="app-field-error" role="alert">Los pedidos se agendan a partir {{ firstDayLabel() }}. Elige otro día.</p>
         } @else if (form.controls.deliveryDate.hasError('closed')) {
           <p class="app-field-error" role="alert">Ese día no hacemos entregas. Elige otro día.</p>
         } @else if (form.controls.deliveryDate.hasError('tooFar')) {
           <p class="app-field-error">Agendamos pedidos hasta con un año de anticipación. Elige otro día.</p>
+        } @else if (form.controls.deliveryTime.hasError('outOfHours')) {
+          <p class="app-field-error" role="alert">A esa hora no hacemos entregas. Elige otra.</p>
         } @else if (showError('deliveryDate') || showError('deliveryTime')) {
           <p class="app-field-error">Elige el día y la hora de entrega.</p>
         } @else {
@@ -496,10 +492,16 @@ export class Delivery implements OnInit {
   private readonly addressValue = signal('');
 
   readonly closedDates = this.settingsService.closedDates;
+  private readonly rules = this.settingsService.rules;
+  readonly slots = computed(() => deliverySlots(this.rules()));
+  readonly leadHint = computed(() => {
+    const days = this.rules().leadDays;
+    return `Preparamos tu pedido con ${days === 1 ? 'un día' : `${days} días`} de anticipación`;
+  });
   /** Cambia si pasa la medianoche con esta pantalla abierta. */
   private readonly now = signal(new Date());
-  /** Primer día que se puede agendar: mañana, o el siguiente que esté abierto. */
-  readonly minDeliveryDate = computed(() => firstOpenDeliveryIso(this.closedDates(), this.now()));
+  /** Primer día que se puede agendar, con la anticipación del negocio y sin los días cerrados. */
+  readonly minDeliveryDate = computed(() => firstOpenDeliveryIso(this.closedDates(), this.now(), this.rules().leadDays));
   /** «de mañana» · «del sábado 2 de enero». */
   readonly firstDayLabel = computed(() => {
     const day = this.minDeliveryDate();
@@ -531,10 +533,14 @@ export class Delivery implements OnInit {
     address: ['', [Validators.required, Validators.minLength(5), Validators.maxLength(300), houseNumberValidator, (control: AbstractControl<string>) => this.onlyPlaceValidator(control)]],
     deliveryDate: ['', [
       Validators.required,
-      deliveryDateValidator,
+      (control: AbstractControl<string>) => this.dateValidator(control),
       (control: AbstractControl<string>) => (this.closedDates().includes(control.value) ? { closed: true } : null),
     ]],
-    deliveryTime: ['', Validators.required],
+    deliveryTime: ['', [
+      Validators.required,
+      (control: AbstractControl<string>) =>
+        !control.value || isDeliveryTimeAllowed(control.value, this.rules()) ? null : { outOfHours: true },
+    ]],
     notes: [''],
   });
 
@@ -643,10 +649,14 @@ export class Delivery implements OnInit {
     this.form.controls.notes.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe(() => this.form.controls.address.updateValueAndValidity({ emitEvent: false }));
-    // Los días cerrados llegan con los ajustes, a veces después de esta pantalla.
+    // Los días cerrados y el horario llegan con los ajustes, a veces después de esta pantalla.
     effect(() => {
       this.closedDates();
-      untracked(() => this.form.controls.deliveryDate.updateValueAndValidity({ emitEvent: false }));
+      this.rules();
+      untracked(() => {
+        this.form.controls.deliveryDate.updateValueAndValidity({ emitEvent: false });
+        this.form.controls.deliveryTime.updateValueAndValidity({ emitEvent: false });
+      });
     });
 
     this.form.controls.deliveryDate.valueChanges
@@ -740,7 +750,7 @@ export class Delivery implements OnInit {
     if (existing) {
       this.selectedPlace.set(existing.place ?? null);
       this.form.patchValue(existing);
-      if (existing.deliveryDate && !isDeliveryDateAllowed(existing.deliveryDate)) {
+      if (existing.deliveryDate && !isDeliveryDateAllowed(existing.deliveryDate, new Date(), this.rules().leadDays)) {
         // La fecha guardada ya no sirve (es hoy o ya pasó): que elija otra.
         this.form.controls.deliveryDate.markAsTouched();
       }
@@ -853,7 +863,7 @@ export class Delivery implements OnInit {
       // Al recargar aquí las tarifas del negocio pueden no haber llegado.
       await this.settingsService.ready;
       const quote = exact
-        ? this.shippingService.estimateAt(exact, exact.city || undefined)
+        ? this.shippingService.estimateAt(exact, exact.city, trimmed)
         : await this.shippingService.estimate(trimmed);
       // Una respuesta lenta de una dirección anterior no pisa la actual.
       if (seq === this.quoteSeq) {
@@ -975,6 +985,7 @@ export class Delivery implements OnInit {
       }
     } catch (err) {
       console.error('No se pudo validar el cupón', err);
+      reportError('coupon', err);
       this.couponError.set('No pudimos validar el cupón. Revisa tu conexión e inténtalo de nuevo.');
     } finally {
       this.couponChecking.set(false);
@@ -1024,20 +1035,31 @@ export class Delivery implements OnInit {
     }
   }
 
-  /** El pedido no salió por el día (cerraron, o pasó la medianoche): se muestra dónde cambiarlo. */
+  /** El pedido no salió por el día o la hora (cerraron, cambió el horario o pasó la medianoche): se muestra dónde cambiarlo. */
   private showDateProblem(): void {
     if (!this.submission.error() || this.orderState.hasOpenAttempt()) {
       return;
     }
     this.now.set(new Date());
-    const date = this.form.controls.deliveryDate;
-    date.updateValueAndValidity({ emitEvent: false });
-    if (date.invalid) {
-      if (isDateProblem(this.submission.error())) {
-        this.submission.error.set(null);
+    for (const field of ['deliveryDate', 'deliveryTime'] as const) {
+      const control = this.form.controls[field];
+      control.updateValueAndValidity({ emitEvent: false });
+      if (control.invalid) {
+        if (isDateProblem(this.submission.error())) {
+          this.submission.error.set(null);
+        }
+        this.showField(field);
+        return;
       }
-      this.showField('deliveryDate');
     }
+  }
+
+  /** Ni antes de lo que el negocio alcanza a preparar ni a más de un año (ver delivery-dates.ts). */
+  private dateValidator(control: AbstractControl<string>): ValidationErrors | null {
+    if (control.value && control.value > latestDeliveryIso()) {
+      return { tooFar: true };
+    }
+    return !control.value || isDeliveryDateAllowed(control.value, new Date(), this.rules().leadDays) ? null : { tooSoon: true };
   }
 
   private info(): DeliveryInfo {

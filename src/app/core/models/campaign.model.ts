@@ -1,4 +1,4 @@
-import { addDaysIso, businessTodayIso as todayIso, firstOpenDeliveryIso } from '../../shared/utils/delivery-dates';
+import { addDaysIso, businessTodayIso as todayIso, firstOpenDeliveryIso, MIN_LEAD_DAYS } from '../../shared/utils/delivery-dates';
 import { formatShortDate } from '../../shared/utils/format';
 
 // «Hoy» es el de Colombia, como en el servidor, sin importar el teléfono.
@@ -493,21 +493,23 @@ export interface CampaignOrders {
  * Hasta cuándo un pedido alcanza a llegar dentro de la campaña. No es su
  * último día: ese día ya solo se entrega después, y anunciarlo como el
  * último para pedir vendería una fiesta a la que el pedido no llega.
- * `closed`: días en que el negocio no entrega.
+ * `closed`: días en que el negocio no entrega; `leadDays`: con cuántos de
+ * anticipación hay que pedir.
  */
 export function campaignOrders(
   campaign: Pick<Campaign, 'endsOn'>,
   closed: readonly string[],
   now = new Date(),
+  leadDays = MIN_LEAD_DAYS,
 ): CampaignOrders {
   const today = todayIso(now);
-  const arrives = (orderDay: string) => firstOpenDeliveryIso(closed, startOfDayIso(orderDay));
+  const arrives = (orderDay: string) => firstOpenDeliveryIso(closed, startOfDayIso(orderDay), leadDays);
   let lastOrderDay = campaign.endsOn;
   while (lastOrderDay >= today && arrives(lastOrderDay) > campaign.endsOn) {
     lastOrderDay = addDaysIso(lastOrderDay, -1);
   }
   const open = lastOrderDay >= today;
-  const arrival = open ? arrives(lastOrderDay) : firstOpenDeliveryIso(closed, now);
+  const arrival = open ? arrives(lastOrderDay) : firstOpenDeliveryIso(closed, now, leadDays);
   const when = arrival === addDaysIso(today, 1) ? 'mañana' : `el ${formatShortDate(arrival)}`;
   if (!open) {
     return { open, lastOrderDay, label: `Entregas desde ${when}` };

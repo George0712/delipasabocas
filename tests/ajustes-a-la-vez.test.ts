@@ -115,3 +115,31 @@ test('WhatsApp: el 57 se agrega solo y no se acepta lo que no es un celular colo
   // Uno que ya estaba guardado sin el 57 también sirve para los enlaces.
   assert.equal(mapBusinessSettingsRow({ ...saved, whatsapp_number: '3105556666' } as never).whatsappNumber, '573105556666');
 });
+
+const rules = { delivery_first_time: '07:00:00', delivery_last_time: '20:00:00', min_lead_days: 1, max_per_product: 30 };
+
+test('el horario se guarda solo si se cambió, y al revés no deja guardar', async () => {
+  const { base, saved, a } = await twoPhones(rules);
+  assert.ok(a.sections().some((s) => s.id === 'hours'));
+  type(a, 'rules.lastTime', '06:00');
+  assert.deepEqual([a.form.invalid, a.invalidText()], [true, 'La última hora de entrega no puede ser antes de la primera.']);
+  type(a, 'rules.lastTime', '18:00');
+  type(a, 'rules.leadDays', 2);
+  answerWith('Guardar');
+  await a.save();
+  assert.deepEqual([saved['delivery_last_time'], saved['min_lead_days'], a.form.dirty], ['18:00', 2, false]);
+  assert.deepEqual(base.writes, [['delivery_last_time', 'min_lead_days', 'updated_at']]);
+  for (const wrong of [0, 201, 1.5, null]) {
+    type(a, 'rules.maxPerProduct', wrong);
+    assert.equal(a.form.invalid, true, String(wrong));
+  }
+});
+
+test('una base sin el horario no muestra esa sección ni le manda sus columnas', async () => {
+  const { base, a } = await twoPhones();
+  assert.ok(!a.sections().some((s) => s.id === 'hours'));
+  type(a, 'payments.nequi', '3105556666');
+  answerWith('Guardar');
+  await a.save();
+  assert.deepEqual(base.writes, [['nequi', 'updated_at']]);
+});

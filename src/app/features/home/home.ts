@@ -230,7 +230,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                   layout="featured"
                   [product]="product"
                   [quantity]="cart.quantityOf(product.id)"
-                  [max]="cart.maxPerProduct"
+                  [max]="cart.maxPerProduct()"
                   [accent]="themeOf(section.campaign).accent"
                   [tileGradient]="themeOf(section.campaign).gradient"
                   [seal]="section.campaign.name"
@@ -280,7 +280,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                     layout="featured"
                     [product]="product"
                     [quantity]="cart.quantityOf(product.id)"
-                    [max]="cart.maxPerProduct"
+                    [max]="cart.maxPerProduct()"
                     (add)="add(product)"
                     (remove)="cart.decrement(product)"
                   />
@@ -295,7 +295,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                   <app-product-card
                     [product]="product"
                     [quantity]="cart.quantityOf(product.id)"
-                    [max]="cart.maxPerProduct"
+                    [max]="cart.maxPerProduct()"
                     (add)="add(product)"
                     (remove)="cart.decrement(product)"
                   />
@@ -323,7 +323,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                   <app-product-card
                     [product]="product"
                     [quantity]="cart.quantityOf(product.id)"
-                    [max]="cart.maxPerProduct"
+                    [max]="cart.maxPerProduct()"
                     (add)="add(product)"
                     (remove)="cart.decrement(product)"
                   />
@@ -531,7 +531,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                       }
                     </button>
                     <span class="app-qty-value">{{ line.quantity }}</span>
-                    <button type="button" class="app-qty-add" (click)="add(line.product)" [disabled]="line.quantity >= cart.maxPerProduct" [attr.aria-label]="'Agregar otro ' + line.product.name">
+                    <button type="button" class="app-qty-add" (click)="add(line.product)" [disabled]="line.quantity >= cart.maxPerProduct()" [attr.aria-label]="'Agregar otro ' + line.product.name">
                       <svg viewBox="0 0 24 24" class="h-3.5 w-3.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12" /></svg>
                     </button>
                   </div>
@@ -645,7 +645,7 @@ export class Home implements OnInit {
 
   /** «mañana», o «el 2 ene» si mañana no se entrega. */
   readonly firstDay = computed(() => {
-    const day = firstOpenDeliveryIso(this.settings.closedDates());
+    const day = firstOpenDeliveryIso(this.settings.closedDates(), new Date(), this.settings.rules().leadDays);
     return day === earliestDeliveryIso() ? 'mañana' : `el ${formatShortDate(day)}`;
   });
 
@@ -689,11 +689,15 @@ export class Home implements OnInit {
       }
     });
 
-    // Llegó el menú: lo guardado en el carrito pudo dejar de venderse.
+    // Llegó el menú o los ajustes: lo guardado en el carrito pudo dejar de venderse o pasar el máximo.
     effect(() => {
       this.catalog.products();
+      this.settings.rules();
       if (!this.orderState.sending) {
-        untracked(() => this.cart.dropUnavailable());
+        untracked(() => {
+          this.cart.dropUnavailable();
+          this.cart.trimToMax();
+        });
       }
     });
 
@@ -791,7 +795,7 @@ export class Home implements OnInit {
   }
 
   ordersLabel(campaign: Campaign): string {
-    return campaignOrders(campaign, this.settings.closedDates()).label;
+    return campaignOrders(campaign, this.settings.closedDates(), new Date(), this.settings.rules().leadDays).label;
   }
 
   daysToStart(campaign: Campaign): number {

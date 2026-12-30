@@ -49,7 +49,8 @@ export class AdminOrderNotifyService {
       for (const listener of this.listeners) {
         listener(change);
       }
-      if (change.eventType === 'INSERT') {
+      // El que se crea en el panel ya lo conoce quien lo atiende.
+      if (change.eventType === 'INSERT' && !change.record.from_panel) {
         this.notifyNewOrder(change);
       }
     });
