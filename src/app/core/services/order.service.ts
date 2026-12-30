@@ -114,8 +114,8 @@ export interface DeliveryChange {
 
 /** No hubo respuesta: el pedido pudo quedar guardado o no. Reenviarlo no lo duplica. */
 export class OrderUnconfirmedError extends Error {
-  constructor() {
-    super('No se supo si el pedido quedó guardado.');
+  constructor(status = 0) {
+    super(`No se supo si el pedido quedó guardado (${status ? `respuesta ${status}` : 'sin respuesta'}).`);
   }
 }
 
@@ -126,6 +126,8 @@ const CREATE_RETRY_MS = 1500;
 const ORDER_REJECTIONS = [
   'delivery_date_too_soon',
   'delivery_date_closed',
+  'delivery_time_closed',
+  'quantity_over_max',
   'coupon_invalid',
   'price_changed',
   'product_unavailable',
@@ -214,7 +216,7 @@ export class OrderService {
       result = await this.sendOrder(order, requestId);
     }
     if (this.isUnanswered(result.status)) {
-      throw new OrderUnconfirmedError();
+      throw new OrderUnconfirmedError(result.status);
     }
     if (result.error) {
       throw new OrderRejectedError(result.error.message, result.error.details ?? null);
@@ -235,7 +237,7 @@ export class OrderService {
       .rpc('create_order', { p_order: { request_id: requestId }, p_items: [], p_payment_method: null })
       .abortSignal(AbortSignal.timeout(CREATE_TIMEOUT_MS));
     if (error && !new OrderRejectedError(error.message, null).reason) {
-      throw this.isUnanswered(status) ? new OrderUnconfirmedError() : new Error(error.message);
+      throw this.isUnanswered(status) ? new OrderUnconfirmedError(status) : new Error(error.message);
     }
     return (data as string | null) ?? null;
   }

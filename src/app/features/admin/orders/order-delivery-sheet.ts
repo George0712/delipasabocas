@@ -19,7 +19,7 @@ import { ShippingService } from '../../../core/services/shipping.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { addressFromSuggestion, AddressSuggestion } from '../../../shared/utils/address-index';
 import { latestDeliveryIso } from '../../../shared/utils/delivery-dates';
-import { DELIVERY_SLOTS } from '../../../shared/utils/delivery-slots';
+import { DEFAULT_RULES, deliverySlots } from '../../../shared/utils/delivery-slots';
 import { formatTime12 } from '../../../shared/utils/format';
 import { pesosText, typedPesos } from '../../../shared/utils/pesos';
 import { AdmIcon } from '../shared/adm-icon';
@@ -223,10 +223,15 @@ export class OrderDeliverySheet implements OnInit {
   /** La tienda no ofrece ese día; quien atiende decide si hace una excepción. */
   readonly onClosedDay = computed(() => this.settings.closedDates().includes(this.date()));
 
-  /** Las franjas de la tienda y, si el pedido tiene otra hora (o ninguna), también esa. */
+  /** Al menos de 7 a 8, aunque la tienda ofrezca menos (quien atiende puede hacer una excepción), y la hora que ya tenga. */
   readonly slots = computed(() => {
     const current = this.currentTime();
-    const values = DELIVERY_SLOTS.includes(current) ? DELIVERY_SLOTS : [current, ...DELIVERY_SLOTS].sort();
+    const { firstTime, lastTime } = this.settings.rules();
+    const all = deliverySlots({
+      firstTime: firstTime < DEFAULT_RULES.firstTime ? firstTime : DEFAULT_RULES.firstTime,
+      lastTime: lastTime > DEFAULT_RULES.lastTime ? lastTime : DEFAULT_RULES.lastTime,
+    });
+    const values = all.includes(current) ? all : [current, ...all].sort();
     return values.map((value) => ({ value, label: value ? formatTime12(value) : 'Sin hora' }));
   });
 

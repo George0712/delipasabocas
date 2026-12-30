@@ -64,7 +64,7 @@ export class CampaignBand {
       const days = Math.max(1, daysUntilStart(campaign));
       return `${days === 1 ? 'Mañana' : `En ${days} días`} · ${formatShortDate(campaign.startsOn)}`;
     }
-    return campaignOrders(campaign, this.settings.closedDates()).label;
+    return campaignOrders(campaign, this.settings.closedDates(), new Date(), this.settings.rules().leadDays).label;
   });
 
   readonly label = computed(
