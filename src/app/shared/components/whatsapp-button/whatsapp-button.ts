@@ -67,7 +67,7 @@ export class WhatsappButton {
       case 'soft':
         return `${base} ${width} rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700`;
       default:
-        return `${base} ${width} rounded-xl bg-[#25D366] px-4 py-3 text-sm text-[#06301a] shadow-md shadow-green-500/30`;
+        return `${base} ${width} rounded-xl bg-[#137a39] px-4 py-3 text-sm text-white shadow-md shadow-green-900/20`;
     }
   });
 }
