@@ -49,6 +49,18 @@ test('si las dos cambian el precio, se elige cuál queda; guardar sin cambios no
   assert.equal(saved['price'], 27000);
 });
 
+test('un precio que cambia de más de la mitad se confirma antes de publicarlo', async () => {
+  const { base, saved, a } = await twoPhones();
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ price: 2500 });
+  answerWith('Cancelar');
+  await a.save();
+  assert.deepEqual([asked[0].title, base.writes.length], ['¿Vender en $\u00a02.500?', 0]);
+  answerWith('Sí, guardar');
+  await a.save();
+  assert.equal(saved['price'], 2500);
+});
+
 test('los avisos de fallo se entienden sin saber de la base de datos', async () => {
   const { base, a } = await twoPhones();
   a.openEdit(a.products()[0]);

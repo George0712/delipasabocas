@@ -26,6 +26,7 @@ import {
 } from '../../../core/services/product-image.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { formatCop } from '../../../shared/utils/format';
+import { priceDoubt } from '../../../shared/utils/pesos';
 import { AppImg } from '../../../shared/components/app-img/app-img';
 import { productPhotoUrl } from '../../../shared/data/stock-photos';
 import { admAsk, DISCARD_QUESTION } from '../shared/adm-ask';
@@ -602,6 +603,11 @@ export class ProductsAdmin implements OnInit {
       if (missing) {
         focusSheetField(missing);
       }
+      return;
+    }
+    const price = Number(this.form.controls.price.value);
+    const doubt = priceDoubt(price, this.seen?.price ?? null);
+    if (doubt && !(await admAsk({ title: `¿Vender en ${formatCop(price)}?`, text: `${doubt} Revisa que el precio esté bien.`, ok: 'Sí, guardar' }))) {
       return;
     }
     this.saving.set(true);
