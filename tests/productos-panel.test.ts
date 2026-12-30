@@ -60,6 +60,82 @@ test('los avisos de fallo se entienden sin saber de la base de datos', async () 
   }
 });
 
+test('el aviso de un fallo anterior no reaparece al cerrar otra hoja; el de uno nuevo sí', async () => {
+  const { base, a } = await twoPhones();
+  const fail = async () => {
+    base.network = ['lost'];
+    await a.toggleAvailability(a.products()[0]);
+    assert.match(a.notice() ?? '', /^No se pudo cambiar "Bandeja 25"/);
+  };
+  for (const open of [() => a.openEdit(a.products()[0]), () => a.openCreate()]) {
+    await fail();
+    open();
+    assert.equal(a.notice(), null);
+    a.closeForm();
+  }
+  a.openEdit(a.products()[0]);
+  await fail();
+  a.closeForm();
+  assert.ok(a.notice());
+  const others = new Base({ products: [], coupons: [], campaigns: [] });
+  for (const screen of [await openScreen(others, CouponsAdmin), await openScreen(others, CampaignsAdmin)]) {
+    screen.notice.set('Un fallo anterior');
+    screen.openCreate();
+    assert.equal(screen.notice(), null);
+  }
+});
+
+test('un fallo que llega mientras la hoja se va sale en la lista, con el nombre que se ve en ella', async () => {
+  const { base, a } = await twoPhones();
+  Object.defineProperty(a, 'sheet', { value: () => ({ closing: true }) });
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ name: 'Otro nombre' });
+  base.network = ['lost'];
+  await a.save();
+  assert.equal(a.error(), null);
+  assert.match(a.notice() ?? '', /^No se guardaron los cambios de "Bandeja 25":/);
+});
+
+test('si se cierra la hoja mientras guarda y se abre otra, el resultado no cae en la otra', async () => {
+  const base = new Base({ products: [], coupons: [], campaigns: [] });
+  const screens = [
+    { s: await openScreen(base, ProductsAdmin), first: { name: 'Uno', price: 25000 }, second: { name: 'Dos' }, called: 'Uno' },
+    { s: await openScreen(base, CouponsAdmin), first: { code: 'DOMI-PRIMERO' }, second: { code: 'DOMI-SEGUNDO' }, called: 'DOMI-PRIMERO' },
+    { s: await openScreen(base, CampaignsAdmin), first: { name: 'Primera', headline: 'Hola' }, second: { name: 'Segunda' }, called: 'Primera' },
+  ];
+  for (const { s, first, second, called } of screens) {
+    for (const network of ['lost', 'ok'] as const) {
+      s.openCreate();
+      s.form.patchValue(first as never);
+      base.network = [network];
+      const saving = s.save();
+      s.closeForm();
+      s.openCreate();
+      s.form.patchValue(second as never);
+      await saving;
+      assert.equal(s.showForm(), true, `${called} ${network}: se cerró la otra hoja`);
+      assert.equal(s.error(), null, `${called} ${network}: error en la otra hoja`);
+      assert.equal(s.notice()?.includes(called) ?? false, network === 'lost', `${called} ${network}: ${s.notice()}`);
+      s.closeForm();
+      s.notice.set(null);
+    }
+  }
+  assert.deepEqual(Object.values(base.tables).map((rows) => rows.length), [1, 1, 1]);
+});
+
+test('si solo se perdió la respuesta al crear y la hoja ya se cerró, no dice que falló', async () => {
+  const base = new Base({ products: [], campaigns: [] });
+  const products = await openScreen(base, ProductsAdmin);
+  products.openCreate();
+  products.form.patchValue({ name: 'Uno', price: 25000 });
+  base.network = ['lost-answer'];
+  const saving = products.save();
+  products.closeForm();
+  await saving;
+  assert.equal(products.notice(), null);
+  assert.deepEqual(products.products().map((p) => p.name), ['Uno']);
+});
+
 test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni campaña', async () => {
   const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
   const products = await openScreen(base, ProductsAdmin);

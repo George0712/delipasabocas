@@ -330,7 +330,8 @@ html.adm-route::view-transition-new(adm-rail) {
   min-width: 17px;
   padding: 0 5px;
   border-radius: 999px;
-  background: var(--adm-red);
+  /* No es --adm-red: con el número blanco se queda en 3,5 a 1. */
+  background: #d70015;
   font-size: 11px;
   font-weight: 600;
   line-height: 17px;

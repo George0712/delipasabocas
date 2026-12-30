@@ -1,5 +1,6 @@
 import '@angular/compiler';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
 import { DOCUMENT } from '@angular/common';
@@ -48,4 +49,23 @@ function openAndLeave(theme: AdminTheme): string[] {
 test('al cerrar sesión la barra del celular sigue con el tema del panel', () => {
   assert.deepEqual(openAndLeave('dark'), ['#000000', '#000000']);
   assert.deepEqual(openAndLeave('light'), ['#f2f2f7', '#f2f2f7']);
+});
+
+test('el número de pedidos por atender se lee sobre el rojo, en claro y en oscuro', () => {
+  const css = readFileSync('src/app/features/admin/admin-theme.css', 'utf8').replace(/\r/g, '');
+  const block = (selector: string) => css.slice(css.indexOf(`\n${selector} {`)).split('}')[0];
+  const value = (text: string, name: string) => text.match(new RegExp(`\\s${name}:\\s*([^;]+);`))?.[1] ?? '';
+  const luminance = (hex: string) => {
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  const badge = block('.adm-tab-badge');
+  assert.equal(value(badge, 'color'), '#fff');
+  const background = value(badge, 'background');
+  const token = background.match(/--[\w-]+/)?.[0];
+  for (const theme of ['light', 'dark']) {
+    const color = token ? value(block(`.admin-shell[data-theme='${theme}']`), token) : background;
+    const contrast = 1.05 / (luminance(color) + 0.05);
+    assert.ok(contrast >= 4.5, `${theme}: ${color} ${contrast.toFixed(2)}`);
+  }
 });
