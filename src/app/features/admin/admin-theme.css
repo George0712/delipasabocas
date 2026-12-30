@@ -1679,6 +1679,11 @@ html.adm-sheet-open {
   z-index: 20;
 }
 
+/* Mientras hay otro aviso en ese sitio, espera: se veía por detrás. */
+body:has(.adm-toast:not(.adm-install)) .adm-install {
+  display: none;
+}
+
 /* Pedido nuevo: notificación que baja desde arriba. */
 .adm-notices {
   position: fixed;

@@ -26,6 +26,7 @@ import { AdmIcon } from '../shared/adm-icon';
 import { AdmMoney } from '../shared/adm-money';
 import { AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet, focusSheetField } from '../shared/adm-sheet';
+import { unsureSaveNotice } from '../shared/unsure-save';
 
 /** Sin letras que se confunden al dictarlas (O/0, I/1). */
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -197,6 +198,8 @@ export class CouponsAdmin implements OnInit {
   readonly editingUsed = signal(0);
   /** El mismo en cada intento de guardar uno nuevo. */
   private newId = '';
+  /** Se perdió la respuesta al guardar: puede que sí haya quedado. */
+  private unsure = false;
   readonly error = signal<string | null>(null);
   /** Campo que hay que corregir para poder guardar. */
   readonly wrong = signal<'code' | 'maxUses' | null>(null);
@@ -219,21 +222,26 @@ export class CouponsAdmin implements OnInit {
     void this.load();
   }
 
-  async load(): Promise<void> {
+  /** false: no se pudo leer la lista. */
+  async load(keepNotice = false): Promise<boolean> {
     this.loading.set(!this.loadedOnce);
     // Al empezar: Campañas y Cupones comparten aviso, y el éxito de una no borra el fallo de la otra.
-    this.notice.set(null);
+    if (!keepNotice) {
+      this.notice.set(null);
+    }
     try {
       this.coupons.set(await this.couponService.getAll());
       this.loadedOnce = true;
       this.loadFailed.set(false);
+      return true;
     } catch (err) {
       console.error(err);
       if (this.loadedOnce) {
-        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+        this.notice.update((now) => (keepNotice && now) || 'No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
       } else {
         this.loadFailed.set(true);
       }
+      return false;
     } finally {
       this.loading.set(false);
     }
@@ -302,6 +310,10 @@ export class CouponsAdmin implements OnInit {
 
   closeForm(): void {
     this.showForm.set(false);
+    if (this.unsure) {
+      this.unsure = false;
+      void this.load(true);
+    }
   }
 
   normalizeCode(input: HTMLInputElement): void {
@@ -345,6 +357,7 @@ export class CouponsAdmin implements OnInit {
       return;
     }
 
+    const newId = this.newId;
     const opening = this.opening;
     const stillOpen = () => this.showForm() && this.opening === opening && !this.sheet()?.closing;
     this.saving.set(true);
@@ -352,7 +365,7 @@ export class CouponsAdmin implements OnInit {
     try {
       const saved = await this.couponService.save({
         id: editing,
-        newId: this.newId,
+        newId,
         code: v.code,
         description: v.description,
         active: v.active,
@@ -363,6 +376,7 @@ export class CouponsAdmin implements OnInit {
       this.coupons.update((list) =>
         list.some((c) => c.id === saved.id) ? list.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...list],
       );
+      this.unsure = false;
       if (stillOpen()) {
         const sheet = this.sheet();
         if (sheet) {
@@ -374,17 +388,29 @@ export class CouponsAdmin implements OnInit {
     } catch (err) {
       console.error(err);
       const code = (err as { code?: string }).code;
-      const text =
+      const known =
         code === '23505'
           ? 'Ya existe un cupón con ese código. Usa otro.'
           : code === '23514' && /coupon_code_too_short/.test((err as Error).message)
             ? `El código lleva de ${COUPON_CODE_MIN_NEW} a 30 letras, números o guiones.`
-            : 'No se pudo guardar el cupón. Revisa la conexión e inténtalo de nuevo.';
+            : null;
       // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido ni salir en otra.
       if (stillOpen()) {
-        this.error.set(text);
+        this.unsure ||= !known;
+        this.error.set(known ?? 'No se pudo guardar el cupón. Revisa la conexión e inténtalo de nuevo.');
       } else {
-        this.notice.set(`No se guardaron los cambios de ${current?.code ?? v.code}: ${text}`);
+        const name = current?.code ?? v.code;
+        if (known) {
+          this.notice.set(`No se guardaron los cambios de ${name}: ${known}`);
+        } else {
+          await unsureSaveNotice({
+            name,
+            isNew: !editing,
+            reload: () => this.load(),
+            listed: () => this.coupons().some((c) => c.id === newId),
+            show: (text) => this.notice.set(text),
+          });
+        }
       }
     } finally {
       this.saving.set(false);

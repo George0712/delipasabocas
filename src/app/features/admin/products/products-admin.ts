@@ -36,6 +36,7 @@ import { AdmMoney } from '../shared/adm-money';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet, focusSheetField } from '../shared/adm-sheet';
 import { FieldText, ownChanges } from '../shared/own-changes';
+import { unsureSaveNotice } from '../shared/unsure-save';
 import { ProductOrderSheet } from './product-order-sheet';
 import { storeGroups } from './store-groups';
 
@@ -371,8 +372,8 @@ export class ProductsAdmin implements OnInit {
   private seen: ProductFields | null = null;
   /** Id del producto nuevo: el mismo en cada intento de guardarlo. */
   private newId = '';
-  /** Se perdió la respuesta al crearlo: puede que sí esté guardado. */
-  private createUnsure = false;
+  /** Se perdió la respuesta al guardar: puede que sí haya quedado. */
+  private unsure = false;
   /** Foto que quedará al guardar si no se elige una nueva (la guardada o ninguna). */
   private readonly keptPhoto = signal<string | null>(null);
   private readonly photoFile = signal<File | null>(null);
@@ -444,8 +445,8 @@ export class ProductsAdmin implements OnInit {
     await this.load();
   }
 
-  /** En silencio mantiene la lista actual a la vista (y si algo falla, también). */
-  private async load(silent = false): Promise<void> {
+  /** En silencio mantiene la lista actual a la vista (y si algo falla, también). false: no se pudo leer. */
+  private async load(silent = false, keepNotice = false): Promise<boolean> {
     if (!silent) {
       this.loading.set(true);
     }
@@ -456,14 +457,18 @@ export class ProductsAdmin implements OnInit {
     try {
       this.products.set(await this.productService.getAll());
       this.loadFailed.set(false);
-      this.notice.set(null);
+      if (!keepNotice) {
+        this.notice.set(null);
+      }
+      return true;
     } catch (err) {
       console.error('No se pudieron cargar los productos', err);
       if (silent && !this.loadFailed()) {
-        this.notice.set('No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
+        this.notice.update((now) => (keepNotice && now) || 'No se pudo actualizar. Revisa la conexión e inténtalo de nuevo.');
       } else {
         this.loadFailed.set(true);
       }
+      return false;
     } finally {
       this.loading.set(false);
     }
@@ -613,9 +618,9 @@ export class ProductsAdmin implements OnInit {
   closeForm(): void {
     this.showForm.set(false);
     this.resetPhoto(null);
-    if (this.createUnsure) {
-      this.createUnsure = false;
-      void this.load(true);
+    if (this.unsure) {
+      this.unsure = false;
+      void this.load(true, true);
     }
   }
 
@@ -689,6 +694,8 @@ export class ProductsAdmin implements OnInit {
     }
     this.saving.set(true);
     this.error.set(null);
+    /** Sin mandar nada, ni ahora ni en un intento anterior, un fallo es seguro: no se guardó. */
+    let sent = this.unsure;
 
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
@@ -733,6 +740,7 @@ export class ProductsAdmin implements OnInit {
         if (!changes) {
           return;
         }
+        sent = true;
         const updated = Object.keys(changes).length > 0 ? await this.productService.update(id, changes) : now;
         this.products.set(list.map((p) => (p.id === id ? updated : p)));
         for (const url of new Set([seen.imageUrl, now.imageUrl, uploaded])) {
@@ -741,34 +749,40 @@ export class ProductsAdmin implements OnInit {
           }
         }
       } else {
+        sent = true;
         const created = await this.productService.create({ ...mine, id: newId, deleted: false, stock: null });
-        this.createUnsure = false;
         this.products.update((list) => [...list.filter((p) => p.id !== newId), created]);
       }
+      this.unsure = false;
       if (stillOpen()) {
         this.closeSheet();
       }
     } catch (err) {
       // La foto subida no se borra: si se perdió la respuesta, el producto ya la usa.
-      const open = stillOpen();
-      this.createUnsure = !id && open;
       const message = err instanceof Error ? err.message : '';
       console.error(err);
-      if (!id && !open) {
-        await this.load(true);
-        if (this.products().some((p) => p.id === newId)) {
-          return; // Sí se había creado: solo se perdió la respuesta.
-        }
-      }
-      this.showFailure(
+      const known =
         err instanceof ProductGoneError
           ? 'Otra persona eliminó este producto. Ciérralo y revisa la lista.'
           : /column|schema cache/i.test(message)
             ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
-            : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.',
-        open,
-        name,
-      );
+            : sent
+              ? null
+              : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.';
+      if (known) {
+        this.showFailure(known, stillOpen(), name);
+      } else if (stillOpen()) {
+        this.unsure = true;
+        this.error.set('No se pudo guardar. Revisa la conexión e inténtalo de nuevo.');
+      } else {
+        await unsureSaveNotice({
+          name,
+          isNew: !id,
+          reload: () => this.load(true),
+          listed: () => this.products().some((p) => p.id === newId),
+          show: (text) => this.notice.set(text),
+        });
+      }
     } finally {
       this.saving.set(false);
     }
