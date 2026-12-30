@@ -21,6 +21,7 @@ import { CampaignGarland } from '../../shared/components/campaign-art/campaign-g
 import { CopyField } from '../../shared/components/copy-field/copy-field';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { isDeliveryDatePast } from '../../shared/utils/delivery-dates';
+import { reportError } from '../../shared/utils/error-report';
 import { formatFriendlyDate, formatStampCo, formatTime12, normalizeOrderNumber } from '../../shared/utils/format';
 import { findPendingPayment, forgetPendingPayment } from '../../shared/utils/pending-payments';
 import { readRecentOrders, rememberOrder } from '../../shared/utils/recent-orders';
@@ -460,6 +461,7 @@ export class Tracking {
       );
     } catch (err) {
       console.error('No se pudieron cargar los datos de pago', err);
+      reportError('payment', err);
       this.accountsFailed.set(true);
     }
   }
@@ -494,6 +496,7 @@ export class Tracking {
       this.tracking.set(null);
       this.loadError.set(true);
       console.error('Error consultando el pedido', err);
+      reportError('tracking', err);
     } finally {
       this.loading.set(false);
     }

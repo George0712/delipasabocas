@@ -34,6 +34,7 @@ import { colombianMobile } from '../../../shared/utils/phone';
 import { admAsk, DISCARD_QUESTION } from '../shared/adm-ask';
 import { AdmBackup } from '../shared/adm-backup';
 import { AdmBar } from '../shared/adm-bar';
+import { AdmErrors } from '../shared/adm-errors';
 import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmMoney } from '../shared/adm-money';
 import { AdmPushCard } from '../shared/adm-push-card';
@@ -41,7 +42,7 @@ import { AdmSpinner } from '../shared/adm-refresh';
 import { isDueOn } from '../shared/order-view';
 import { FieldText, ownChanges, sameValue } from '../shared/own-changes';
 
-type SectionId = 'contact' | 'payments' | 'shipping' | 'closed' | 'frying' | 'backup';
+type SectionId = 'contact' | 'payments' | 'shipping' | 'closed' | 'frying' | 'backup' | 'errors';
 
 const SECTIONS: { id: SectionId; label: string; icon: AdmIconName; tone: string }[] = [
   { id: 'contact', label: 'Contacto', icon: 'phone', tone: 'success' },
@@ -51,7 +52,10 @@ const SECTIONS: { id: SectionId; label: string; icon: AdmIconName; tone: string 
   { id: 'frying', label: 'Picadas fritas', icon: 'flame', tone: 'tint' },
 ];
 /** No lo ven los clientes: va aparte en la lista y no espera a que carguen los ajustes. */
-const BACKUP: (typeof SECTIONS)[number] = { id: 'backup', label: 'Copia y ventas', icon: 'copy', tone: 'success' };
+const PRIVATE_SECTIONS: typeof SECTIONS = [
+  { id: 'backup', label: 'Copia y ventas', icon: 'copy', tone: 'success' },
+  { id: 'errors', label: 'Errores de la tienda', icon: 'alert', tone: 'danger' },
+];
 
 const THEMES: { value: AdminThemeChoice; label: string }[] = [
   { value: 'auto', label: 'Automática' },
@@ -92,7 +96,7 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
 @Component({
   selector: 'app-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, AdmBackup, AdmBar, AdmIcon, AdmMoney, AdmPushCard, AdmSpinner],
+  imports: [ReactiveFormsModule, RouterLink, AdmBackup, AdmBar, AdmErrors, AdmIcon, AdmMoney, AdmPushCard, AdmSpinner],
   template: `
     <adm-bar [heading]="meta()?.label ?? 'Ajustes'" [backLabel]="meta() ? 'Ajustes' : 'la pantalla anterior'" (back)="goBack()">
       @if (form.dirty && !loadFailed() && !loading()) {
@@ -154,11 +158,13 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
         <section class="adm-section">
           <h2 class="adm-group-title">Tu información</h2>
           <div class="adm-group">
-            <a routerLink="." [queryParams]="{ seccion: backup.id }" class="adm-cell adm-cell-icon" (click)="fromList = true">
-              <span class="adm-glyph" [class]="'adm-tone-' + backup.tone"><adm-icon [name]="backup.icon" /></span>
-              <span class="adm-cell-main">{{ backup.label }}</span>
-              <adm-icon name="chevron" class="adm-chevron" />
-            </a>
+            @for (section of privateSections; track section.id) {
+              <a routerLink="." [queryParams]="{ seccion: section.id }" class="adm-cell adm-cell-icon" (click)="fromList = true">
+                <span class="adm-glyph" [class]="'adm-tone-' + section.tone"><adm-icon [name]="section.icon" /></span>
+                <span class="adm-cell-main">{{ section.label }}</span>
+                <adm-icon name="chevron" class="adm-chevron" />
+              </a>
+            }
           </div>
         </section>
 
@@ -178,6 +184,8 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
       </div>
     } @else if (meta()?.id === 'backup') {
       <adm-backup />
+    } @else if (meta()?.id === 'errors') {
+      <adm-errors />
     } @else if (loading()) {
       <div class="adm-loading"><adm-spinner /></div>
     } @else {
@@ -370,7 +378,7 @@ export class Settings implements OnInit {
   /** Sin la migración 20270102 no hay dónde guardar los días cerrados: no se muestran. */
   private readonly canCloseDays = signal(true);
   readonly sections = computed(() => SECTIONS.filter((s) => s.id !== 'closed' || this.canCloseDays()));
-  readonly backup = BACKUP;
+  readonly privateSections = PRIVATE_SECTIONS;
   readonly themes = THEMES;
   readonly themeIndex = computed(() => THEMES.findIndex((option) => option.value === this.theme.choice()));
   readonly businessName = environment.business.name;
@@ -388,7 +396,7 @@ export class Settings implements OnInit {
   });
   /** Sección abierta (?seccion=pagos: el gesto de volver del iPhone regresa a la lista). */
   readonly meta = computed(
-    () => [...this.sections(), BACKUP].find((s) => s.id === this.params().get('seccion')) ?? null,
+    () => [...this.sections(), ...PRIVATE_SECTIONS].find((s) => s.id === this.params().get('seccion')) ?? null,
   );
 
   readonly form = this.fb.nonNullable.group({

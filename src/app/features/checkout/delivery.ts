@@ -37,6 +37,7 @@ import { productPhotoUrl } from '../../shared/data/stock-photos';
 import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { addressFromSuggestion, AddressSuggestion, matchesPlace, missingHouseNumber, namesPlaceOutside } from '../../shared/utils/address-index';
+import { reportError } from '../../shared/utils/error-report';
 import { formatCop, formatFriendlyDate } from '../../shared/utils/format';
 import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
@@ -975,6 +976,7 @@ export class Delivery implements OnInit {
       }
     } catch (err) {
       console.error('No se pudo validar el cupón', err);
+      reportError('coupon', err);
       this.couponError.set('No pudimos validar el cupón. Revisa tu conexión e inténtalo de nuevo.');
     } finally {
       this.couponChecking.set(false);

@@ -24,6 +24,7 @@ import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { isDeliveryDatePast } from '../../shared/utils/delivery-dates';
+import { reportError } from '../../shared/utils/error-report';
 import { formatFriendlyDate, formatOrderItemName, formatTime12, isFryServiceItem } from '../../shared/utils/format';
 import { whatsappConfirmationReceiptMessage } from '../../shared/utils/whatsapp-messages';
 import { launchConfetti } from '../../shared/utils/confetti';
@@ -291,6 +292,7 @@ export class Confirmation implements OnInit {
       this.business.set(await this.settingsService.refresh());
     } catch (err) {
       console.error('No se pudieron cargar los datos de pago', err);
+      reportError('payment', err);
       this.businessFailed.set(true);
     }
   }

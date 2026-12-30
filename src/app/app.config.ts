@@ -1,5 +1,6 @@
 import {
   ApplicationConfig,
+  ErrorHandler,
   inject,
   isDevMode,
   provideAppInitializer,
@@ -21,6 +22,7 @@ import { NEVER } from 'rxjs';
 
 import { routes } from './app.routes';
 import { AuthService } from './core/services/auth.service';
+import { ErrorLogService, ReportingErrorHandler } from './core/services/error-log.service';
 import { FlowPreloading } from './core/services/flow-preloading';
 import { ScreenRecoveryService } from './core/services/screen-recovery.service';
 
@@ -55,6 +57,8 @@ export const appConfig: ApplicationConfig = {
       }),
       withInMemoryScrolling({ scrollPositionRestoration: 'enabled', anchorScrolling: 'enabled' }),
     ),
+    { provide: ErrorHandler, useClass: ReportingErrorHandler },
+    provideAppInitializer(() => inject(ErrorLogService).start()),
     provideAppInitializer(() => inject(AuthService).whenReady()),
     // El service worker se registra manualmente solo en /admin (AdminPwaService);
     // aquí solo se habilita SwUpdate para aplicar versiones nuevas

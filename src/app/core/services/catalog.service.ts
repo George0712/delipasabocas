@@ -5,6 +5,7 @@ import { Product, ProductCategory } from '../models/product.model';
 import { CampaignService } from './campaign.service';
 import { CampaignSkinService } from './campaign-skin.service';
 import { ProductService } from './product.service';
+import { reportError } from '../../shared/utils/error-report';
 
 export interface CampaignSection {
   campaign: Campaign;
@@ -151,6 +152,7 @@ export class CatalogService {
 
   private unavailable(what: string, err: unknown): null {
     console.error(`No se pudo cargar ${what}`, err);
+    reportError('menu', err);
     return null;
   }
 }

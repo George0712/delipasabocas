@@ -12,6 +12,7 @@ import { OrderRejectedError, OrderService, OrderUnconfirmedError, ServerPrices }
 import { ConfirmedOrder, DeliveryInfo, isSameRequest, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
+import { reportError } from '../../shared/utils/error-report';
 import { isFryServiceItem } from '../../shared/utils/format';
 import { savePendingPayment } from '../../shared/utils/pending-payments';
 import { colombianMobile } from '../../shared/utils/phone';
@@ -185,6 +186,7 @@ export class OrderSubmission implements OnDestroy {
         }
       } catch (err) {
         console.error('No se pudo saber si el envío anterior quedó guardado:', err);
+        reportError('order', err);
         this.error.set(UNCONFIRMED_MESSAGE);
         return;
       }
@@ -214,6 +216,7 @@ export class OrderSubmission implements OnDestroy {
         }
       } catch (err) {
         console.warn('No se pudo confirmar el cupón', err);
+        reportError('coupon', err);
         this.error.set('No pudimos confirmar tu cupón y no se registró nada. Revisa tu conexión e inténtalo de nuevo.');
         return;
       }
@@ -233,6 +236,7 @@ export class OrderSubmission implements OnDestroy {
     } catch (err) {
       console.error('No se pudo registrar el pedido:', err);
       if (err instanceof OrderUnconfirmedError) {
+        reportError('order', err);
         this.error.set(UNCONFIRMED_MESSAGE);
         return;
       }
@@ -268,10 +272,13 @@ export class OrderSubmission implements OnDestroy {
           'Ya tienes pedidos pendientes de pago con este celular. Envía el comprobante de esos o escríbenos por WhatsApp.',
         );
       } else if (err instanceof OrderRejectedError && err.reason === 'rate_limited') {
+        reportError('order', err);
         this.error.set('Recibimos varios pedidos seguidos desde tu conexión. Espera un rato o escríbenos por WhatsApp.');
       } else if (err instanceof OrderRejectedError && err.reason === 'invalid_order') {
+        reportError('order', err);
         this.error.set('Revisa los datos de tu pedido e inténtalo de nuevo.');
       } else {
+        reportError('order', err);
         this.error.set(
           'No pudimos registrar tu pedido. Inténtalo de nuevo o escríbenos por WhatsApp.',
         );

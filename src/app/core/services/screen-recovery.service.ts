@@ -1,6 +1,7 @@
 import { inject, Injectable, signal } from '@angular/core';
 import { NavigationEnd, NavigationStart, Router } from '@angular/router';
 
+import { reportError } from '../../shared/utils/error-report';
 import { isMissingScreen } from '../../shared/utils/missing-screen';
 
 /** Ya se recargó y todavía no abre ninguna pantalla: no se insiste solo. */
@@ -48,6 +49,7 @@ export class ScreenRecoveryService {
       return;
     }
     if (this.wasReloaded()) {
+      reportError('open', new Error(`No se descargó ${url.split(/[/?#]/)[1] || 'inicio'}`));
       this._failedUrl.set(url);
     } else {
       await this.retry(url);
