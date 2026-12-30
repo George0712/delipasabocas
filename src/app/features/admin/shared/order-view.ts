@@ -160,7 +160,7 @@ export function customerMessage(
     case 'pending_payment':
       return `${hi} Recibimos tu pedido ${n} en DelisAna. Para confirmarlo, transfiere ${[formatCop(total), view.payTo].filter(Boolean).join(' ')} y envíanos el comprobante por aquí. Los datos de pago y el estado de tu pedido están aquí: ${link}`;
     case 'payment_validated':
-      return `${hi} Confirmamos el pago de tu pedido ${n} y quedó agendado para ${view.deliveryPhrase || 'la fecha acordada'}. Puedes seguirlo aquí: ${link}`;
+      return `${hi} Confirmamos el pago de tu pedido ${n} y quedó agendado para ${endSentence(view.deliveryPhrase || 'la fecha acordada')} Puedes seguirlo aquí: ${link}`;
     case 'preparing':
       return `${hi} Ya estamos preparando tu pedido ${n}. Puedes seguirlo aquí: ${link}`;
     case 'on_the_way':
