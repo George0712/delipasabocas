@@ -157,6 +157,10 @@ begin
      or (select count(*) from push_jobs where kind = 'store_error' and created_at > now() - interval '1 day') >= 3 then
     return;
   end if;
+  -- Un aviso al día por conexión: una sola no gasta los de todos.
+  if hit_rate_limit('store_error_push', coalesce(request_ip(), 'sin conexión conocida'), 1, interval '1 day') then
+    return;
+  end if;
   begin
     insert into push_jobs (kind, payload)
     values ('store_error', jsonb_build_object(

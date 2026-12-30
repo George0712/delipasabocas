@@ -52,13 +52,14 @@ begin
   perform public.report_error('inicio', 'unexpected', E'Unexpected token A in JSON: "Ana Pérez,\n Calle" x');
   assert exists (select 1 from public.app_errors where message = 'Unexpected token A in JSON: #'), 'lo citado se quita';
 
-  -- El panel anota, pero no avisa. Y nunca más de 3 avisos al día.
-  for i in 1..4 loop
+  -- El panel anota, pero no avisa. Uno al día por conexión y nunca más de 3 en total.
+  for i in 1..6 loop
     perform set_config('request.headers', format('{"cf-connecting-ip": "203.0.113.%s"}', 130 + i), true);
     perform public.report_error('panel', 'unexpected', 'x');
     perform public.report_error('inicio', 'menu', 'x');
     perform public.report_error('confirmacion', 'payment', 'x');
     perform public.report_error('seguimiento', 'tracking', 'x');
+    assert (select count(*) from public.push_jobs) = least(3, greatest(1, i - 1)), format('avisos tras la conexión %s', i);
   end loop;
   assert (select count(*) from public.push_jobs) = 3 and not exists (select 1 from public.push_jobs where payload->>'tag' like '%panel%'), 'tope de avisos';
 

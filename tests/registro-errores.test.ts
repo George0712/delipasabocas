@@ -36,11 +36,12 @@ test('se anota la pantalla sin el número del pedido, y dónde pasó', () => {
 
 test('no se anota lo ajeno a la tienda ni la mala señal; un pedido que no entró, siempre', () => {
   const foreign = thrown('no existe', 'Error\n    at c (https://otro.test/x.js:1:2)');
+  const injected = thrown('ajeno', `Error: ajeno\n    at <anonymous>:1:30\n    at t (${ORIGIN}/polyfills-Y2ZP.js:2:1434)`);
   const lost = new TypeError('Failed to fetch');
   lost.stack = `TypeError\n at ${ORIGIN}/main-CD34.js:1:2`;
   const eventOnly = new Error('Script error.', { cause: { type: 'error' } });
   const missing = thrown('Importing a module script failed.', `x@${ORIGIN}/main-CD34.js:1:2`);
-  for (const error of [foreign, lost, eventOnly, missing, null, undefined]) {
+  for (const error of [foreign, injected, lost, eventOnly, missing, null, undefined]) {
     assert.equal(describeError('unexpected', error, '/', ORIGIN), null);
   }
   assert.equal(describeError('menu', new Error('TypeError: Load failed'), '/', ORIGIN), null);
