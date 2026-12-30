@@ -101,7 +101,9 @@ export class Base {
     }
     const table = this.tables[name] ?? [];
     let rows = table.filter((row) =>
-      [...url.searchParams].every(([column, filter]) => !filter.startsWith('eq.') || filter === `eq.${row[column]}`),
+      [...url.searchParams].every(([column, filter]) =>
+        filter.startsWith('match.') ? new RegExp(filter.slice(6)).test(String(row[column])) : !filter.startsWith('eq.') || filter === `eq.${row[column]}`,
+      ),
     );
     const after = url.searchParams.get('id');
     if (after?.startsWith('gt.')) {
