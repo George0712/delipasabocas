@@ -69,6 +69,8 @@ export class Base {
   network: ('ok' | 'lost' | 'lost-answer' | { error: string })[] = [];
   /** Sin señal: tampoco llegan las lecturas. */
   offline = false;
+  /** Tope de filas por respuesta, como el del servidor. */
+  maxRows = Infinity;
   /** Columnas que mandó cada escritura. */
   readonly writes: string[][] = [];
 
@@ -101,6 +103,14 @@ export class Base {
     let rows = table.filter((row) =>
       [...url.searchParams].every(([column, filter]) => !filter.startsWith('eq.') || filter === `eq.${row[column]}`),
     );
+    const after = url.searchParams.get('id');
+    if (after?.startsWith('gt.')) {
+      rows = rows.filter((row) => String(row['id']) > after.slice(3));
+    }
+    if (url.searchParams.get('order')?.startsWith('id')) {
+      rows = [...rows].sort((a, b) => (String(a['id']) < String(b['id']) ? -1 : 1));
+    }
+    rows = rows.slice(0, Math.min(Number(url.searchParams.get('limit') ?? Infinity), this.maxRows));
     if (method !== 'GET') {
       const change = JSON.parse(String(init?.body)) as Row;
       this.writes.push(Object.keys(change).sort());

@@ -29,3 +29,8 @@ yarn-error.log*
 # Servidor local de funciones de Netlify (netlify functions:serve)
 .netlify/*
 !.netlify/state.json
+
+# Copias del panel: tienen datos de clientes
+delisana-copia-*.json
+delisana-ventas-*.csv
+restaurar.sql

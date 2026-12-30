@@ -626,3 +626,16 @@ Siempre priorizar:
 # Meta Final
 
 Construir una plataforma que permita recibir pedidos de manera rápida, sencilla y profesional, mejorando el proceso actual de ventas por WhatsApp y preparando el negocio para crecer de forma organizada.
+
+## Copia de seguridad
+
+En el panel, **Ajustes → Copia y ventas** guarda un archivo con pedidos, pagos, productos, campañas, cupones y ajustes (las fotos no van dentro). Para devolverlo a la base:
+
+```bash
+node scripts/restaurar-copia.mjs delisana-copia-2027-01-15.json > restaurar.sql
+```
+
+`restaurar.sql` se corre en el SQL Editor de Supabase, sobre una base que ya tenga `schema.sql` y las migraciones. Solo agrega lo que falta y no manda avisos; los ajustes vuelven a los de la copia. El archivo tiene datos de clientes: no se sube al repositorio.
+
+- **En una base recién creada**, borra antes los productos de ejemplo que trae `schema.sql` (`delete from products;`): si no, quedan repetidos con los de la copia.
+- **Si ya hay un pedido con el mismo número y otro id**, se detiene sin cambiar nada.
