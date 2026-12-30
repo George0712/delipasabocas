@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { Campaign, campaignOrders, campaignsOverlap, campaignStatus, findActiveOverlap } from '../src/app/core/models/campaign.model';
 import { calculateFryCost } from '../src/app/core/models/frying.model';
 import { nequiQrMatches, paymentAccount } from '../src/app/core/models/payment-account.model';
-import { inferUnits } from '../src/app/core/models/product.model';
+import { inferUnits, Product, shortDescription } from '../src/app/core/models/product.model';
 import {
   addDaysIso,
   businessTodayIso,
@@ -123,4 +123,9 @@ test('una cuenta sin configurar, o con los datos de ejemplo, no se ofrece para p
     assert.equal(paymentAccount({ ...settings, bancolombiaAccount }, 'bancolombia'), null, bancolombiaAccount);
   }
   assert.equal(paymentAccount({ ...settings, nequi: '3009999999' }, 'nequi'), null);
+});
+
+test('«Tu pedido» distingue dos bandejas con el mismo nombre por lo que traen', () => {
+  const detail = (description?: string) => shortDescription({ name: 'Bandeja 25', description } as Product);
+  assert.deepEqual([detail('Deditos de queso'), detail('Queso costeño · tamaño grande'), detail()], ['Deditos de queso', 'Queso costeño', '']);
 });

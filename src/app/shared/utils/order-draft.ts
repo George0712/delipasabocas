@@ -22,6 +22,8 @@ export interface OrderDraft {
     unknown: boolean;
     point: { lat: number; lng: number } | null;
     town: string;
+    /** Dirección con la que se calculó. */
+    address?: string | null;
   };
   coupon: AppliedCoupon | null;
   /** Envío del que no se sabe si quedó guardado: sin él se podría duplicar. */

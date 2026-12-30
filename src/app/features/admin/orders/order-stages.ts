@@ -25,6 +25,8 @@ export interface OrderGroup {
   label: string;
   late: boolean;
   views: OrderView[];
+  /** Día de entrega (YYYY-MM-DD), si todos se pueden pasar a cocina de una vez. */
+  day?: string;
   /** Cuántos hay, si no caben todos en `views`. */
   total?: number;
 }

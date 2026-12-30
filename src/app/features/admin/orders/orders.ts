@@ -21,7 +21,7 @@ import { BusinessSettingsService } from '../../../core/services/business-setting
 import { DeliveryChange, MissingMigrationError, OrderChangedError } from '../../../core/services/order.service';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
-import { formatCop, formatShortDate } from '../../../shared/utils/format';
+import { formatCop, formatFriendlyDate, formatShortDate } from '../../../shared/utils/format';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
@@ -31,6 +31,7 @@ import {
   dayGroupLabel,
   deliveryChangeMessage,
   endSentence,
+  isDueOn,
   itemsLine,
   nationalPhone,
   OrderView,
@@ -41,6 +42,7 @@ import {
   toOrderView,
   whatsappLink,
 } from '../shared/order-view';
+import { KitchenMoveSheet } from './kitchen-move-sheet';
 import { OrderDeliverySheet } from './order-delivery-sheet';
 import { groupByStage, historyOf, matchingOrders, OrderGroup, searchText, TabDef, TabKey, TABS } from './order-stages';
 
@@ -56,6 +58,21 @@ interface Toast {
   undo?: () => void;
 }
 
+/** Qué decir cuando un pago no quedó confirmado desde aquí, o no se sabe. */
+function unconfirmedPayment(outcome: 'changed' | 'failed' | 'unknown', number: string): Pick<Toast, 'title' | 'text'> {
+  switch (outcome) {
+    case 'changed':
+      return { title: `El pedido #${number} ya había cambiado`, text: 'Ya cargamos su estado actual.' };
+    case 'failed':
+      return { title: 'El pago no quedó confirmado', text: 'Revisa la conexión e inténtalo de nuevo.' };
+    case 'unknown':
+      return {
+        title: 'No sabemos si el pago quedó confirmado',
+        text: 'Se perdió la conexión. Cuando vuelva, si sigue aquí, desliza otra vez: no se confirma dos veces.',
+      };
+  }
+}
+
 /**
  * Pedidos por etapa del flujo: verificar pago → preparar → cocina →
  * en camino → entregado. La tarjeta trae lo esencial y el siguiente paso,
@@ -65,7 +82,7 @@ interface Toast {
 @Component({
   selector: 'app-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, OrderDeliverySheet],
+  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, KitchenMoveSheet, OrderDeliverySheet],
   template: `
     <adm-bar heading="Pedidos" />
 
@@ -84,7 +101,13 @@ interface Toast {
     </label>
 
     <!-- La búsqueda mira todas las pestañas: mientras se busca no hay una elegida. -->
-    @if (!searching()) {
+    @if (day(); as iso) {
+      <div class="adm-filters">
+        <button type="button" class="adm-filter adm-filter-on !h-11" [attr.aria-label]="'Quitar ' + dayLabel(iso)" (click)="showAll()">
+          {{ dayLabel(iso) }} <adm-icon name="close" class="!h-4 !w-4" />
+        </button>
+      </div>
+    } @else if (!searching()) {
       <div class="adm-filters" role="tablist" aria-label="Etapas del pedido">
         @for (tab of tabs; track tab.key) {
           <button
@@ -121,6 +144,8 @@ interface Toast {
         <p class="adm-empty-text">{{ emptyText() }}</p>
         @if (searching()) {
           <button type="button" class="adm-btn" (click)="setQuery('')">Limpiar búsqueda</button>
+        } @else if (day()) {
+          <button type="button" class="adm-btn" (click)="showAll()">Ver todos los pedidos</button>
         }
       </div>
     } @else {
@@ -132,27 +157,53 @@ interface Toast {
               <span class="adm-section-count">{{ group.total ?? group.views.length }}</span>
             </div>
           }
+          @if (group.day; as iso) {
+            <div class="adm-group mb-3">
+              <button type="button" class="adm-cell adm-cell-icon" (click)="moving.set(iso)">
+                <span class="adm-glyph adm-tone-accent"><adm-icon name="flame" /></span>
+                <span class="adm-cell-main font-semibold">Pasar los {{ group.views.length }} a cocina</span>
+                <adm-icon name="chevron" class="adm-chevron" />
+              </button>
+            </div>
+          }
           <div class="adm-orders adm-rise">
             @for (view of group.views; track view.order.id) {
               <article class="adm-group adm-oc" [attr.id]="'pedido-' + view.number">
                 <button type="button" class="adm-oc-open adm-press" [attr.aria-label]="'Ver el pedido de ' + view.order.customerName" (click)="openId.set(view.order.id ?? null)">
                   <span class="adm-oc-row">
-                    <span class="adm-oc-name adm-ellipsis">{{ view.order.customerName }}</span>
-                    @if (view.active || searching()) {
+                    <span class="adm-oc-name" [class.adm-ellipsis]="!verifying()">{{ view.order.customerName }}</span>
+                    @if (verifying()) {
+                      <span class="adm-oc-amount">{{ view.order.total | cop }}</span>
+                    } @else if (view.active || searching()) {
                       <span class="adm-oc-time" [class.adm-when-late]="view.urgency === 'late'">{{ timeLine(view) }}</span>
                     }
                     <adm-icon name="chevron" class="adm-chevron" />
                   </span>
-                  <span class="adm-oc-line">
-                    <span class="adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
-                    · #{{ view.number }}
-                  </span>
-                  @if (view.prepSummary) {
-                    <span class="mt-1.5 text-[15px] leading-snug">{{ view.prepSummary }}</span>
-                  }
-                  <span class="adm-oc-line">{{ itemsLine(view) }}</span>
-                  @if (view.order.notes) {
-                    <span class="adm-oc-line adm-oc-note">«{{ view.order.notes }}»</span>
+                  @if (verifying()) {
+                    <!-- Lo que se compara con el comprobante; el resto está al abrir el pedido. -->
+                    <span class="adm-oc-line first-letter:uppercase">{{ view.paymentLabel }} · #{{ view.number }}</span>
+                    <span class="adm-oc-line">
+                      @if (!view.active) {
+                        <!-- Otro teléfono lo cerró mientras se confirmaba aquí: sale un momento, hasta el aviso. -->
+                        <span class="adm-state align-top" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                      } @else if (view.paid) {
+                        <span class="adm-state align-top adm-tone-success">Pago confirmado</span>
+                      } @else {
+                        Pedido hecho {{ view.received }}
+                      }
+                    </span>
+                  } @else {
+                    <span class="adm-oc-line">
+                      <span class="adm-state" [class]="'adm-tone-' + tones[view.order.status]">{{ statusLabels[view.order.status] }}</span>
+                      · #{{ view.number }}
+                    </span>
+                    @if (view.prepSummary) {
+                      <span class="mt-1.5 text-[15px] leading-snug">{{ view.prepSummary }}</span>
+                    }
+                    <span class="adm-oc-line">{{ itemsLine(view) }}</span>
+                    @if (view.order.notes) {
+                      <span class="adm-oc-line adm-oc-note">«{{ view.order.notes }}»</span>
+                    }
                   }
                   @if (view.active && view.shippingToConfirm || view.balance !== 0 || view.refund > 0) {
                     <span class="adm-oc-tags">
@@ -169,18 +220,30 @@ interface Toast {
                     </span>
                   }
                 </button>
-                <div class="adm-oc-pay">
-                  <p class="adm-oc-total">
-                    {{ view.order.total | cop }}
-                    <small>{{ paymentLine(view) }}</small>
-                  </p>
-                  <a class="adm-quick" [href]="view.telHref" [attr.aria-label]="'Llamar a ' + view.firstName"><adm-icon name="phone" /></a>
-                  <a class="adm-quick" [href]="view.whatsappHref" target="_blank" rel="noopener" [attr.aria-label]="'Escribir a ' + view.firstName + ' por WhatsApp'">
+                @if (!verifying()) {
+                  <div class="adm-oc-pay">
+                    <p class="adm-oc-total">
+                      {{ view.order.total | cop }}
+                      <small>{{ paymentLine(view) }}</small>
+                    </p>
+                    <a class="adm-quick" [href]="view.telHref" [attr.aria-label]="'Llamar a ' + view.firstName"><adm-icon name="phone" /></a>
+                    <a class="adm-quick" [href]="view.whatsappHref" target="_blank" rel="noopener" [attr.aria-label]="'Escribir a ' + view.firstName + ' por WhatsApp'">
+                      <adm-icon name="whatsapp" />
+                    </a>
+                  </div>
+                } @else if (!view.paid) {
+                  <a class="adm-quick adm-oc-ask" [href]="view.whatsappHref" target="_blank" rel="noopener" [attr.aria-label]="'Escribir a ' + view.firstName + ' por WhatsApp'">
                     <adm-icon name="whatsapp" />
                   </a>
-                </div>
-                @if (view.active) {
-                  <app-status-slider class="adm-oc-slide" [status]="view.order.status" [disabled]="busyId() === view.order.id" (advance)="advance(view, $event)" />
+                }
+                @if (justConfirmed(view); as before) {
+                  <!-- Ocupa lo mismo que el deslizador: la lista no se mueve. -->
+                  <div class="adm-oc-slide adm-oc-done">
+                    <button type="button" class="adm-btn" [disabled]="isBusy(view)" (click)="undoStatus(before, 'payment_validated')">Deshacer</button>
+                    <a class="adm-btn" [href]="view.whatsappHref" target="_blank" rel="noopener"><adm-icon name="whatsapp" /> Avisar al cliente</a>
+                  </div>
+                } @else if (view.active || verifying()) {
+                  <app-status-slider class="adm-oc-slide" [status]="verifying() ? 'pending_payment' : view.order.status" [disabled]="isBusy(view)" (advance)="advance(view, $event)" />
                 }
               </article>
             }
@@ -189,18 +252,25 @@ interface Toast {
       }
     }
 
+    <span class="sr-only" aria-live="polite">{{ confirmedNotice() }}</span>
+
     @if (hiddenHistory() > 0) {
       <div class="mt-5 flex justify-center">
         <button type="button" class="adm-btn" (click)="historyLimit.set(historyLimit() + historyPage)">
           Ver {{ hiddenHistory() > historyPage ? historyPage : hiddenHistory() }} más
         </button>
       </div>
-    } @else if ((searching() || activeTab() === 'historial') && store.hasMoreHistory()) {
+    } @else if ((searching() || !day() && activeTab() === 'historial') && store.hasMoreHistory()) {
       <div class="mt-5 flex justify-center">
         <button type="button" class="adm-btn" [disabled]="loadingMore()" (click)="loadMoreHistory()">
           {{ loadingMore() ? 'Cargando…' : searching() ? 'Buscar en pedidos anteriores' : 'Ver pedidos anteriores' }}
         </button>
       </div>
+    }
+
+    <!-- Va antes que el pedido: si se abre uno desde una notificación, debe quedar encima. -->
+    @if (moving(); as iso) {
+      <app-kitchen-move-sheet [day]="iso" (undone)="showKitchenUndone($event)" (closed)="moving.set(null)" />
     }
 
     @if (opened(); as view) {
@@ -347,7 +417,7 @@ interface Toast {
             <button type="button" class="adm-cell adm-cell-center adm-cell-danger" (click)="switchTo(cancelling, view)">Cancelar pedido</button>
           </div>
           <div class="adm-detail-foot">
-            <app-status-slider [status]="view.order.status" [disabled]="busyId() === view.order.id" (advance)="advance(view, $event); detail.dismiss()" />
+            <app-status-slider [status]="view.order.status" [disabled]="isBusy(view)" (advance)="advance(view, $event); detail.dismiss()" />
           </div>
         }
       </adm-sheet>
@@ -368,7 +438,7 @@ interface Toast {
             <button
               type="button"
               class="adm-btn adm-btn-large adm-btn-danger"
-              [disabled]="busyId() === view.order.id"
+              [disabled]="isBusy(view)"
               (click)="confirmCancel(view); cancelSheet.dismiss()"
             >
               Cancelar pedido
@@ -382,7 +452,7 @@ interface Toast {
     @if (editing(); as view) {
       <app-order-delivery-sheet
         [view]="view"
-        [saving]="busyId() === view.order.id"
+        [saving]="isBusy(view)"
         (save)="saveDelivery(view, $event)"
         (closed)="onClosed(editing)"
       />
@@ -399,7 +469,7 @@ interface Toast {
             <button
               type="button"
               class="adm-btn adm-btn-large adm-btn-primary"
-              [disabled]="busyId() === view.order.id"
+              [disabled]="isBusy(view)"
               (click)="settle(view); settleSheet.dismiss()"
             >
               {{ view.balance > 0 ? 'Sí, ya lo recibí' : 'Sí, ya lo devolví' }}
@@ -456,7 +526,8 @@ export class Orders {
   readonly query = signal(this.lastUrlQuery);
 
   readonly historyLimit = signal(HISTORY_PAGE);
-  readonly busyId = signal<string | null>(null);
+  /** Pedidos con un cambio en curso: se pueden confirmar pagos seguidos sin esperar. */
+  private readonly busy = signal<ReadonlySet<string>>(new Set());
   /** Pedido abierto en su hoja (también desde una notificación). */
   readonly openId = signal<string | null>(null);
   readonly cancelling = signal<OrderView | null>(null);
@@ -464,6 +535,8 @@ export class Orders {
   readonly editing = signal<OrderView | null>(null);
   /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
   readonly settling = signal<OrderView | null>(null);
+  /** Día cuyos pedidos confirmados se van a pasar a cocina. */
+  readonly moving = signal<string | null>(null);
   private readonly injector = inject(Injector);
   private readonly detailSheet = viewChild<AdmSheet>('detail');
   private readonly cancelSheet = viewChild<AdmSheet>('cancelSheet');
@@ -477,6 +550,12 @@ export class Orders {
   private focusRetried = false;
   private focusSearching = false;
   readonly loadingMore = signal(false);
+  /**
+   * Pagos confirmados en «Verificar pago», como estaban antes. Siguen en su sitio
+   * hasta salir de la pestaña, cada uno con su «Deshacer» y su aviso al cliente.
+   */
+  private readonly confirmed = signal<ReadonlyMap<string, OrderView>>(new Map());
+  readonly confirmedNotice = signal('');
 
   private readonly views = computed(() => {
     const today = todayIso();
@@ -491,14 +570,28 @@ export class Orders {
 
   private readonly searched = computed(() => searchText(this.query()));
   readonly searching = computed(() => this.searched() !== '');
+  /** ?dia=2027-01-01 (desde un día cerrado de Ajustes): solo lo que hay que atender para ese día. */
+  readonly day = computed(() => {
+    const iso = this.params().get('dia') ?? '';
+    return !this.searching() && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '';
+  });
 
-  /** Lo que se ve: la pestaña abierta o, al buscar, los resultados de todas. */
+  /** Se están revisando comprobantes uno tras otro. */
+  readonly verifying = computed(() => this.activeTab() === 'verificar' && !this.searching() && !this.day());
+
+  /** Lo que se ve: la pestaña abierta o, al buscar o ver un día, los resultados de todas. */
   private readonly shown = computed(() => {
     if (this.searching()) {
       return matchingOrders(this.views(), this.searched());
     }
+    const day = this.day();
+    if (day) {
+      return this.views().filter((v) => isDueOn(v.order, day));
+    }
     const tab = TABS.find((t) => t.key === this.activeTab()) ?? TABS[0];
-    return this.views().filter((v) => tab.statuses.includes(v.order.status));
+    // Al revisar pagos, la tarjeta no salta bajo el dedo: ni confirmada, ni si la lista cambia antes de saberlo.
+    const stays = (v: OrderView) => this.verifying() && (this.isBusy(v) || !!this.justConfirmed(v));
+    return this.views().filter((v) => tab.statuses.includes(v.order.status) || stays(v));
   });
   private readonly history = computed(() => historyOf(this.shown()));
 
@@ -506,7 +599,7 @@ export class Orders {
 
   readonly groups = computed<OrderGroup[]>(() => {
     const list = this.shown();
-    if (this.searching()) {
+    if (this.searching() || this.day()) {
       return groupByStage(list, this.historyLimit());
     }
     if (this.activeTab() === 'historial') {
@@ -526,12 +619,24 @@ export class Orders {
         groups.push({ key: label, label, late: label === 'Atrasados', views: [view] });
       }
     }
+    if (this.verifying()) {
+      return groups.map((group) => ({ ...group, total: group.views.filter((v) => !v.paid).length }));
+    }
+    if (this.activeTab() === 'preparar') {
+      // Con uno basta deslizar. Los atrasados son de varios días: se miran uno por uno.
+      return groups.map((group) =>
+        group.late || group.views.length < 2 || !group.views[0].dateIso ? group : { ...group, day: group.views[0].dateIso },
+      );
+    }
     return groups;
   });
 
   readonly emptyTitle = computed(() => {
     if (this.searching()) {
       return 'Sin resultados';
+    }
+    if (this.day()) {
+      return 'Nada por atender ese día';
     }
     switch (this.activeTab()) {
       case 'verificar':
@@ -552,9 +657,11 @@ export class Orders {
   readonly emptyText = computed(() =>
     this.searching()
       ? `Ningún pedido coincide con “${this.query().trim()}”${this.store.hasMoreHistory() ? ' entre los más recientes' : ''}.`
-      : this.activeTab() === 'historial'
-        ? 'Aquí quedan los pedidos entregados y cancelados.'
-        : 'Cuando llegue un pedido sonará una alerta y aparecerá aquí.',
+      : this.day()
+        ? 'Sus pedidos ya se entregaron, se cancelaron o cambiaron de fecha.'
+        : this.activeTab() === 'historial'
+          ? 'Aquí quedan los pedidos entregados y cancelados.'
+          : 'Cuando llegue un pedido sonará una alerta y aparecerá aquí.',
   );
 
   constructor() {
@@ -568,6 +675,11 @@ export class Orders {
       if (fromUrl !== this.lastUrlQuery) {
         this.lastUrlQuery = fromUrl;
         this.query.set(fromUrl);
+      }
+    });
+    effect(() => {
+      if (this.activeTab() !== 'verificar') {
+        this.confirmed.set(new Map());
       }
     });
     // El pedido abierto ya no existe: su hoja se quitó sin cerrarse.
@@ -605,7 +717,17 @@ export class Orders {
     this.historyLimit.set(HISTORY_PAGE);
     this.query.set(value);
     this.lastUrlQuery = value.trim() ? value : '';
-    this.updateParams({ q: value.trim() ? value : null });
+    this.updateParams({ q: value.trim() ? value : null, dia: null });
+  }
+
+  /** «Entrega: viernes 1 de enero». */
+  dayLabel(iso: string): string {
+    const day = formatFriendlyDate(iso);
+    return `Entrega: ${day.charAt(0).toLowerCase()}${day.slice(1)}`;
+  }
+
+  showAll(): void {
+    this.updateParams({ dia: null });
   }
 
   readonly itemsLine = itemsLine;
@@ -667,6 +789,11 @@ export class Orders {
     }
   }
 
+  /** El pedido como estaba, si su pago se confirmó en esta visita a la pestaña y nadie lo ha movido después. */
+  justConfirmed(view: OrderView): OrderView | null {
+    return view.order.status === 'payment_validated' ? (this.confirmed().get(view.order.id ?? '') ?? null) : null;
+  }
+
   async advance(view: OrderView, next: OrderStatus): Promise<void> {
     await this.changeStatus(view, next);
   }
@@ -711,10 +838,10 @@ export class Orders {
 
   /** Guarda un cambio del pedido bloqueando la tarjeta y explica el error si falla. */
   private async write(view: OrderView, action: () => Promise<void>, done: () => void): Promise<void> {
-    if (!view.order.id || this.busyId()) {
+    if (!view.order.id || this.isBusy(view)) {
       return;
     }
-    this.busyId.set(view.order.id);
+    this.hold(view.order.id);
     try {
       await action();
       done();
@@ -746,24 +873,40 @@ export class Orders {
   }
 
   private async changeStatus(view: OrderView, status: OrderStatus): Promise<void> {
+    const id = view.order.id;
     // Un segundo toque mientras se guarda no repite el cambio.
-    if (!view.order.id || this.busyId() === view.order.id) {
+    if (!id || this.isBusy(view)) {
       return;
     }
-    this.busyId.set(view.order.id);
+    this.hold(id);
     try {
-      await this.store.setStatus(view.order, status);
+      if (status === 'payment_validated') {
+        const outcome = await this.store.confirmPayment(view.order);
+        if (outcome !== 'done') {
+          this.showToast({ ...unconfirmedPayment(outcome, view.number), whatsappHref: null, error: true });
+          return;
+        }
+      } else {
+        await this.store.setStatus(view.order, status);
+      }
       const updated: Order = { ...view.order, status };
       const fresh = toOrderView(updated, todayIso(), this.settings.payments());
       const message = customerMessage(fresh, status, updated.total);
       // Cancelar ya se confirmó en su hoja y no se reactiva: no lleva «Deshacer».
       const undoable = status !== 'cancelled';
-      this.showToast({
-        title: undoable ? `Marcado como ${ORDER_STATUS_LABELS[status]}` : ORDER_STATUS_LABELS[status],
-        text: undoable ? view.order.customerName : `¿Le avisas a ${view.firstName || 'el cliente'}?`,
-        whatsappHref: whatsappLink(nationalPhone(updated.customerPhone), message),
-        undo: undoable ? () => void this.undoStatus(view, status) : undefined,
-      });
+      if (status === 'payment_validated' && this.verifying()) {
+        // Lo dice su tarjeta: un aviso flotante taparía el siguiente comprobante y se perdería al confirmarlo.
+        this.confirmed.update((map) => new Map(map).set(id, view));
+        this.confirmedNotice.set(`Pago de ${view.order.customerName} confirmado`);
+        this.dismissToast();
+      } else {
+        this.showToast({
+          title: undoable ? `Marcado como ${ORDER_STATUS_LABELS[status]}` : ORDER_STATUS_LABELS[status],
+          text: undoable ? view.order.customerName : `¿Le avisas a ${view.firstName || 'el cliente'}?`,
+          whatsappHref: whatsappLink(nationalPhone(updated.customerPhone), message),
+          undo: undoable ? () => void this.undoStatus(view, status) : undefined,
+        });
+      }
       if ('vibrate' in navigator) {
         navigator.vibrate(30);
       }
@@ -779,19 +922,20 @@ export class Orders {
         error: true,
       });
     } finally {
-      this.release(view.order.id);
+      this.release(id);
     }
   }
 
   /** Devuelve el pedido a como estaba antes de marcarlo como `applied`. */
-  private async undoStatus(view: OrderView, applied: OrderStatus): Promise<void> {
-    if (!view.order.id || this.busyId() === view.order.id) {
+  async undoStatus(view: OrderView, applied: OrderStatus): Promise<void> {
+    if (!view.order.id || this.isBusy(view)) {
       return;
     }
     this.dismissToast();
-    this.busyId.set(view.order.id);
+    this.hold(view.order.id);
     try {
       await this.store.undoStatus(view.order, applied);
+      this.confirmed.update((map) => new Map([...map].filter(([id]) => id !== view.order.id)));
       this.showToast({
         title: 'Cambio deshecho',
         text: `${view.order.customerName} vuelve a «${ORDER_STATUS_LABELS[view.order.status]}».`,
@@ -814,11 +958,24 @@ export class Orders {
     }
   }
 
-  /** Termina de guardar un pedido; si mientras tanto se movió otro, ese sigue bloqueado. */
+  showKitchenUndone(count: number): void {
+    this.showToast({
+      title: 'Cambio deshecho',
+      text: count === 1 ? 'El pedido vuelve a «Por preparar».' : `Los ${count} pedidos vuelven a «Por preparar».`,
+      whatsappHref: null,
+    });
+  }
+
+  isBusy(view: OrderView): boolean {
+    return this.busy().has(view.order.id ?? '');
+  }
+
+  private hold(id: string): void {
+    this.busy.update((ids) => new Set(ids).add(id));
+  }
+
   private release(id: string): void {
-    if (this.busyId() === id) {
-      this.busyId.set(null);
-    }
+    this.busy.update((ids) => new Set([...ids].filter((other) => other !== id)));
   }
 
   private showToast(toast: Omit<Toast, 'id'>): void {
@@ -902,7 +1059,7 @@ export class Orders {
 
     this.query.set('');
     this.lastUrlQuery = '';
-    this.updateParams({ pedido: null, q: null, ver: tab === 'activos' ? null : tab });
+    this.updateParams({ pedido: null, q: null, dia: null, ver: tab === 'activos' ? null : tab });
 
     // Espera a que la pestaña pinte la tarjeta, la centra y abre el pedido.
     setTimeout(() => {

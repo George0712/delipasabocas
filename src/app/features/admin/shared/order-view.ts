@@ -105,6 +105,11 @@ export function isActiveStatus(status: OrderStatus): boolean {
   return status !== 'delivered' && status !== 'cancelled';
 }
 
+/** ¿Hay que atenderlo para ese día (YYYY-MM-DD)? Lo entregado y lo cancelado no cuenta. */
+export function isDueOn(order: Order, iso: string): boolean {
+  return isActiveStatus(order.status) && !!order.deliveryDate?.startsWith(iso);
+}
+
 export function nextStatusOf(status: OrderStatus): OrderStatus | null {
   const idx = ORDER_STATUS_FLOW.indexOf(status);
   return idx === -1 || idx >= ORDER_STATUS_FLOW.length - 1 ? null : ORDER_STATUS_FLOW[idx + 1];

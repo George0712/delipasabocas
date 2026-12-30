@@ -51,6 +51,9 @@ export interface ConfirmedOrder {
   paymentMethod: PaymentMethod;
   /** Para saludar por el nombre en la confirmación. */
   customerName?: string;
+  /** Recién pedido, para que revise qué pidió y a dónde. Solo en memoria: no queda en el celular. */
+  address?: string;
+  items?: OrderItem[];
   /** Se guardó en un envío anterior con otro total que el que se veía al reenviar. */
   totalDiffers?: boolean;
   /** Ya estaba guardado de un envío anterior a los últimos cambios del cliente. */
@@ -93,7 +96,7 @@ function chargesTheSame(a: Order, b: Order): boolean {
 
 /**
  * Mantiene el estado del pedido en curso mientras el cliente avanza por
- * los pasos del flujo (catálogo → entrega → pago → confirmación).
+ * los pasos del flujo (catálogo → entrega y pago → confirmación).
  * Es estado de UI, no toca la base de datos. Cada cambio se guarda en la
  * pestaña: si el celular recarga la página, el pedido sigue ahí. Lo elegido
  * del menú, además, sobrevive a cerrarla (ver `SavedCart`).
@@ -110,6 +113,7 @@ export class OrderStateService {
   private readonly _shippingUnknown = signal(false);
   private readonly _shippingPoint = signal<{ lat: number; lng: number } | null>(null);
   private readonly _shippingTown = signal('');
+  private readonly _shippingAddress = signal<string | null>(null);
   private readonly _confirmedOrder = signal<ConfirmedOrder | null>(null);
   private readonly _coupon = signal<AppliedCoupon | null>(null);
   /** Pedido enviado del que todavía no se sabe si quedó guardado. */
@@ -133,6 +137,8 @@ export class OrderStateService {
   readonly shippingUnknown = this._shippingUnknown.asReadonly();
   readonly shippingPoint = this._shippingPoint.asReadonly();
   readonly shippingTown = this._shippingTown.asReadonly();
+  /** Dirección con la que se calculó el domicilio; `null` mientras se calcula. */
+  readonly shippingAddress = this._shippingAddress.asReadonly();
   readonly confirmedOrder = this._confirmedOrder.asReadonly();
   readonly coupon = this._coupon.asReadonly();
   readonly cart = this._cart.asReadonly();
@@ -198,6 +204,7 @@ export class OrderStateService {
     this._shippingUnknown.set(saved.shipping.unknown);
     this._shippingPoint.set(saved.shipping.point);
     this._shippingTown.set(saved.shipping.town);
+    this._shippingAddress.set(saved.shipping.address ?? null);
     this._coupon.set(saved.coupon);
     this.attempt = saved.attempt;
     this.names = saved.names ?? {};
@@ -218,6 +225,7 @@ export class OrderStateService {
         unknown: this._shippingUnknown(),
         point: this._shippingPoint(),
         town: this._shippingTown(),
+        address: this._shippingAddress(),
       },
       coupon: this._coupon(),
       attempt: this.attempt,
@@ -291,18 +299,28 @@ export class OrderStateService {
     this.save();
   }
 
-  setShipping(quote: Pick<ShippingQuote, 'cost' | 'label'> & Partial<ShippingQuote>): void {
+  /** Empieza a calcularse: el valor que había ya no sirve para confirmar. */
+  startShippingQuote(): void {
+    this._shippingAddress.set(null);
+    this.save();
+  }
+
+  /** `address`: la que se cotizó. Sin ella, es la misma de antes con otra tarifa. */
+  setShipping(quote: Pick<ShippingQuote, 'cost' | 'label'> & Partial<ShippingQuote>, address?: string): void {
     this._shippingUnknown.set(quote.zone === 'unknown');
     this._shippingCost.set(Math.max(0, quote.cost));
     this._shippingLabel.set(quote.label);
     this._shippingPoint.set(quote.point ?? null);
     this._shippingTown.set(quote.town ?? '');
+    if (address !== undefined) {
+      this._shippingAddress.set(address);
+    }
     this.save();
   }
 
   /** No se pudo estimar: se cobra en 0 y el negocio lo confirma por WhatsApp. */
-  setShippingUnknown(): void {
-    this.setShipping({ cost: 0, label: 'No se pudo estimar el domicilio', zone: 'unknown' });
+  setShippingUnknown(address?: string): void {
+    this.setShipping({ cost: 0, label: 'No se pudo estimar el domicilio', zone: 'unknown' }, address);
   }
 
   setCoupon(coupon: AppliedCoupon | null): void {
@@ -326,7 +344,7 @@ export class OrderStateService {
   }
 
   /**
-   * Envío en curso, aunque el cliente haya salido de la pantalla de pago:
+   * Envío en curso, aunque el cliente haya salido de «Entrega»:
    * nunca hay dos a la vez. Termina con el mensaje de error, si lo hubo.
    */
   sending: Promise<string | null> | null = null;
@@ -422,6 +440,7 @@ export class OrderStateService {
     this._shippingLabel.set('Según dirección');
     this._shippingPoint.set(null);
     this._shippingTown.set('');
+    this._shippingAddress.set(null);
     this._coupon.set(null);
     this.attempt = null;
     forgetOrderDraft();

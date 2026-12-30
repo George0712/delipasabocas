@@ -65,10 +65,21 @@ export function stockPhotoFor(product: Product): string {
   return pool[stableIndex(product.id || product.name, pool.length)];
 }
 
+/** Hasta este ancho (en px de pantalla) basta la versión pequeña de una foto propia. */
+const SMALL_WIDTH = 300;
+
+/**
+ * Las fotos subidas desde el panel se guardan en dos tamaños: «…-g.webp» y
+ * «…-p.webp». Las de antes solo tienen uno y quedan como están.
+ */
+export function smallPhotoUrl(url: string): string {
+  return url.replace(/([0-9a-f]{12})-g(\.(?:webp|jpg))$/, '$1-p$2');
+}
+
 /** URL lista para <img>: la foto del admin o la de stock al tamaño pedido. */
 export function productPhotoUrl(product: Product, width: number, height?: number): string {
   if (product.imageUrl) {
-    return product.imageUrl;
+    return width <= SMALL_WIDTH ? smallPhotoUrl(product.imageUrl) : product.imageUrl;
   }
   if (product.category === 'breakfast') {
     return width <= 480 ? OWN_PHOTOS.deditosCrudos.small : OWN_PHOTOS.deditosCrudos.large;

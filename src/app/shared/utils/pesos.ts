@@ -37,3 +37,14 @@ export function typedPesos(input: HTMLInputElement): number | null {
   }
   return value;
 }
+
+/** Por qué conviene confirmar este precio antes de publicarlo, o `null` si es normal. */
+export function priceDoubt(price: number, before: number | null): string | null {
+  if (price === before) {
+    return null;
+  }
+  if (before && Math.abs(price - before) > before / 2) {
+    return `Antes costaba ${formatCop(before)}.`;
+  }
+  return price < 1000 ? 'Es menos de $ 1.000.' : null;
+}

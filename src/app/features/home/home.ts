@@ -30,6 +30,7 @@ import {
   Product,
   PRODUCT_CATEGORIES,
   ProductCategoryMeta,
+  shortDescription,
 } from '../../core/models/product.model';
 import { BusinessSettingsService } from '../../core/services/business-settings.service';
 import { CartService } from '../../core/services/cart.service';
@@ -519,7 +520,7 @@ const HERO_VISIBLE_RATIO = 0.2;
                   <p class="app-line-name">{{ line.product.name }}</p>
                   <!-- El precio por unidad solo aporta cuando hay más de una: con una, repite el total -->
                   <p class="app-line-meta">
-                    {{ line.product.category === 'breakfast' ? 'Desayuno' : 'Fiesta' }}@if (line.quantity > 1) { · {{ line.product.price | cop }} c/u }
+                    {{ detailOf(line.product) }}@if (line.quantity > 1) { · {{ line.product.price | cop }} c/u }
                   </p>
                   <div class="app-qty" role="group" [attr.aria-label]="'Cantidad de ' + line.product.name">
                     <button type="button" (click)="cart.decrement(line.product)" [attr.aria-label]="line.quantity === 1 ? 'Quitar ' + line.product.name : 'Quitar un ' + line.product.name">
@@ -766,6 +767,11 @@ export class Home implements OnInit {
 
   thumb(product: Product): string {
     return productPhotoUrl(product, 120, 120);
+  }
+
+  /** Lo que trae; sin descripción, si es de desayuno o de fiesta. */
+  detailOf(product: Product): string {
+    return shortDescription(product) || (product.category === 'breakfast' ? 'Desayuno' : 'Fiesta');
   }
 
   private categoryMeta(id: ProductCategoryMeta['id']): ProductCategoryMeta {

@@ -49,6 +49,18 @@ test('si las dos cambian el precio, se elige cuál queda; guardar sin cambios no
   assert.equal(saved['price'], 27000);
 });
 
+test('un precio que cambia de más de la mitad se confirma antes de publicarlo', async () => {
+  const { base, saved, a } = await twoPhones();
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ price: 2500 });
+  answerWith('Cancelar');
+  await a.save();
+  assert.deepEqual([asked[0].title, base.writes.length], ['¿Vender en $\u00a02.500?', 0]);
+  answerWith('Sí, guardar');
+  await a.save();
+  assert.equal(saved['price'], 2500);
+});
+
 test('los avisos de fallo se entienden sin saber de la base de datos', async () => {
   const { base, a } = await twoPhones();
   a.openEdit(a.products()[0]);
@@ -170,6 +182,29 @@ test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni
   await campaigns.save();
   await campaigns.save();
   assert.equal(base.tables['campaigns'].length, 1);
+});
+
+test('la pregunta de eliminar dice qué producto es, aunque otro se llame igual', async () => {
+  const rows = ['Empanadas de pollo', 'Deditos de queso'].map((description, i) => ({ ...tray(), id: `p${i}`, description }));
+  const a = await openScreen(new Base({ products: rows, campaigns: [] }), ProductsAdmin);
+  a.openEdit(a.products()[1]);
+  answerWith('Cancelar');
+  await a.removeEditing();
+  assert.match(asked[0].text, /^Deditos de queso · 25 unidades · \$ 25\.000\./);
+  assert.equal(a.fullName(a.products()[0]), 'Bandeja 25, Empanadas de pollo');
+});
+
+test('con más de 12 productos se buscan por nombre o descripción, sin importar tildes ni mayúsculas', async () => {
+  const names = ['Empanadas de pollo', 'Deditos de queso', 'Jamón y queso'];
+  const rows = Array.from({ length: 13 }, (_, i) => ({ ...tray(), id: `p${i}`, description: names[i] ?? `Mixta ${i}` }));
+  const a = await openScreen(new Base({ products: rows, campaigns: [] }), ProductsAdmin);
+  assert.equal(a.canSearch(), true);
+  a.query.set(' JAMON ');
+  assert.deepEqual(a.filtered().map((p) => p.id), ['p2']);
+  a.query.set('bandeja queso');
+  assert.deepEqual(a.filtered().map((p) => p.id), ['p1', 'p2']);
+  const few = await openScreen(new Base({ products: rows.slice(1), campaigns: [] }), ProductsAdmin);
+  assert.equal(few.canSearch(), false);
 });
 
 test('«Guardar» dice qué falta, y cerrar con cambios pregunta antes', async () => {

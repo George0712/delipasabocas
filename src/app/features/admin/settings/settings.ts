@@ -14,6 +14,7 @@ import { ActivatedRoute, NavigationEnd, Router, RouterLink } from '@angular/rout
 import { environment } from '../../../../environments/environment';
 import { BusinessSettings, SettingsColumns, settingsColumns } from '../../../core/models/business-settings.model';
 import { calculateFryCost } from '../../../core/models/frying.model';
+import { Order } from '../../../core/models/order.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { nequiQrMatches } from '../../../core/models/payment-account.model';
 import { AdminPushService } from '../../../core/services/admin-push.service';
@@ -36,6 +37,7 @@ import { AdmIcon, AdmIconName } from '../shared/adm-icon';
 import { AdmMoney } from '../shared/adm-money';
 import { AdmPushCard } from '../shared/adm-push-card';
 import { AdmSpinner } from '../shared/adm-refresh';
+import { isDueOn } from '../shared/order-view';
 import { FieldText, ownChanges, sameValue } from '../shared/own-changes';
 
 type SectionId = 'contact' | 'payments' | 'shipping' | 'closed' | 'frying';
@@ -53,6 +55,16 @@ const THEMES: { value: AdminThemeChoice; label: string }[] = [
   { value: 'light', label: 'Clara' },
   { value: 'dark', label: 'Oscura' },
 ];
+
+/** Un día cerrado con los pedidos que ya tenía: el enlace abre los mismos que cuenta. */
+export function closedDayRow(iso: string, orders: Order[]) {
+  const due = orders.filter((order) => isDueOn(order, iso)).length;
+  return {
+    iso,
+    label: formatFriendlyDate(iso),
+    link: due > 0 ? { text: `${due === 1 ? 'Ver el pedido' : `Ver los ${due} pedidos`} de ese día`, params: { dia: iso } } : null,
+  };
+}
 
 const pesos = (value: unknown) => formatCop(Number(value));
 
@@ -253,12 +265,16 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
             <div class="adm-group">
               @for (day of closedDays(); track day.iso) {
                 <div class="adm-cell">
-                  <span class="adm-cell-main">
-                    <span class="adm-cell-title">{{ day.label }}</span>
-                    @if (day.orders) {
-                      <span class="adm-cell-sub">{{ day.orders === 1 ? 'Hay 1 pedido' : 'Hay ' + day.orders + ' pedidos' }} para ese día</span>
-                    }
-                  </span>
+                  @if (day.link; as link) {
+                    <a class="adm-cell-main -my-3 py-3" routerLink="/admin/pedidos" [queryParams]="link.params">
+                      <span class="adm-cell-title">{{ day.label }}</span>
+                      <span class="adm-cell-sub !text-[color:var(--adm-tint)]">{{ link.text }}</span>
+                    </a>
+                  } @else {
+                    <span class="adm-cell-main">
+                      <span class="adm-cell-title">{{ day.label }}</span>
+                    </span>
+                  }
                   <button type="button" class="adm-cell-danger -my-3 min-h-11 pl-3" [attr.aria-label]="'Quitar ' + day.label" (click)="openDay(day.iso)">Quitar</button>
                 </div>
               } @empty {
@@ -421,14 +437,7 @@ export class Settings implements OnInit {
   readonly pickedDay = signal('');
 
   private readonly closedDates = computed(() => upcomingClosedDates(this.formValue().closedDates ?? []));
-  readonly closedDays = computed(() => {
-    const active = this.orders.orders().filter((o) => o.status !== 'delivered' && o.status !== 'cancelled');
-    return this.closedDates().map((iso) => ({
-      iso,
-      label: formatFriendlyDate(iso),
-      orders: active.filter((o) => o.deliveryDate.startsWith(iso)).length,
-    }));
-  });
+  readonly closedDays = computed(() => this.closedDates().map((iso) => closedDayRow(iso, this.orders.orders())));
   readonly suggestedDays = computed(() =>
     this.closedDates().length < MAX_CLOSED_DATES
       ? nearbyHolidays(this.closedDates()).map((iso) => ({ iso, label: formatFriendlyDate(iso) }))

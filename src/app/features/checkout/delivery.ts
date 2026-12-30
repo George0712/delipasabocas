@@ -8,9 +8,11 @@ import {
   ElementRef,
   inject,
   Injector,
+  linkedSignal,
   OnInit,
   signal,
   untracked,
+  viewChild,
 } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import {
@@ -23,6 +25,7 @@ import {
 import { Router, RouterLink, Scroll } from '@angular/router';
 import { debounceTime, delay, distinctUntilChanged, filter, take } from 'rxjs';
 
+import { PaymentMethod } from '../../core/models/order.model';
 import { COUPON_CODE_PATTERN, normalizeCouponCode } from '../../core/models/coupon.model';
 import { AddressSearchService } from '../../core/services/address-search.service';
 import { CatalogService } from '../../core/services/catalog.service';
@@ -35,13 +38,15 @@ import { AppImg } from '../../shared/components/app-img/app-img';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { addressFromSuggestion, AddressSuggestion, missingHouseNumber } from '../../shared/utils/address-index';
 import { formatCop, formatFriendlyDate } from '../../shared/utils/format';
+import { CartNotice } from '../../shared/components/cart-notice/cart-notice';
 import { FlowHeader } from '../../shared/components/flow-header/flow-header';
 import { DatePicker } from '../../shared/components/date-picker/date-picker';
 import { TimePicker } from '../../shared/components/time-picker/time-picker';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { colombianMobile } from '../../shared/utils/phone';
-import { whatsappDeliveryMessage } from '../../shared/utils/whatsapp-messages';
+import { whatsappDeliveryMessage, whatsappPaymentSupportMessage } from '../../shared/utils/whatsapp-messages';
 import { earliestDeliveryIso, firstOpenDeliveryIso, isDeliveryDateAllowed, latestDeliveryIso } from '../../shared/utils/delivery-dates';
+import { OrderSubmission, isDateProblem } from './order-submission';
 
 /** Dirección armada desde una calle sugerida sin el número de la casa ("Calle 12 # , ..."). */
 function houseNumberValidator(control: AbstractControl<string>): ValidationErrors | null {
@@ -80,6 +85,13 @@ function deliveryDateValidator(control: AbstractControl<string>): ValidationErro
   return !control.value || isDeliveryDateAllowed(control.value) ? null : { tooSoon: true };
 }
 
+interface Amounts {
+  subtotal: number;
+  shipping: string;
+  total: number;
+  note: string;
+}
+
 type DeliveryField = 'customerName' | 'customerPhone' | 'address' | 'deliveryDate' | 'deliveryTime';
 
 const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address', 'deliveryDate', 'deliveryTime'];
@@ -96,17 +108,15 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
     TimePicker,
     WhatsappButton,
     AppImg,
+    CartNotice,
   ],
+  providers: [OrderSubmission],
   template: `
     <div class="app-shell app-page">
-      <app-flow-header title="Entrega" [step]="2" />
+      <app-flow-header title="Entrega y pago" [step]="2" />
 
-      <form
-        [formGroup]="form"
-        (ngSubmit)="submit()"
-        novalidate
-        class="app-container px-4 pb-48 pt-5"
-      >
+      <form [formGroup]="form" novalidate class="app-container px-4 pb-4 pt-5">
+      <fieldset class="app-lock" [disabled]="submission.submitting()">
         <!-- Resumen plegable del pedido -->
         <section class="app-order-summary" aria-label="Resumen del pedido">
           <button
@@ -128,7 +138,7 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
             </span>
             <span class="min-w-0 flex-1 text-left">
               <span class="app-text block text-[14px] font-semibold">Tu pedido</span>
-              <span class="app-text-muted block truncate text-[12px]">{{ itemsLabel() }}</span>
+              <span class="app-text-muted block truncate text-[12px] max-[374px]:whitespace-normal">{{ itemsLabel() }}</span>
             </span>
             <span class="app-price !text-[1.05rem]">{{ orderState.subtotal() | cop }}</span>
             <svg viewBox="0 0 24 24" class="app-chevron app-text-muted h-4 w-4 shrink-0" [class.app-chevron-open]="summaryOpen()" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
@@ -331,7 +341,7 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
           <app-time-picker #timePicker id="field-deliveryTime" label="Hora aproximada" formControlName="deliveryTime" [minDate]="selectedDate()" [invalid]="showError('deliveryTime')" />
         </div>
         @if (form.controls.deliveryDate.hasError('tooSoon')) {
-          <p class="app-field-error">Los pedidos se agendan a partir de mañana. Elige otro día.</p>
+          <p class="app-field-error" role="alert">Los pedidos se agendan a partir de mañana. Elige otro día.</p>
         } @else if (form.controls.deliveryDate.hasError('closed')) {
           <p class="app-field-error" role="alert">Ese día no hacemos entregas. Elige otro día.</p>
         } @else if (form.controls.deliveryDate.hasError('tooFar')) {
@@ -397,35 +407,72 @@ const FIELD_ORDER: DeliveryField[] = ['customerName', 'customerPhone', 'address'
           </button>
         }
 
+        <!-- Pago: se elige aquí; los datos para pagar llegan al confirmar -->
+        <h2 id="payment-title" class="app-form-title">¿Cómo vas a pagar?</h2>
+        <div #paymentBlock class="grid grid-cols-2 gap-3" role="group" aria-labelledby="payment-title">
+          @for (method of methods; track method.id) {
+            <button type="button" (click)="orderState.setPaymentMethod(method.id)" class="app-chip" [class.app-chip-active]="orderState.paymentMethod() === method.id" [attr.aria-pressed]="orderState.paymentMethod() === method.id">
+              {{ method.label }}
+            </button>
+          }
+        </div>
+        <p class="app-field-hint">
+          Pagas después de confirmar: te damos los datos de {{ orderState.paymentMethod() === 'nequi' ? 'Nequi' : 'Bancolombia' }} y nos envías el comprobante por WhatsApp.
+        </p>
+
+        <dl class="app-fieldset app-breakdown">
+          <div><dt>Tu pedido</dt><dd>{{ amounts().subtotal | cop }}</dd></div>
+          <div><dt>Domicilio</dt><dd>{{ amounts().shipping }}</dd></div>
+          @if (orderState.coupon(); as coupon) {
+            @if (orderState.shippingDiscount() > 0 && !shippingLoading()) {
+              <div class="app-breakdown-off">
+                <dt class="min-w-0 truncate">Domicilio gratis · {{ coupon.code }}</dt>
+                <dd>−{{ orderState.shippingDiscount() | cop }}</dd>
+              </div>
+            }
+          }
+        </dl>
+      </fieldset>
+
         <!-- Ayuda discreta: en este paso lo importante es terminar el pedido -->
-        <div class="mt-6 flex justify-center">
-          <app-whatsapp-button variant="link" label="¿Dudas con la entrega? Escríbenos" [message]="whatsappMessage()" />
+        <div class="mt-4 flex justify-center">
+          <app-whatsapp-button variant="link" label="¿Dudas? Escríbenos" [message]="whatsappMessage()" />
         </div>
       </form>
 
       <footer class="app-footer-bar">
-        <div class="app-container">
-          <div class="flex items-center gap-4">
-            <div class="min-w-0 flex-1 leading-tight">
-              <p class="app-text-muted text-[12px]">Total a pagar</p>
-              <p class="app-footer-total">
-                @for (t of [orderState.total()]; track t) {
-                  <span class="app-tick">{{ t | cop }}</span>
-                }
-              </p>
-              <p class="app-text-muted truncate text-[11.5px]">{{ shippingNote() }}</p>
+        <div class="app-container flex flex-col gap-2.5">
+          <app-cart-notice class="-mb-2.5 block" />
+          @if (submission.error(); as message) {
+            <p class="app-checkout-error" role="alert">{{ message }}</p>
+          }
+          <div class="flex items-center justify-between gap-4 leading-tight">
+            <div class="min-w-0">
+              <p class="app-text text-[14px] font-semibold">Total a pagar</p>
+              <p class="app-text-muted text-[12px]">{{ amounts().note }}</p>
             </div>
+            <p class="app-footer-total" [class.opacity-40]="shippingLoading()">
+              @for (t of [amounts().total]; track t) {
+                <span class="app-tick">{{ t | cop }}</span>
+              }
+            </p>
+          </div>
+          @if (orderState.hasItems() || submission.submitting()) {
             <button
               type="button"
               (click)="submit()"
-              [disabled]="submitting()"
-              [attr.aria-busy]="submitting()"
-              class="app-btn-primary shrink-0 !rounded-full !py-3.5 !pl-5 !pr-3.5"
+              [disabled]="submission.submitting() || (paymentSeen() && calculating())"
+              [attr.aria-busy]="submission.submitting()"
+              class="app-btn-primary w-full"
             >
-              Ir a pagar
-              <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6" /></svg>
+              {{ submitLabel() }}
             </button>
-          </div>
+          } @else {
+            <a routerLink="/" class="app-btn-primary w-full">Volver al menú</a>
+          }
+          @if (submission.error()) {
+            <app-whatsapp-button class="-my-1.5 self-center" variant="link" label="Escríbenos por WhatsApp" [message]="supportMessage()" />
+          }
         </div>
       </footer>
     </div>
@@ -444,26 +491,37 @@ export class Delivery implements OnInit {
   private readonly injector = inject(Injector);
   protected readonly orderState = inject(OrderStateService);
 
+  protected readonly submission = inject(OrderSubmission);
+
+  readonly methods: { id: PaymentMethod; label: string }[] = [
+    { id: 'nequi', label: 'Nequi' },
+    { id: 'bancolombia', label: 'Bancolombia' },
+  ];
+
   readonly selectedDate = signal('');
-  readonly shippingLoading = signal(false);
-  /** Dirección con la que se calculó el domicilio que se muestra. */
-  private quotedAddress: string | null = null;
+  readonly shippingLoading = this.submission.shippingPending;
   /** Solo la cotización más reciente puede cambiar el domicilio. */
   private quoteSeq = 0;
-  private pendingQuote: Promise<void> | null = null;
   readonly summaryOpen = signal(false);
   readonly submitted = signal(false);
-  readonly submitting = signal(false);
+  /** Ya vio cómo va a pagar: hasta entonces el botón lleva allá y no confirma. */
+  readonly paymentSeen = signal(this.orderState.hasOpenAttempt() || this.orderState.sending !== null);
+  private readonly paymentBlock = viewChild<ElementRef<HTMLElement>>('paymentBlock');
+  private paymentTimer?: ReturnType<typeof setTimeout>;
+  /** Una ráfaga de toques en «Continuar» no confirma: el botón acaba de cambiar bajo el dedo. */
+  private confirmFrom = 0;
   private readonly addressValue = signal('');
 
   readonly closedDates = this.settingsService.closedDates;
+  /** Cambia si pasa la medianoche con esta pantalla abierta. */
+  private readonly now = signal(new Date());
   /** Primer día que se puede agendar: mañana, o el siguiente que esté abierto. */
-  readonly minDeliveryDate = computed(() => firstOpenDeliveryIso(this.closedDates()));
+  readonly minDeliveryDate = computed(() => firstOpenDeliveryIso(this.closedDates(), this.now()));
   /** «de mañana» · «del sábado 2 de enero». */
   readonly firstDayLabel = computed(() => {
     const day = this.minDeliveryDate();
     // Contado desde una fecha vieja, para que no diga «mañana» ni «hoy».
-    return day === earliestDeliveryIso() ? 'de mañana' : `del ${formatFriendlyDate(day, new Date(0)).toLowerCase()}`;
+    return day === earliestDeliveryIso(this.now()) ? 'de mañana' : `del ${formatFriendlyDate(day, new Date(0)).toLowerCase()}`;
   });
 
   /** Sugerencias de dirección mientras se escribe. */
@@ -556,6 +614,45 @@ export class Delivery implements OnInit {
     return this.shippingLoading() ? 'Domicilio gratis' : 'Tu domicilio ya es gratis';
   });
 
+  readonly shippingValue = computed(() => {
+    if (this.shippingLoading()) {
+      return 'Calculando…';
+    }
+    if (!this.hasAddress()) {
+      return 'Según tu dirección';
+    }
+    const cost = this.orderState.shippingCost();
+    if (this.orderState.shippingUnknown()) {
+      return cost > 0 ? `${formatCop(cost)} · por confirmar` : 'Por confirmar';
+    }
+    return cost > 0 ? formatCop(cost) : 'Gratis';
+  });
+
+  /** Lo que se cobra. Ya confirmado el pedido se vacía: se deja el valor mientras abre la confirmación. */
+  readonly amounts = linkedSignal<Amounts, Amounts>({
+    source: () => ({
+      subtotal: this.orderState.subtotal(),
+      shipping: this.shippingValue(),
+      total: this.orderState.total(),
+      note: this.shippingNote(),
+    }),
+    computation: (now, previous) =>
+      previous && this.submission.submitting() && !this.orderState.hasItems() ? previous.value : now,
+  });
+
+  /** El total todavía puede cambiar. */
+  readonly calculating = computed(() => this.shippingLoading() || this.couponChecking());
+
+  readonly submitLabel = computed(() => {
+    if (this.submission.submitting()) {
+      return 'Enviando…';
+    }
+    if (!this.paymentSeen()) {
+      return 'Continuar';
+    }
+    return this.calculating() ? 'Calculando el total…' : 'Confirmar pedido';
+  });
+
   constructor() {
     this.addressSearch.preload();
     // Los días cerrados llegan con los ajustes, a veces después de esta pantalla.
@@ -589,9 +686,48 @@ export class Delivery implements OnInit {
     // Volver al menú o cerrar la página a medias no borra lo escrito.
     this.form.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.orderState.setDeliveryDraft(this.info()));
+      .subscribe(() => {
+        this.orderState.setDeliveryDraft(this.info());
+        // Cambió algo: el aviso del intento anterior ya no va. Sin respuesta, sí.
+        if (!this.orderState.hasOpenAttempt()) {
+          this.submission.error.set(null);
+        }
+      });
 
-    this.destroyRef.onDestroy(() => this.searchAbort?.abort());
+    // Se da por visto un momento después: un doble toque en «Continuar» no confirma.
+    effect((onCleanup) => {
+      const block = this.paymentBlock()?.nativeElement;
+      if (!block || this.paymentSeen()) {
+        return;
+      }
+      if (typeof IntersectionObserver === 'undefined') {
+        this.paymentSeen.set(true);
+        return;
+      }
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const observer = new IntersectionObserver(
+        ([entry]) => {
+          clearTimeout(timer);
+          if (entry.isIntersecting) {
+            timer = setTimeout(() => this.seePayment(), 500);
+          }
+        },
+        // Lo que tapa la barra del total no se ve.
+        { rootMargin: '0px 0px -130px 0px', threshold: 0.9 },
+      );
+      observer.observe(block);
+      onCleanup(() => {
+        clearTimeout(timer);
+        observer.disconnect();
+      });
+    });
+
+    this.destroyRef.onDestroy(() => {
+      this.searchAbort?.abort();
+      clearTimeout(this.paymentTimer);
+      // Un cálculo que llegue tarde no pisa el de la pantalla que se abra después.
+      this.quoteSeq++;
+    });
 
     this.form.controls.address.valueChanges
       .pipe(
@@ -600,7 +736,9 @@ export class Delivery implements OnInit {
         takeUntilDestroyed(this.destroyRef),
       )
       .subscribe((address) => {
-        void this.updateShipping(address);
+        if (address.trim() !== this.orderState.shippingAddress() && !this.submission.submitting()) {
+          void this.updateShipping(address);
+        }
       });
   }
 
@@ -618,8 +756,8 @@ export class Delivery implements OnInit {
         // La fecha guardada ya no sirve (es hoy o ya pasó): que elija otra.
         this.form.controls.deliveryDate.markAsTouched();
       }
-      if (this.form.controls.deliveryDate.hasError('closed')) {
-        // Viene de «Pago» porque cerraron ese día: el aviso queda a la vista,
+      if (this.form.controls.deliveryDate.hasError('closed') && !this.orderState.hasOpenAttempt()) {
+        // Cerraron ese día mientras no estaba: el aviso queda a la vista,
         // después de que la ruta suba la página al inicio.
         this.router.events
           .pipe(filter((event) => event instanceof Scroll), take(1), delay(0), takeUntilDestroyed(this.destroyRef))
@@ -627,11 +765,16 @@ export class Delivery implements OnInit {
       }
       this.addressValue.set(existing.address);
       this.selectedDate.set(existing.deliveryDate);
-      void this.updateShipping(existing.address);
+      // Con un envío sin respuesta se deja el valor que llevaba: así se repite tal cual.
+      const sent = this.orderState.hasOpenAttempt() || this.orderState.sending !== null;
+      if (!sent || this.orderState.shippingAddress() !== existing.address.trim()) {
+        void this.updateShipping(existing.address);
+      }
     } else {
       this.orderState.setShipping({ cost: 0, label: 'Ingresa la dirección' });
     }
     void this.revalidateCoupon();
+    void this.submission.resume().then(() => this.showDateProblem());
   }
 
   /**
@@ -641,7 +784,8 @@ export class Delivery implements OnInit {
   private async revalidateCoupon(): Promise<void> {
     const applied = this.orderState.coupon();
     // Con un envío sin respuesta el cupón puede salir usado por ese mismo pedido.
-    if (!applied || this.orderState.hasOpenAttempt()) {
+    const sent = () => this.orderState.hasOpenAttempt() || this.orderState.sending !== null;
+    if (!applied || sent()) {
       return;
     }
     try {
@@ -650,7 +794,7 @@ export class Delivery implements OnInit {
         this.orderState.subtotal(),
         this.form.controls.customerPhone.value,
       );
-      if (!result.valid && this.orderState.coupon()?.code === applied.code) {
+      if (!result.valid && !sent() && this.orderState.coupon()?.code === applied.code) {
         this.orderState.setCoupon(null);
         this.couponCode.set(applied.code);
         this.couponOpen.set(true);
@@ -666,44 +810,32 @@ export class Delivery implements OnInit {
     return control.invalid && (this.submitted() || (control.touched && control.dirty));
   }
 
-  private updateShipping(address: string): Promise<void> {
+  private async updateShipping(address: string): Promise<void> {
     const seq = ++this.quoteSeq;
     const trimmed = address.trim();
     if (trimmed.length < 5) {
-      this.orderState.setShipping({ cost: 0, label: 'Ingresa la dirección' });
-      this.quotedAddress = trimmed;
-      this.shippingLoading.set(false);
-      return Promise.resolve();
+      this.orderState.setShipping({ cost: 0, label: 'Ingresa la dirección' }, trimmed);
+      return;
     }
 
     const place = this.selectedPlace();
     const exact = place && matchesPlace(trimmed, place) ? place : null;
-    this.shippingLoading.set(true);
-    const run = (async () => {
-      try {
-        // Al recargar aquí las tarifas del negocio pueden no haber llegado.
-        await this.settingsService.ready;
-        const quote = exact
-          ? this.shippingService.estimateAt(exact, exact.city || undefined)
-          : await this.shippingService.estimate(trimmed);
-        // Una respuesta lenta de una dirección anterior no pisa la actual.
-        if (seq === this.quoteSeq) {
-          this.orderState.setShipping(quote);
-          this.quotedAddress = trimmed;
-        }
-      } catch {
-        if (seq === this.quoteSeq) {
-          this.orderState.setShippingUnknown();
-          this.quotedAddress = trimmed;
-        }
-      } finally {
-        if (seq === this.quoteSeq) {
-          this.shippingLoading.set(false);
-        }
+    this.orderState.startShippingQuote();
+    try {
+      // Al recargar aquí las tarifas del negocio pueden no haber llegado.
+      await this.settingsService.ready;
+      const quote = exact
+        ? this.shippingService.estimateAt(exact, exact.city || undefined)
+        : await this.shippingService.estimate(trimmed);
+      // Una respuesta lenta de una dirección anterior no pisa la actual.
+      if (seq === this.quoteSeq) {
+        this.orderState.setShipping(quote, trimmed);
       }
-    })();
-    this.pendingQuote = run;
-    return run;
+    } catch {
+      if (seq === this.quoteSeq) {
+        this.orderState.setShippingUnknown(trimmed);
+      }
+    }
   }
 
   private async searchAddress(text: string): Promise<void> {
@@ -821,35 +953,56 @@ export class Delivery implements OnInit {
     this.couponOpen.set(false);
   }
 
-  async submit(): Promise<void> {
+  submit(): void {
+    if (this.submission.submitting()) {
+      return;
+    }
     this.submitted.set(true);
-    if (this.form.invalid) {
+    if (this.form.invalid && !this.submission.isResend()) {
       this.form.markAllAsTouched();
       this.focusFirstInvalid();
       return;
     }
-    if (this.submitting()) {
+    if (!this.paymentSeen()) {
+      this.goToPayment();
       return;
     }
-    this.submitting.set(true);
-    try {
-      // Si la dirección cambió hace un instante, el domicilio aún no se ha
-      // recalculado: se espera para no pasar a pagar con un valor viejo.
-      const address = this.form.controls.address.value.trim();
-      if (this.quotedAddress !== address) {
-        await this.updateShipping(address);
-      } else if (this.shippingLoading() && this.pendingQuote) {
-        await this.pendingQuote;
+    // El total que se confirma es siempre el que se está viendo.
+    if (!this.calculating() && Date.now() >= this.confirmFrom) {
+      void this.submission.placeOrder().then(() => this.showDateProblem());
+    }
+  }
+
+  /**
+   * Con la pantalla muy baja o la letra grande el pago nunca llega a caber sobre la barra del total, y esperar a verlo
+   * entero dejaría el botón en «Continuar» para siempre: haber llegado hasta él también vale.
+   */
+  private goToPayment(): void {
+    this.paymentBlock()?.nativeElement.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    clearTimeout(this.paymentTimer);
+    this.paymentTimer = setTimeout(() => this.seePayment(), 900);
+  }
+
+  private seePayment(): void {
+    if (!this.paymentSeen()) {
+      this.paymentSeen.set(true);
+      this.confirmFrom = Date.now() + 500;
+    }
+  }
+
+  /** El pedido no salió por el día (cerraron, o pasó la medianoche): se muestra dónde cambiarlo. */
+  private showDateProblem(): void {
+    if (!this.submission.error() || this.orderState.hasOpenAttempt()) {
+      return;
+    }
+    this.now.set(new Date());
+    const date = this.form.controls.deliveryDate;
+    date.updateValueAndValidity({ emitEvent: false });
+    if (date.invalid) {
+      if (isDateProblem(this.submission.error())) {
+        this.submission.error.set(null);
       }
-      // Salió mientras se calculaba, o el pedido anterior acaba de confirmarse.
-      if (this.destroyRef.destroyed) {
-        return;
-      }
-      const info = this.info();
-      this.orderState.setDelivery({ ...info, customerPhone: colombianMobile(info.customerPhone) ?? info.customerPhone });
-      await this.router.navigate(['/pago']);
-    } finally {
-      this.submitting.set(false);
+      this.showField('deliveryDate');
     }
   }
 
@@ -876,5 +1029,9 @@ export class Delivery implements OnInit {
 
   whatsappMessage(): string {
     return whatsappDeliveryMessage(this.form.controls.customerName.value);
+  }
+
+  supportMessage(): string {
+    return whatsappPaymentSupportMessage(this.form.controls.customerName.value, this.orderState.total());
   }
 }

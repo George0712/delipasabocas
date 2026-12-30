@@ -172,3 +172,8 @@ export function productTypeLabel(product: Product): string {
   }
   return 'unidades';
 }
+
+/** Lo que trae, en corto: «Queso costeño · tamaño grande» → «Queso costeño». */
+export function shortDescription(product: Product): string {
+  return product.description?.split(' · ')[0].trim() ?? '';
+}

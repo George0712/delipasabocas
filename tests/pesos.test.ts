@@ -2,7 +2,7 @@ import '@angular/compiler';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { parsePesos, typedPesos } from '../src/app/shared/utils/pesos';
+import { parsePesos, priceDoubt, typedPesos } from '../src/app/shared/utils/pesos';
 
 /** Un campo con el cursor donde está la «|». */
 function field(typed: string) {
@@ -45,4 +45,13 @@ test('al escribir se ponen los puntos y el cursor no salta', () => {
   assert.equal(after('$ 25.00|'), '$ 2.500|');
   assert.equal(after('$ |'), '|');
   assert.equal(after('$ 05|'), '$ 5|');
+});
+
+test('se pregunta por los precios raros y no por los normales', () => {
+  assert.equal(priceDoubt(25000, null), null);
+  assert.equal(priceDoubt(27000, 25000), null);
+  assert.equal(priceDoubt(500, 500), null);
+  assert.match(priceDoubt(25, null) ?? '', /menos de/);
+  assert.match(priceDoubt(2500, 25000) ?? '', /Antes costaba/);
+  assert.match(priceDoubt(250000, 25000) ?? '', /Antes costaba/);
 });
