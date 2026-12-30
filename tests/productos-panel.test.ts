@@ -220,6 +220,20 @@ test('si no llegó a mandarse nada, dice que no se guardó sin volver a mirar', 
   assert.equal(saved['description'], 'Empanadas de pollo');
 });
 
+test('si un intento anterior pudo guardarse, el reintento sin señal no dice que no se guardó', async () => {
+  const { base, saved, a } = await twoPhones();
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ description: 'Otra' });
+  base.network = ['lost-answer'];
+  await a.save();
+  assert.equal(saved['description'], 'Otra');
+  base.offline = true;
+  const saving = a.save();
+  a.closeForm();
+  await saving;
+  assert.equal(a.notice(), 'No sabemos si se guardó «Bandeja 25». Actualiza la lista antes de intentarlo otra vez.');
+});
+
 test('la relectura al cerrar no borra lo que se acaba de avisar', async () => {
   const { base, screens } = await threeScreens();
   for (const { s, edit, old } of screens) {

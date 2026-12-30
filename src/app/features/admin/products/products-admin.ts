@@ -694,6 +694,8 @@ export class ProductsAdmin implements OnInit {
     }
     this.saving.set(true);
     this.error.set(null);
+    /** Sin mandar nada, ni ahora ni en un intento anterior, un fallo es seguro: no se guardó. */
+    let sent = this.unsure;
 
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
@@ -725,8 +727,6 @@ export class ProductsAdmin implements OnInit {
     }
 
     const mine = this.fieldsOf(v, imageUrl);
-    /** Antes de mandarlo, un fallo es seguro: no se guardó nada. */
-    let sent = false;
 
     try {
       if (id && seen) {
