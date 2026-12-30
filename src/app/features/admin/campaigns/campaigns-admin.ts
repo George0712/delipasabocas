@@ -416,6 +416,9 @@ export class CampaignsAdmin implements OnInit {
       : `Se anuncia como «Próximamente» desde el ${formatDateCo(from)}.`;
   }
 
+  /** Cuál de las hojas abiertas es esta: se puede cerrar mientras guarda y abrir otra. */
+  private opening = 0;
+
   openCreate(): void {
     // Propone dos semanas que no se crucen con las campañas activas.
     let startsOn = todayIso();
@@ -441,6 +444,7 @@ export class CampaignsAdmin implements OnInit {
       active: true,
       teaserDays: DEFAULT_TEASER_DAYS,
     });
+    this.opening++;
     this.showForm.set(true);
   }
 
@@ -458,6 +462,7 @@ export class CampaignsAdmin implements OnInit {
       active: campaign.active,
       teaserDays: campaign.teaserDays,
     });
+    this.opening++;
     this.showForm.set(true);
   }
 
@@ -492,6 +497,8 @@ export class CampaignsAdmin implements OnInit {
       return;
     }
 
+    const opening = this.opening;
+    const stillOpen = () => this.showForm() && this.opening === opening;
     this.saving.set(true);
     this.error.set(null);
     try {
@@ -500,17 +507,20 @@ export class CampaignsAdmin implements OnInit {
         const exists = list.some((c) => c.id === saved.id);
         return exists ? list.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...list];
       });
-      this.closeSheet();
+      if (stillOpen()) {
+        this.closeSheet();
+      }
     } catch (err) {
       console.error(err);
-      this.error.set(
+      const text =
         err instanceof CampaignOverlapError
           ? 'Se cruza con otra campaña activa. Solo puede haber una a la vez: cambia las fechas o pausa la otra.'
-          : 'No se pudo guardar la campaña. Revisa la conexión e inténtalo de nuevo.',
-      );
-      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
-      if (!this.showForm()) {
-        this.notice.set(`No se guardaron los cambios: ${this.error()}`);
+          : 'No se pudo guardar la campaña. Revisa la conexión e inténtalo de nuevo.';
+      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido ni salir en otra.
+      if (stillOpen()) {
+        this.error.set(text);
+      } else {
+        this.notice.set(`No se guardaron los cambios de «${v.name}»: ${text}`);
       }
     } finally {
       this.saving.set(false);

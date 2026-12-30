@@ -95,7 +95,7 @@ export class Base {
       this.writes.push(Object.keys(change).sort());
       if (method === 'POST') {
         const same = table.find((row) => row['id'] === change['id'] && url.searchParams.has('on_conflict'));
-        rows = [same ?? { id: crypto.randomUUID() }];
+        rows = [same ?? { id: crypto.randomUUID(), deleted: false }];
         if (!same) {
           table.push(rows[0]);
         }

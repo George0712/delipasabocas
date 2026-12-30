@@ -258,7 +258,11 @@ export class CouponsAdmin implements OnInit {
   readonly canClose = (): true | Promise<boolean> =>
     this.saving() || JSON.stringify(this.form.getRawValue()) === this.opened || admAsk(DISCARD_QUESTION);
 
+  /** Cuál de las hojas abiertas es esta: se puede cerrar mientras guarda y abrir otra. */
+  private opening = 0;
+
   private showSheet(): void {
+    this.opening++;
     this.fail(null, null);
     this.opened = JSON.stringify(this.form.getRawValue());
     this.showForm.set(true);
@@ -340,6 +344,8 @@ export class CouponsAdmin implements OnInit {
       return;
     }
 
+    const opening = this.opening;
+    const stillOpen = () => this.showForm() && this.opening === opening;
     this.saving.set(true);
     this.fail(null, null);
     try {
@@ -356,25 +362,28 @@ export class CouponsAdmin implements OnInit {
       this.coupons.update((list) =>
         list.some((c) => c.id === saved.id) ? list.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...list],
       );
-      const sheet = this.sheet();
-      if (sheet) {
-        sheet.dismiss();
-      } else {
-        this.closeForm();
+      if (stillOpen()) {
+        const sheet = this.sheet();
+        if (sheet) {
+          sheet.dismiss();
+        } else {
+          this.closeForm();
+        }
       }
     } catch (err) {
       console.error(err);
       const code = (err as { code?: string }).code;
-      this.error.set(
+      const text =
         code === '23505'
           ? 'Ya existe un cupón con ese código. Usa otro.'
           : code === '23514' && /coupon_code_too_short/.test((err as Error).message)
             ? `El código lleva de ${COUPON_CODE_MIN_NEW} a 30 letras, números o guiones.`
-            : 'No se pudo guardar el cupón. Revisa la conexión e inténtalo de nuevo.',
-      );
-      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
-      if (!this.showForm()) {
-        this.notice.set(`No se guardaron los cambios: ${this.error()}`);
+            : 'No se pudo guardar el cupón. Revisa la conexión e inténtalo de nuevo.';
+      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido ni salir en otra.
+      if (stillOpen()) {
+        this.error.set(text);
+      } else {
+        this.notice.set(`No se guardaron los cambios de ${v.code}: ${text}`);
       }
     } finally {
       this.saving.set(false);

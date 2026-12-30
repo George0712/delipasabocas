@@ -428,7 +428,11 @@ export class ProductsAdmin implements OnInit {
     return JSON.stringify([this.form.getRawValue(), this.keptPhoto(), this.filePreview()]);
   }
 
+  /** Cuál de las hojas abiertas es esta: se puede cerrar mientras guarda y abrir otra. */
+  private opening = 0;
+
   private showSheet(): void {
+    this.opening++;
     // Uno viejo reaparecería al cerrar la hoja, como si fallara lo que se acaba de hacer en ella.
     this.notice.set(null);
     this.tried.set(false);
@@ -605,6 +609,8 @@ export class ProductsAdmin implements OnInit {
 
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
+    const opening = this.opening;
+    const stillOpen = () => this.showForm() && this.opening === opening;
     const id = this.editingId();
     const newId = this.newId;
     const seen = this.seen;
@@ -620,7 +626,7 @@ export class ProductsAdmin implements OnInit {
         imageUrl = uploaded = await this.images.upload(file);
         this.uploaded = { file, url: uploaded };
       } catch (err) {
-        this.error.set(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.');
+        this.showFailure(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.', stillOpen(), v.name);
         console.error(err);
         this.saving.set(false);
         return;
@@ -655,27 +661,41 @@ export class ProductsAdmin implements OnInit {
         this.createUnsure = false;
         this.products.update((list) => [...list.filter((p) => p.id !== newId), created]);
       }
-      if (this.editingId() === id) {
+      if (stillOpen()) {
         this.closeSheet();
       }
     } catch (err) {
       // La foto subida no se borra: si se perdió la respuesta, el producto ya la usa.
-      this.createUnsure = !id;
+      const open = stillOpen();
+      this.createUnsure = !id && open;
       const message = err instanceof Error ? err.message : '';
-      this.error.set(
+      console.error(err);
+      if (!id && !open) {
+        await this.load(true);
+        if (this.products().some((p) => p.id === newId)) {
+          return; // Sí se había creado: solo se perdió la respuesta.
+        }
+      }
+      this.showFailure(
         err instanceof ProductGoneError
           ? 'Otra persona eliminó este producto. Ciérralo y revisa la lista.'
           : /column|schema cache/i.test(message)
             ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
             : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.',
+        open,
+        v.name,
       );
-      console.error(err);
-      // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
-      if (!this.showForm()) {
-        this.notice.set(`No se guardaron los cambios: ${this.error()}`);
-      }
     } finally {
       this.saving.set(false);
+    }
+  }
+
+  /** En su hoja o, si ya se cerró, en la lista: no puede salir en la de otro producto. */
+  private showFailure(text: string, open: boolean, name: string): void {
+    if (open) {
+      this.error.set(text);
+    } else {
+      this.notice.set(`No se guardaron los cambios de "${name}": ${text}`);
     }
   }
 
