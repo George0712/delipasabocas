@@ -2150,6 +2150,58 @@ body:has(.adm-toast:not(.adm-install)) .adm-install {
   font-variant-numeric: tabular-nums;
 }
 
+/* Cantidad con − y +, como el control de iOS. */
+.adm-stepper {
+  display: flex;
+  flex: none;
+  align-items: center;
+  border-radius: 999px;
+  background: var(--adm-fill);
+}
+
+.adm-stepper > span {
+  min-width: 24px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+.adm-stepper button {
+  position: relative;
+  display: grid;
+  height: 36px;
+  width: 40px;
+  place-items: center;
+  border-radius: 999px;
+  color: var(--adm-tint);
+}
+
+/* Se toca en 44 px aunque se vea más bajo. */
+.adm-stepper button::after {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+.adm-stepper button:active:not(:disabled) {
+  background: var(--adm-pressed);
+}
+
+.adm-stepper button:disabled {
+  color: var(--adm-text-3);
+}
+
+.adm-stepper .adm-icon {
+  height: 18px;
+  width: 18px;
+}
+
+/* Un producto que se quita del pedido al guardar. */
+.adm-line-out .adm-cell-title {
+  color: var(--adm-text-2);
+  text-decoration: line-through;
+}
+
 /* Lista de cocina: la cantidad se lee de lejos. */
 .adm-kitchen-qty {
   min-width: 40px;

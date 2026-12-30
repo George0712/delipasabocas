@@ -61,6 +61,9 @@ interface OrderRow {
   balance_due?: number | string | null;
   /** Migración 20261230. */
   shipping_review?: boolean | null;
+  /** Migración 20270108. */
+  balance_products?: number | string | null;
+  from_panel?: boolean | null;
   order_items?: OrderItemRow[];
   payments?: PaymentRow[];
 }
@@ -112,10 +115,40 @@ export interface DeliveryChange {
   place: { address: string; shipping: number; label: string } | null;
 }
 
+/** Una línea tal como la decide el panel. Con `itemId` es una que ya tenía el pedido: conserva su precio. */
+export interface PanelLine {
+  itemId?: string;
+  productId: string | null;
+  quantity: number;
+}
+
+/** Los productos de un pedido y el total que se vio: si el servidor calcula otro, no guarda. */
+export interface ItemsChange {
+  lines: PanelLine[];
+  fried: boolean;
+  total: number;
+}
+
+/** Pedido que se crea en el panel (lo pidieron por WhatsApp, por ejemplo). */
+export interface PanelOrder extends ItemsChange {
+  name: string;
+  phone: string;
+  address: string;
+  notes: string;
+  date: string;
+  time: string;
+  shipping: number;
+  label: string;
+  method: PaymentMethod;
+}
+
+const panelItems = (lines: PanelLine[]) =>
+  lines.map(({ itemId, productId, quantity }) => (itemId ? { item_id: itemId, quantity } : { product_id: productId, quantity }));
+
 /** No hubo respuesta: el pedido pudo quedar guardado o no. Reenviarlo no lo duplica. */
 export class OrderUnconfirmedError extends Error {
-  constructor() {
-    super('No se supo si el pedido quedó guardado.');
+  constructor(status = 0) {
+    super(`No se supo si el pedido quedó guardado (${status ? `respuesta ${status}` : 'sin respuesta'}).`);
   }
 }
 
@@ -126,6 +159,8 @@ const CREATE_RETRY_MS = 1500;
 const ORDER_REJECTIONS = [
   'delivery_date_too_soon',
   'delivery_date_closed',
+  'delivery_time_closed',
+  'quantity_over_max',
   'coupon_invalid',
   'price_changed',
   'product_unavailable',
@@ -214,7 +249,7 @@ export class OrderService {
       result = await this.sendOrder(order, requestId);
     }
     if (this.isUnanswered(result.status)) {
-      throw new OrderUnconfirmedError();
+      throw new OrderUnconfirmedError(result.status);
     }
     if (result.error) {
       throw new OrderRejectedError(result.error.message, result.error.details ?? null);
@@ -235,7 +270,7 @@ export class OrderService {
       .rpc('create_order', { p_order: { request_id: requestId }, p_items: [], p_payment_method: null })
       .abortSignal(AbortSignal.timeout(CREATE_TIMEOUT_MS));
     if (error && !new OrderRejectedError(error.message, null).reason) {
-      throw this.isUnanswered(status) ? new OrderUnconfirmedError() : new Error(error.message);
+      throw this.isUnanswered(status) ? new OrderUnconfirmedError(status) : new Error(error.message);
     }
     return (data as string | null) ?? null;
   }
@@ -500,6 +535,55 @@ export class OrderService {
     }
   }
 
+  /** Crea un pedido desde el panel y devuelve su número. Reintenta una vez, como la tienda. */
+  async createFromPanel(draft: PanelOrder, requestId: string): Promise<string> {
+    const send = () =>
+      this.supabase.client
+        .rpc('admin_create_order', {
+          p_order: {
+            request_id: requestId,
+            customer_name: draft.name,
+            customer_phone: draft.phone,
+            address: draft.address,
+            notes: draft.notes,
+            delivery_date: draft.date,
+            delivery_time: draft.time,
+            shipping_cost: draft.shipping,
+            shipping_label: draft.label,
+            fried: draft.fried,
+          },
+          p_items: panelItems(draft.lines),
+          p_payment_method: draft.method,
+          p_total: draft.total,
+        })
+        .abortSignal(AbortSignal.timeout(CREATE_TIMEOUT_MS));
+    let result = await send();
+    if (this.isUnanswered(result.status)) {
+      await new Promise((resolve) => setTimeout(resolve, CREATE_RETRY_MS));
+      result = await send();
+    }
+    if (this.isUnanswered(result.status)) {
+      throw new OrderUnconfirmedError(result.status);
+    }
+    if (result.error) {
+      throw this.adminError(result.error);
+    }
+    return result.data as string;
+  }
+
+  /** Cambia los productos, solo si el pedido sigue como se veía en pantalla. */
+  async updateItems(order: Order, change: ItemsChange): Promise<void> {
+    await this.adminWrite('admin_set_order_items', {
+      p_order: order.id,
+      p_items: panelItems(change.lines),
+      p_fried: change.fried,
+      p_total: change.total,
+      p_from: order.status,
+      p_from_total: order.total,
+      p_from_updated: order.updatedAt ?? null,
+    });
+  }
+
   /** El saldo del pedido ya se cobró (o se devolvió). */
   async settleBalance(order: Order): Promise<void> {
     await this.adminWrite('admin_settle_order_balance', { p_order: order.id, p_balance: order.balanceDue ?? 0 });
@@ -509,11 +593,18 @@ export class OrderService {
   private async adminWrite(fn: string, params: Record<string, unknown>): Promise<void> {
     const { data, error } = await this.supabase.client.rpc(fn, params);
     if (error) {
-      throw error.code === 'PGRST202' ? new MissingMigrationError() : new Error(error.message);
+      throw this.adminError(error);
     }
     if (data !== true) {
       throw new OrderChangedError();
     }
+  }
+
+  private adminError(error: { code: string; message: string; details: string | null }): Error {
+    if (error.code === 'PGRST202') {
+      return new MissingMigrationError();
+    }
+    return error.code === '22023' ? new OrderRejectedError(error.message, error.details) : new Error(error.message);
   }
 
   private mapRow(row: OrderRow): Order {
@@ -543,6 +634,8 @@ export class OrderService {
       shippingDiscount: Number(row.shipping_discount ?? 0),
       balanceDue: Number(row.balance_due ?? 0),
       shippingReview: row.shipping_review ?? false,
+      balanceProducts: row.balance_products == null ? undefined : Number(row.balance_products),
+      fromPanel: row.from_panel ?? false,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
     };

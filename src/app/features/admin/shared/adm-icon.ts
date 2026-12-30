@@ -16,6 +16,7 @@ export type AdmIconName =
   | 'chevron'
   | 'close'
   | 'plus'
+  | 'minus'
   | 'alert'
   | 'truck'
   | 'flame'
@@ -57,6 +58,7 @@ export type AdmIconName =
           @case ('check') { <path d="m5 12.5 4.5 4.5L19 7.5" /> }
           @case ('chevron') { <path d="m9.5 6 6 6-6 6" /> }
           @case ('close') { <path d="M6 6l12 12M18 6 6 18" /> }
+          @case ('minus') { <path d="M5 12h14" /> }
           @case ('plus') { <path d="M12 5v14M5 12h14" /> }
           @case ('alert') { <path d="M12 4 2.8 19.5h18.4Z" /><path d="M12 10v4.5M12 17.2v.1" /> }
           @case ('truck') { <path d="M3 6.5h11V16H3zM14 9.5h3.8L21 13v3h-7" /><circle cx="7" cy="17.5" r="1.8" /><circle cx="17.5" cy="17.5" r="1.8" /> }

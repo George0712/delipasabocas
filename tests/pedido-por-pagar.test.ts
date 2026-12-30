@@ -6,6 +6,7 @@ import { beforeEach, mock, test } from 'node:test';
 import { createEnvironmentInjector, EnvironmentInjector, Injector, provideZonelessChangeDetection, runInInjectionContext, signal, Type, ɵINJECTOR_SCOPE as SCOPE } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 
+import { DEFAULT_RULES } from '../src/app/shared/utils/delivery-slots';
 import { BusinessSettingsService } from '../src/app/core/services/business-settings.service';
 import { CampaignSkinService } from '../src/app/core/services/campaign-skin.service';
 import { CartService } from '../src/app/core/services/cart.service';
@@ -47,8 +48,8 @@ function open<T>(screen: Type<T>, orderNumber: string, deliveryDate: string, sta
       { provide: OrderStateService, useValue: { confirmedOrder: signal(null) } },
       { provide: CampaignSkinService, useValue: {} },
       { provide: CatalogService, useValue: { load: async () => undefined, products: signal([]), campaignSections: signal([]), upcoming: signal(null), ofCategory: () => [] } },
-      { provide: CartService, useValue: { itemCount: signal(0), total: signal(0), dropUnavailable: () => undefined } },
-      { provide: BusinessSettingsService, useValue: { refresh: async () => ({}), shippingConfig: signal({ localCost: 0 }), closedDates: signal([]) } },
+      { provide: CartService, useValue: { itemCount: signal(0), total: signal(0), dropUnavailable: () => undefined, trimToMax: () => undefined, maxPerProduct: signal(30) } },
+      { provide: BusinessSettingsService, useValue: { refresh: async () => ({}), shippingConfig: signal({ localCost: 0 }), closedDates: signal([]), rules: signal(DEFAULT_RULES) } },
     ],
     Injector.NULL as EnvironmentInjector,
   );

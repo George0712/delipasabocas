@@ -1,6 +1,6 @@
 import type { AppliedCoupon, DeliveryInfo } from '../../core/services/order-state.service';
 import type { Order, OrderItem, PaymentMethod } from '../../core/models/order.model';
-import { environment } from '../../../environments/environment';
+import { RULE_LIMITS } from './delivery-slots';
 
 /**
  * El pedido que se está armando, guardado mientras la pestaña siga abierta.
@@ -109,7 +109,7 @@ export function readSavedCart(now = Date.now()): SavedCart | null {
     }
     const lines = Object.entries(raw.cart)
       .filter(([, quantity]) => Number.isInteger(quantity) && quantity > 0)
-      .map(([id, quantity]) => [id, Math.min(quantity, environment.business.maxPerProduct)]);
+      .map(([id, quantity]) => [id, Math.min(quantity, RULE_LIMITS.maxPerProduct)]);
     const names = Object.entries(raw.names ?? {}).filter(([, name]) => typeof name === 'string');
     return { cart: Object.fromEntries(lines), names: Object.fromEntries(names), savedAt: raw.savedAt };
   } catch {

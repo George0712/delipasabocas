@@ -12,6 +12,8 @@ import { OrderRejectedError, OrderService, OrderUnconfirmedError, ServerPrices }
 import { ConfirmedOrder, DeliveryInfo, isSameRequest, OrderStateService } from '../../core/services/order-state.service';
 import { ShippingService } from '../../core/services/shipping.service';
 import { isDeliveryDateAllowed } from '../../shared/utils/delivery-dates';
+import { isDeliveryTimeAllowed } from '../../shared/utils/delivery-slots';
+import { reportError } from '../../shared/utils/error-report';
 import { isFryServiceItem } from '../../shared/utils/format';
 import { savePendingPayment } from '../../shared/utils/pending-payments';
 import { colombianMobile } from '../../shared/utils/phone';
@@ -20,10 +22,11 @@ const UNCONFIRMED_MESSAGE =
   'No pudimos confirmar si tu pedido quedó guardado. Revisa tu conexión y toca de nuevo: no se duplica.';
 const TOO_SOON_MESSAGE = 'No alcanzamos a preparar tu pedido para ese día. Elige otra fecha de entrega.';
 const CLOSED_MESSAGE = 'Ese día no hacemos entregas. Elige otra fecha de entrega.';
+const TIME_MESSAGE = 'A esa hora no hacemos entregas. Elige otra hora de entrega.';
 
-/** Si el pedido no salió por el día, y no por otra causa que el cliente también tiene que leer. */
+/** Si el pedido no salió por el día o la hora, y no por otra causa que el cliente también tiene que leer. */
 export function isDateProblem(message: string | null): boolean {
-  return message === TOO_SOON_MESSAGE || message === CLOSED_MESSAGE;
+  return message === TOO_SOON_MESSAGE || message === CLOSED_MESSAGE || message === TIME_MESSAGE;
 }
 
 /** Los datos de entrega como se envían. */
@@ -185,16 +188,19 @@ export class OrderSubmission implements OnDestroy {
         }
       } catch (err) {
         console.error('No se pudo saber si el envío anterior quedó guardado:', err);
+        reportError('order', err);
         this.error.set(UNCONFIRMED_MESSAGE);
         return;
       }
     }
 
     const closed = this.settingsService.closedDates().includes(order.deliveryDate);
-    if (!attempt.retry && (closed || !isDeliveryDateAllowed(order.deliveryDate))) {
-      // Se quedó en esta pantalla hasta después de medianoche, o ese día está
-      // cerrado: que elija otro. Al reenviar no: el pedido pudo quedar guardado antes.
-      this.error.set(closed ? CLOSED_MESSAGE : TOO_SOON_MESSAGE);
+    const rules = this.settingsService.rules();
+    const tooSoon = !isDeliveryDateAllowed(order.deliveryDate, new Date(), rules.leadDays);
+    if (!attempt.retry && (closed || tooSoon || !isDeliveryTimeAllowed(order.deliveryTime, rules))) {
+      // Se quedó en esta pantalla hasta después de medianoche, o ese día o esa hora
+      // están cerrados: que elija otros. Al reenviar no: el pedido pudo quedar guardado antes.
+      this.error.set(closed ? CLOSED_MESSAGE : tooSoon ? TOO_SOON_MESSAGE : TIME_MESSAGE);
       return;
     }
 
@@ -214,6 +220,7 @@ export class OrderSubmission implements OnDestroy {
         }
       } catch (err) {
         console.warn('No se pudo confirmar el cupón', err);
+        reportError('coupon', err);
         this.error.set('No pudimos confirmar tu cupón y no se registró nada. Revisa tu conexión e inténtalo de nuevo.');
         return;
       }
@@ -233,12 +240,25 @@ export class OrderSubmission implements OnDestroy {
     } catch (err) {
       console.error('No se pudo registrar el pedido:', err);
       if (err instanceof OrderUnconfirmedError) {
+        reportError('order', err);
         this.error.set(UNCONFIRMED_MESSAGE);
         return;
       }
       this.orderState.endAttempt();
       if (err instanceof OrderRejectedError && err.reason === 'delivery_date_too_soon') {
+        // Pudo cambiar la anticipación mientras compraba: el calendario ya muestra la nueva.
+        await this.settingsService.refresh().catch(() => undefined);
         this.error.set(TOO_SOON_MESSAGE);
+      } else if (err instanceof OrderRejectedError && err.reason === 'delivery_time_closed') {
+        await this.settingsService.refresh().catch(() => undefined);
+        this.error.set(TIME_MESSAGE);
+      } else if (err instanceof OrderRejectedError && err.reason === 'quantity_over_max') {
+        // Qué se ajustó lo dice el aviso de arriba.
+        this.error.set(
+          (await this.refreshCart())
+            ? 'Tu pedido cambió. Revisa el total y confírmalo de nuevo.'
+            : `Se pueden pedir hasta ${err.detail} de cada producto. Revisa tu conexión y toca de nuevo para ajustar tu pedido.`,
+        );
       } else if (err instanceof OrderRejectedError && err.reason === 'delivery_date_closed') {
         // Cerraron el día mientras compraba: el calendario lo muestra cerrado aunque
         // no se puedan volver a leer los ajustes, y conserva lo demás.
@@ -268,10 +288,13 @@ export class OrderSubmission implements OnDestroy {
           'Ya tienes pedidos pendientes de pago con este celular. Envía el comprobante de esos o escríbenos por WhatsApp.',
         );
       } else if (err instanceof OrderRejectedError && err.reason === 'rate_limited') {
+        reportError('order', err);
         this.error.set('Recibimos varios pedidos seguidos desde tu conexión. Espera un rato o escríbenos por WhatsApp.');
       } else if (err instanceof OrderRejectedError && err.reason === 'invalid_order') {
+        reportError('order', err);
         this.error.set('Revisa los datos de tu pedido e inténtalo de nuevo.');
       } else {
+        reportError('order', err);
         this.error.set(
           'No pudimos registrar tu pedido. Inténtalo de nuevo o escríbenos por WhatsApp.',
         );

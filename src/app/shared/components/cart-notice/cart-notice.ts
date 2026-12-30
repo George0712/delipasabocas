@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
 
 import { OrderStateService } from '../../../core/services/order-state.service';
-import { removedNotice } from '../../utils/removed-notice';
+import { limitNotice, removedNotice } from '../../utils/removed-notice';
 
 /** «Combo 50 ya no está disponible y lo quitamos»: sigue a la vista hasta que el cliente lo cierre. */
 @Component({
@@ -50,5 +50,5 @@ import { removedNotice } from '../../utils/removed-notice';
 })
 export class CartNotice {
   protected readonly orderState = inject(OrderStateService);
-  readonly text = computed(() => removedNotice(this.orderState.removed()));
+  readonly text = computed(() => [removedNotice(this.orderState.removed()), limitNotice(this.orderState.limitedTo())].filter(Boolean).join(' '));
 }
