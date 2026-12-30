@@ -316,6 +316,37 @@ export class AdminOrdersStore {
     });
   }
 
+  /**
+   * Confirma un pago. Si se pierde la respuesta mira cómo quedó; `unknown` es que
+   * tampoco se pudo mirar. Antes de enviarlo comprueba que siga pendiente: así no
+   * da por suyo, con su «Deshacer», el que ya confirmó otro teléfono.
+   */
+  async confirmPayment(order: Order): Promise<BatchResult['outcome'] | 'unknown'> {
+    const id = order.id ?? '';
+    let before: OrderStage | undefined;
+    try {
+      before = (await this.orderService.readStages([id])).get(id);
+    } catch (err) {
+      // No se envió nada: seguro que no se confirmó desde aquí.
+      console.error('No se pudo consultar cómo está el pedido', err);
+      return 'failed';
+    }
+    if (before?.status !== order.status) {
+      void this.load(true);
+      return 'changed';
+    }
+    const [{ outcome, now }] = await this.batch([order], 'payment_validated', () => this.setStatus(order, 'payment_validated'));
+    if (outcome !== 'failed') {
+      return outcome;
+    }
+    if (now) {
+      return now.status === order.status ? 'failed' : 'changed';
+    }
+    // La lista pudo recargar mientras tanto. Si aún sale pendiente puede ser de antes de enviarlo: no dice nada.
+    const listed = this.orders().find((o) => o.id === id)?.status;
+    return !listed || listed === order.status ? 'unknown' : listed === 'payment_validated' ? 'done' : 'changed';
+  }
+
   /** Los devuelve de cocina, salvo el que ya haya seguido su camino. */
   undoPreparing(orders: Order[]): Promise<BatchResult[]> {
     return this.batch(orders, 'payment_validated', (order) => this.undoStatus(order, 'preparing'));

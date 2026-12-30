@@ -1936,6 +1936,7 @@ html.adm-sheet-open {
 
 .adm-oc-open {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   width: 100%;
   flex: 1;
   align-content: start;
@@ -2030,6 +2031,60 @@ html.adm-sheet-open {
 
 .adm-oc-slide {
   padding: 0 10px 10px;
+}
+
+/* Verificar pago: el nombre entero, hasta en dos líneas, para compararlo con el comprobante. */
+.adm-oc-row:has(> .adm-oc-amount) {
+  align-items: flex-start;
+}
+
+.adm-oc-row:has(> .adm-oc-amount) > .adm-chevron {
+  margin-top: 3px;
+}
+
+.adm-oc-row:has(> .adm-oc-amount) > .adm-oc-name {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Verificar pago: el valor junto al nombre y WhatsApp a la derecha de los datos. */
+.adm-oc-amount {
+  flex: none;
+  font: 700 19px/1.2 var(--adm-font-round);
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+.adm-oc-ask {
+  position: absolute;
+  top: 44px;
+  right: var(--adm-gap);
+}
+
+.adm-oc:has(> .adm-oc-ask) {
+  position: relative;
+}
+
+.adm-oc:has(> .adm-oc-ask) .adm-oc-line {
+  padding-right: 50px;
+}
+
+/* Pago recién confirmado: en el lugar del deslizador. */
+.adm-oc-done {
+  display: flex;
+  gap: 8px;
+}
+
+.adm-oc-done .adm-btn {
+  height: 48px;
+  padding: 0 14px;
+}
+
+.adm-oc-done a {
+  flex: 1;
 }
 
 /* Detalle del pedido: contacto como en la app Contactos. */
