@@ -75,11 +75,12 @@ function screenOf(path: string): ErrorScreen {
   return first === 'entrega' || first === 'confirmacion' || first === 'seguimiento' ? first : 'inicio';
 }
 
+/** Zone (`polyfills`) aparece en todo, también en lo que lanza un programa ajeno: no dice nada. */
 function codePlace(stack: string, origin: string): string {
   for (const line of stack.split('\n')) {
     const at = line.indexOf(`${origin}/`);
     const found = at >= 0 ? /^([\w.-]+:\d+:\d+)/.exec(line.slice(at + origin.length + 1)) : null;
-    if (found) {
+    if (found && !found[1].startsWith('polyfills')) {
       return found[1];
     }
   }
