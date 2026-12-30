@@ -358,6 +358,8 @@ export class CouponsAdmin implements OnInit {
     }
 
     const newId = this.newId;
+    /** Un intento anterior de esta hoja pudo quedar. */
+    const retry = this.unsure;
     const opening = this.opening;
     const stillOpen = () => this.showForm() && this.opening === opening && !this.sheet()?.closing;
     this.saving.set(true);
@@ -405,7 +407,7 @@ export class CouponsAdmin implements OnInit {
         } else {
           await unsureSaveNotice({
             name,
-            isNew: !editing,
+            isNew: !editing && !retry,
             reload: () => this.load(),
             listed: () => this.coupons().some((c) => c.id === newId),
             show: (text) => this.notice.set(text),

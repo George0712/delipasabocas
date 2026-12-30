@@ -4,6 +4,7 @@
  */
 export async function unsureSaveNotice(save: {
   name: string;
+  /** Primer envío de algo nuevo: si sale en la lista, quedó entero. */
   isNew: boolean;
   /** Vuelve a leer la lista; false si no pudo. */
   reload: () => Promise<boolean>;

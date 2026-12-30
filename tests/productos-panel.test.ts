@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { addDaysIso, todayIso } from '../src/app/core/models/campaign.model';
 import { CampaignsAdmin } from '../src/app/features/admin/campaigns/campaigns-admin';
 import { CouponsAdmin } from '../src/app/features/admin/campaigns/coupons-admin';
+import { ProductImageService } from '../src/app/core/services/product-image.service';
 import { ProductsAdmin } from '../src/app/features/admin/products/products-admin';
 
 const tray = (): Row => ({
@@ -232,6 +233,46 @@ test('si un intento anterior pudo guardarse, el reintento sin señal no dice que
   a.closeForm();
   await saving;
   assert.equal(a.notice(), 'No sabemos si se guardó «Bandeja 25». Actualiza la lista antes de intentarlo otra vez.');
+});
+
+test('reintentar algo nuevo con un cambio no se calla que el cambio pudo no quedar', async () => {
+  const { base, screens } = await threeScreens();
+  for (const { s, fresh, change, fresher } of screens) {
+    s.openCreate();
+    s.form.patchValue(fresh as never);
+    base.network = ['lost-answer', 'lost'];
+    await s.save();
+    s.form.patchValue(change as never);
+    const saving = s.save();
+    s.closeForm();
+    await saving;
+    assert.equal(s.notice(), `No pudimos confirmar si se guardó el cambio de «${fresher}». Revisa si quedó.`);
+  }
+});
+
+test('si falla la foto en el reintento de un guardado dudoso, no dice que no se guardó', async () => {
+  const base = new Base({ products: [tray()], campaigns: [] });
+  const images = { upload: async () => Promise.reject(new Error('sin señal')), remove: async () => undefined };
+  const a = await openScreen(base, ProductsAdmin, [{ provide: ProductImageService, useValue: images }]);
+  const photo = (screen: ProductsAdmin) => (screen as unknown as { photoFile: { set(file: File): void } }).photoFile.set(new File(['x'], 'foto.png', { type: 'image/png' }));
+  // Primer intento: solo la foto falla, y eso sí se sabe.
+  a.openEdit(a.products()[0]);
+  photo(a);
+  let saving = a.save();
+  a.closeForm();
+  await saving;
+  assert.equal(a.notice(), 'No se guardaron los cambios de "Bandeja 25": No se pudo subir la foto.');
+  // Después de uno que pudo quedar.
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ description: 'Otra' });
+  base.network = ['lost-answer'];
+  await a.save();
+  assert.equal(base.tables['products'][0]['description'], 'Otra');
+  photo(a);
+  saving = a.save();
+  a.closeForm();
+  await saving;
+  assert.equal(a.notice(), 'No pudimos confirmar si se guardó el cambio de «Bandeja 25». Revisa si quedó.');
 });
 
 test('la relectura al cerrar no borra lo que se acaba de avisar', async () => {
