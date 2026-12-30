@@ -725,6 +725,8 @@ export class ProductsAdmin implements OnInit {
     }
 
     const mine = this.fieldsOf(v, imageUrl);
+    /** Antes de mandarlo, un fallo es seguro: no se guardó nada. */
+    let sent = false;
 
     try {
       if (id && seen) {
@@ -738,6 +740,7 @@ export class ProductsAdmin implements OnInit {
         if (!changes) {
           return;
         }
+        sent = true;
         const updated = Object.keys(changes).length > 0 ? await this.productService.update(id, changes) : now;
         this.products.set(list.map((p) => (p.id === id ? updated : p)));
         for (const url of new Set([seen.imageUrl, now.imageUrl, uploaded])) {
@@ -746,6 +749,7 @@ export class ProductsAdmin implements OnInit {
           }
         }
       } else {
+        sent = true;
         const created = await this.productService.create({ ...mine, id: newId, deleted: false, stock: null });
         this.products.update((list) => [...list.filter((p) => p.id !== newId), created]);
       }
@@ -762,7 +766,9 @@ export class ProductsAdmin implements OnInit {
           ? 'Otra persona eliminó este producto. Ciérralo y revisa la lista.'
           : /column|schema cache/i.test(message)
             ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
-            : null;
+            : sent
+              ? null
+              : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.';
       if (known) {
         this.showFailure(known, stillOpen(), name);
       } else if (stillOpen()) {

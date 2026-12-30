@@ -208,6 +208,18 @@ test('al cerrar la hoja después de un fallo, la lista enseña lo que sí se gua
   }
 });
 
+test('si no llegó a mandarse nada, dice que no se guardó sin volver a mirar', async () => {
+  const { base, saved, a } = await twoPhones();
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ description: 'Otra' });
+  base.offline = true;
+  const saving = a.save();
+  a.closeForm();
+  await saving;
+  assert.match(a.notice() ?? '', /^No se guardaron los cambios de "Bandeja 25":/);
+  assert.equal(saved['description'], 'Empanadas de pollo');
+});
+
 test('la relectura al cerrar no borra lo que se acaba de avisar', async () => {
   const { base, screens } = await threeScreens();
   for (const { s, edit, old } of screens) {
