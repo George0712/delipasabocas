@@ -1,0 +1,1 @@
+{"name":"publicar","private":true,"description":"Herramienta de Netlify con sus versiones fijadas, solo para publicar.","dependencies":{"netlify-cli":"27.33.0"}}

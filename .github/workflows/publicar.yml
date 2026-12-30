@@ -1,0 +1,121 @@
+# Publicar la tienda o volver a la versión anterior, desde el celular.
+# Nada llega a producción sin la aprobación de Jorge: el token de Netlify vive en
+# el entorno «produccion», que solo lo entrega cuando se aprueba. Los trabajos que
+# corren antes no tienen ninguna credencial. Cómo se configura: README.md.
+name: Publicar la tienda
+run-name: ${{ inputs.accion == 'volver' && 'Volver a la versión anterior' || 'Publicar la tienda' }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      accion:
+        description: 'Qué hacer («volver» deja la versión que estaba antes)'
+        type: choice
+        options: [publicar, volver]
+        default: publicar
+
+permissions:
+  contents: read
+
+# Una que ya empezó no se corta a la mitad. «Volver» va en su propia fila: una
+# publicación sin aprobar no debe hacerla esperar (scripts/publicar.mjs sigue evita que se pisen).
+concurrency:
+  group: publicar-tienda-${{ inputs.accion }}
+  cancel-in-progress: false
+
+jobs:
+  cambios:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      seguir: ${{ steps.cambios.outputs.seguir }}
+      publicada: ${{ steps.cambios.outputs.publicada }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: cambios
+        run: node scripts/publicar.mjs cambios
+        env:
+          ACCION: ${{ inputs.accion }}
+
+  compilar:
+    needs: cambios
+    if: inputs.accion == 'publicar' && needs.cambios.outputs.seguir == 'si'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+        env:
+          ANTERIOR: ${{ needs.cambios.outputs.publicada }}
+      # Si la herramienta de Netlify no arranca, que falle aquí y no después de aprobar.
+      - run: npm ci --prefix .github/netlify --ignore-scripts --no-audit --no-fund
+      - run: .github/netlify/node_modules/.bin/netlify --version
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: tienda
+          path: dist/delipasabocas/browser
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 5
+
+  publicar:
+    needs: [cambios, compilar]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: produccion
+      url: https://delisana.netlify.app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: tienda
+          path: dist/delipasabocas/browser
+      # Los avisos de pedidos se empaquetan con sus librerías; ninguna corre código al instalarse.
+      - run: npm ci --omit=dev --ignore-scripts --no-audit --no-fund
+      - run: npm ci --prefix .github/netlify --ignore-scripts --no-audit --no-fund
+      - run: node scripts/publicar.mjs sigue
+        env:
+          PUBLICADA: ${{ needs.cambios.outputs.publicada }}
+      - name: Publicar en Netlify
+        run: >-
+          .github/netlify/node_modules/.bin/netlify deploy --prod --no-build
+          --dir=dist/delipasabocas/browser --message="${GITHUB_SHA::7} desde GitHub"
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+      - run: node scripts/publicar.mjs comprobar
+
+  volver:
+    needs: cambios
+    if: inputs.accion == 'volver'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment:
+      name: produccion
+      url: https://delisana.netlify.app
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - run: node scripts/publicar.mjs sigue
+        env:
+          PUBLICADA: ${{ needs.cambios.outputs.publicada }}
+      - run: node scripts/publicar.mjs volver
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}

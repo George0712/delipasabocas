@@ -9,6 +9,7 @@
 
 # Node modules and dependency files
 /node_modules/
+/.github/netlify/node_modules/
 /yarn.lock
 
 # Environment files
