@@ -96,10 +96,13 @@ class ProductGoneError extends Error {}
       <div class="adm-group adm-prods mt-5">
         @for (product of filtered(); track product.id) {
           <article class="adm-prod" [class.adm-prod-off]="!product.available || campaignEnded(product.campaignId)">
-            <button type="button" class="adm-prod-open" [attr.aria-label]="'Editar ' + product.name" (click)="openEdit(product)">
+            <button type="button" class="adm-prod-open" [attr.aria-label]="'Editar ' + fullName(product)" (click)="openEdit(product)">
               <app-img imgClass="adm-prod-thumb" [src]="photo(product)" alt="" />
               <span class="adm-cell-main">
                 <span class="adm-cell-title font-semibold">{{ product.name }}</span>
+                @if (product.description) {
+                  <span class="adm-cell-sub adm-ellipsis">{{ product.description }}</span>
+                }
                 <span class="adm-cell-sub">
                   {{ product.price | cop }} · {{ product.units }} und
                 </span>
@@ -116,7 +119,7 @@ class ProductGoneError extends Error {}
               role="switch"
               class="adm-switch"
               [attr.aria-checked]="product.available"
-              [attr.aria-label]="product.name + ' visible en la tienda'"
+              [attr.aria-label]="fullName(product) + ', visible en la tienda'"
               [disabled]="togglingId() === product.id"
               (click)="toggleAvailability(product)"
             ></button>
@@ -710,6 +713,11 @@ export class ProductsAdmin implements OnInit {
     return productPhotoUrl(product, 200, 200);
   }
 
+  /** Dos productos se pueden llamar igual: los distingue la descripción. */
+  fullName(product: Product): string {
+    return [product.name, product.description].filter(Boolean).join(', ');
+  }
+
   countFor(filter: Filter): number {
     return this.applyFilter(filter, this.products()).length;
   }
@@ -757,7 +765,7 @@ export class ProductsAdmin implements OnInit {
     this.notice.set(null);
     const ok = await admAsk({
       title: `¿Eliminar «${product.name}»?`,
-      text: 'Deja de verse en la tienda. Los pedidos que ya lo tienen no cambian.',
+      text: `${[product.description, `${product.units} unidades`, formatCop(product.price)].filter(Boolean).join(' · ')}. Deja de verse en la tienda. Los pedidos que ya lo tienen no cambian.`,
       ok: 'Eliminar',
       danger: true,
     });

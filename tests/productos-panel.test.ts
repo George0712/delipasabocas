@@ -184,6 +184,16 @@ test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni
   assert.equal(base.tables['campaigns'].length, 1);
 });
 
+test('la pregunta de eliminar dice qué producto es, aunque otro se llame igual', async () => {
+  const rows = ['Empanadas de pollo', 'Deditos de queso'].map((description, i) => ({ ...tray(), id: `p${i}`, description }));
+  const a = await openScreen(new Base({ products: rows, campaigns: [] }), ProductsAdmin);
+  a.openEdit(a.products()[1]);
+  answerWith('Cancelar');
+  await a.removeEditing();
+  assert.match(asked[0].text, /^Deditos de queso · 25 unidades · \$ 25\.000\./);
+  assert.equal(a.fullName(a.products()[0]), 'Bandeja 25, Empanadas de pollo');
+});
+
 test('«Guardar» dice qué falta, y cerrar con cambios pregunta antes', async () => {
   const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
   const a = await openScreen(base, ProductsAdmin);
