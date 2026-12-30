@@ -252,17 +252,26 @@ declare
   v_subtotal numeric;
   v_total numeric;
   v_difference numeric;
+  v_fry_line constant text := '(servicio\s*fritas|picadas?\s*fritas|^fritas\M)';
 begin
   if not is_admin() then
     raise exception 'not_admin' using errcode = '42501';
   end if;
   select * into v_order from orders where id = p_order for update;
-  if not found
-     or v_order.status is distinct from p_from
-     or v_order.total is distinct from p_from_total
-     or v_order.updated_at is distinct from p_from_updated
-     or v_order.status in ('delivered', 'cancelled') then
+  if not found or v_order.status is distinct from p_from or v_order.status in ('delivered', 'cancelled') then
     return false;
+  end if;
+  if v_order.total is distinct from p_from_total or v_order.updated_at is distinct from p_from_updated then
+    -- Ya quedó como se pidió (se guardó, pero se perdió la respuesta): repetirlo no es un error.
+    return v_order.total = p_total
+       and (select count(*) from order_items where order_id = p_order and not (product_id is null and product_name ~* v_fry_line)) = jsonb_array_length(p_items)
+       and not exists (
+         select 1 from jsonb_array_elements(p_items) x
+          where not exists (
+            select 1 from order_items i
+             where i.order_id = p_order
+               and i.quantity = (x->>'quantity')::int
+               and case when x->>'item_id' is not null then i.id = (x->>'item_id')::uuid else i.product_id = (x->>'product_id')::uuid end));
   end if;
   v_lines := panel_order_lines(p_order, p_items);
   if v_lines is null then
@@ -274,10 +283,10 @@ begin
     select v_blocks * coalesce(fry_price_per_100, 0) into v_fry from business_settings where id = 1;
     -- Si se fríe lo mismo que antes, vale lo que ya se cobró.
     select sum(subtotal) into v_fry_before from order_items
-     where order_id = p_order and product_id is null and product_name ~* '(servicio\s*fritas|picadas?\s*fritas|^fritas\M)';
+     where order_id = p_order and product_id is null and product_name ~* v_fry_line;
     if v_fry_before is not null then
       select jsonb_agg(jsonb_build_object('item_id', id, 'quantity', quantity)) into v_before from order_items
-       where order_id = p_order and not (product_id is null and product_name ~* '(servicio\s*fritas|picadas?\s*fritas|^fritas\M)');
+       where order_id = p_order and not (product_id is null and product_name ~* v_fry_line);
       if v_before is not null and ceil(panel_party_units(panel_order_lines(p_order, v_before)) / 100.0) = v_blocks then
         v_fry := v_fry_before;
       end if;

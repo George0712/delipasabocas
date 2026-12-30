@@ -107,9 +107,14 @@ begin
   assert (select count(*) = 2 and sum(subtotal) = 70000 from public.order_items where order_id = v_o.id), 'bandejas y freír';
   assert exists (select 1 from public.order_items where id = v_line and quantity = 3 and unit_price = 20000 and subtotal = 60000), 'misma línea, mismo precio';
 
+  -- Repetir lo que ya quedó (se perdió la respuesta) está bien y no cambia nada.
+  assert public.admin_set_order_items(v_o.id, v_items, true, 71000, 'pending_payment', 66000, v_o.updated_at - interval '1 second'), 'ya quedó así';
+  assert (select count(*) = 2 and sum(subtotal) = 70000 from public.order_items where order_id = v_o.id), 'repetirlo no cambia nada';
+
   -- Desde otro celular ya cambió, o con un total que no es.
-  assert not public.admin_set_order_items(v_o.id, v_items, true, 71000, 'pending_payment', 66000, v_o.updated_at), 'otro total';
-  assert not public.admin_set_order_items(v_o.id, v_items, true, 71000, 'pending_payment', 71000, v_o.updated_at - interval '1 second'), 'otra versión';
+  assert not public.admin_set_order_items(v_o.id, jsonb_build_array(jsonb_build_object('item_id', v_line, 'quantity', 4)), true, 100000, 'pending_payment', 66000, v_o.updated_at), 'otro total';
+  assert not public.admin_set_order_items(v_o.id, jsonb_build_array(jsonb_build_object('item_id', v_line, 'quantity', 2)), true, 71000, 'pending_payment', 71000, v_o.updated_at - interval '1 second'), 'otra versión, otra cantidad';
+  assert not public.admin_set_order_items(v_o.id, v_items || jsonb_build_array(jsonb_build_object('product_id', v_breakfast, 'quantity', 1)), true, 71000, 'pending_payment', 66000, v_o.updated_at), 'otra versión, otros productos';
   assert not public.admin_set_order_items(v_o.id, jsonb_build_array(jsonb_build_object('item_id', gen_random_uuid(), 'quantity', 1)), true, 1, 'pending_payment', 71000, v_o.updated_at), 'una línea que ya no está';
   begin
     perform public.admin_set_order_items(v_o.id, v_items, true, 70000, 'pending_payment', 71000, v_o.updated_at);
@@ -126,6 +131,8 @@ begin
   assert public.admin_set_order_items(v_o.id, v_items, true, 89000, 'payment_validated', 71000, v_o.updated_at), 'agrega uno';
   select * into v_o from public.orders where id = v_o.id;
   assert v_o.total = 89000 and v_o.balance_due = 18000 and v_o.balance_products = 18000, format('%s', v_o);
+  assert public.admin_set_order_items(v_o.id, v_items, true, 89000, 'payment_validated', 71000, v_o.updated_at), 'repetido con un producto nuevo';
+  assert (select balance_due = 18000 from public.orders where id = v_o.id), 'el saldo no se suma dos veces';
   assert (public.admin_dashboard_metrics()->>'shipping_total')::numeric = v_ship
      and (public.admin_dashboard_metrics()->>'revenue')::numeric = v_sales, 'lo que falta no se cuenta como venta ni se descuenta del domicilio';
 
