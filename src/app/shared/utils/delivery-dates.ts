@@ -3,6 +3,7 @@
  * El servidor aplica la misma regla en create_order (hora de Colombia), así
  * que "hoy" se calcula en America/Bogota y no con la zona del teléfono:
  * un cliente con el teléfono en otra zona veía días que el servidor rechaza.
+ * Es el mínimo: el negocio puede pedir más días en Ajustes.
  */
 export const MIN_LEAD_DAYS = 1;
 
@@ -44,14 +45,14 @@ export function isDeliveryDatePast(iso: string | null | undefined, now = new Dat
   return !!iso && iso.slice(0, 10) < businessTodayIso(now);
 }
 
-/** Primer día que se puede agendar (mañana en Colombia). */
-export function earliestDeliveryIso(now = new Date()): string {
-  return addDaysIso(businessTodayIso(now), MIN_LEAD_DAYS);
+/** Primer día que se puede agendar en Colombia: mañana, o después si el negocio pide más anticipación. */
+export function earliestDeliveryIso(now = new Date(), leadDays = MIN_LEAD_DAYS): string {
+  return addDaysIso(businessTodayIso(now), leadDays);
 }
 
 /** Primer día que se puede agendar, saltando los que el negocio cerró. */
-export function firstOpenDeliveryIso(closed: readonly string[], now = new Date()): string {
-  let day = earliestDeliveryIso(now);
+export function firstOpenDeliveryIso(closed: readonly string[], now = new Date(), leadDays = MIN_LEAD_DAYS): string {
+  let day = earliestDeliveryIso(now, leadDays);
   while (closed.includes(day)) {
     day = addDaysIso(day, 1);
   }
@@ -86,6 +87,6 @@ export function nearbyHolidays(closed: readonly string[], now = new Date()): str
   );
 }
 
-export function isDeliveryDateAllowed(iso: string | null | undefined, now = new Date()): boolean {
-  return !!iso && iso >= earliestDeliveryIso(now);
+export function isDeliveryDateAllowed(iso: string | null | undefined, now = new Date(), leadDays = MIN_LEAD_DAYS): boolean {
+  return !!iso && iso >= earliestDeliveryIso(now, leadDays);
 }

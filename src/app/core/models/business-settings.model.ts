@@ -1,4 +1,5 @@
 import { environment } from '../../../environments/environment';
+import { DEFAULT_RULES, DeliveryRules } from '../../shared/utils/delivery-slots';
 import { whatsappDigits } from '../../shared/utils/phone';
 import { FryingConfig } from './frying.model';
 import { ShippingConfig } from './shipping.model';
@@ -10,6 +11,9 @@ export interface BusinessSettings {
   bancolombiaHolder: string;
   shipping: ShippingConfig;
   frying: FryingConfig;
+  rules: DeliveryRules;
+  /** La base ya guarda el horario y los máximos (migración 20270106); si no, no se le mandan. */
+  savesRules: boolean;
   /** Días sin entregas (YYYY-MM-DD). `null`: la base todavía no los guarda; al guardar, no se tocan. */
   closedDates: string[] | null;
   updatedAt?: string;
@@ -32,11 +36,16 @@ export interface BusinessSettingsRow {
   fry_price_per_100?: number | null;
   /** Migración 20270102. */
   closed_dates?: string[] | null;
+  /** Migración 20270106. Las horas llegan con segundos: «07:00:00». */
+  delivery_first_time?: string;
+  delivery_last_time?: string;
+  min_lead_days?: number;
+  max_per_product?: number;
   updated_at?: string;
 }
 
 /** Lo que se escribe en cada columna. Los días cerrados van aparte: se juntan con los de la base. */
-export function settingsColumns({ shipping, frying, ...settings }: BusinessSettings) {
+export function settingsColumns({ shipping, frying, rules, ...settings }: BusinessSettings) {
   return {
     nequi: settings.nequi.trim(),
     bancolombia_account: settings.bancolombiaAccount.trim(),
@@ -51,10 +60,17 @@ export function settingsColumns({ shipping, frying, ...settings }: BusinessSetti
     shipping_soledad_cost: shipping.soledadCost,
     shipping_far_cost: shipping.farCost,
     fry_price_per_100: frying.pricePer100,
+    delivery_first_time: rules.firstTime,
+    delivery_last_time: rules.lastTime,
+    min_lead_days: rules.leadDays,
+    max_per_product: rules.maxPerProduct,
   };
 }
 
 export type SettingsColumns = ReturnType<typeof settingsColumns>;
+
+/** Las de la migración 20270106. */
+export const RULE_COLUMNS = ['delivery_first_time', 'delivery_last_time', 'min_lead_days', 'max_per_product'] as const satisfies readonly (keyof SettingsColumns)[];
 
 /** Usa el valor de la fila o, si la columna aún no existe, el de respaldo. */
 function numberOr(value: number | null | undefined, fallback: number): number {
@@ -90,6 +106,13 @@ export function mapBusinessSettingsRow(row: BusinessSettingsRow): BusinessSettin
     frying: {
       pricePer100: numberOr(row.fry_price_per_100, envFrying.pricePer100),
     },
+    rules: {
+      firstTime: row.delivery_first_time?.slice(0, 5) ?? DEFAULT_RULES.firstTime,
+      lastTime: row.delivery_last_time?.slice(0, 5) ?? DEFAULT_RULES.lastTime,
+      leadDays: numberOr(row.min_lead_days, DEFAULT_RULES.leadDays),
+      maxPerProduct: numberOr(row.max_per_product, DEFAULT_RULES.maxPerProduct),
+    },
+    savesRules: row.delivery_first_time !== undefined,
     closedDates: row.closed_dates ?? null,
     updatedAt: row.updated_at,
   };

@@ -26,6 +26,10 @@ test('entrega: «hoy» es el de Colombia y se agenda desde mañana', () => {
   assert.equal(isDeliveryDateAllowed('2027-01-01', noche), true);
   assert.equal(isDeliveryDateAllowed('', noche), false);
   assert.equal(addDaysIso('2028-02-28', 1), '2028-02-29');
+  // Con tres días de anticipación, y el tercero cerrado.
+  assert.equal(isDeliveryDateAllowed('2027-01-02', noche, 3), false);
+  assert.equal(isDeliveryDateAllowed('2027-01-03', noche, 3), true);
+  assert.equal(firstOpenDeliveryIso(['2027-01-01', '2027-01-03'], noche, 3), '2027-01-04');
 });
 
 test('días cerrados: la primera fecha los salta y los pasados no se guardan', () => {
@@ -88,6 +92,8 @@ test('campaña: la fecha límite es el último día en que el pedido aún llega 
     const { open, lastOrderDay, label } = campaignOrders({ endsOn }, closed, new Date(now));
     return [open, lastOrderDay, label];
   };
+  // Con dos días de anticipación hay que pedir antes.
+  assert.equal(campaignOrders({ endsOn: '2026-12-31' }, [], new Date('2026-12-28T15:00:00Z'), 2).label, 'Pide hasta el 29 y recibe el 31');
   // Termina el 31: lo último que alcanza a llegar se pide el 30.
   assert.deepEqual(orders('2026-12-31', '2026-12-29T15:00:00Z'), [true, '2026-12-30', 'Pide hasta el 30 y recibe el 31']);
   assert.deepEqual(orders('2026-12-31', '2026-12-30T15:00:00Z'), [true, '2026-12-30', 'Pide hoy y recibe mañana']);

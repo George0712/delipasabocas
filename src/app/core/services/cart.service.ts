@@ -25,7 +25,7 @@ export class CartService {
   private readonly orderState = inject(OrderStateService);
   private readonly settings = inject(BusinessSettingsService);
 
-  readonly maxPerProduct = environment.business.maxPerProduct;
+  readonly maxPerProduct = computed(() => this.settings.rules().maxPerProduct);
   readonly frying = this.settings.fryingConfig;
 
   readonly lines = computed<CartLine[]>(() => {
@@ -78,7 +78,7 @@ export class CartService {
   }
 
   increment(product: Product): void {
-    const next = Math.min(this.maxPerProduct, this.quantityOf(product.id) + 1);
+    const next = Math.min(this.maxPerProduct(), this.quantityOf(product.id) + 1);
     this.orderState.setQuantity(product.id, next, product.name);
   }
 
@@ -106,9 +106,18 @@ export class CartService {
     }
   }
 
+  /** El negocio bajó el máximo por producto: se ajusta y se avisa. Sin los ajustes no se sabe y no se toca nada. */
+  trimToMax(): void {
+    const max = this.maxPerProduct();
+    if (this.settings.rulesKnown() && Object.values(this.orderState.cart()).some((quantity) => quantity > max)) {
+      this.orderState.limitQuantities(max);
+    }
+  }
+
   /** Convierte la selección en items del pedido y los guarda en el estado. */
   commit(): boolean {
     this.dropUnavailable();
+    this.trimToMax();
     const items: OrderItem[] = this.lines().map(({ product, quantity, subtotal }) => ({
       productId: product.id,
       productName: this.itemName(product),
