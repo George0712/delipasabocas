@@ -28,6 +28,11 @@ export function businessTodayIso(now = new Date()): string {
   return bogotaDate.format(now);
 }
 
+/** El día en Colombia de una marca de tiempo del servidor (YYYY-MM-DD). */
+export function businessDayIso(stamp: string): string {
+  return bogotaDate.format(new Date(stamp));
+}
+
 /** Suma días a una fecha YYYY-MM-DD. */
 export function addDaysIso(iso: string, days: number): string {
   const [y, m, d] = iso.split('-').map(Number);
