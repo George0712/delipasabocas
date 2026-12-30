@@ -98,7 +98,8 @@ export class AdmSheet {
   private readonly body = viewChild.required<ElementRef<HTMLElement>>('body');
 
   private readonly id = ++sheetSeq;
-  private closing = false;
+  /** Ya se va: lo que se escriba en ella no se alcanza a leer. */
+  closing = false;
   private asking = false;
   private historyEntry = false;
   private popped = Promise.resolve();

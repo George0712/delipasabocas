@@ -610,11 +610,12 @@ export class ProductsAdmin implements OnInit {
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
     const opening = this.opening;
-    const stillOpen = () => this.showForm() && this.opening === opening;
+    const stillOpen = () => this.showForm() && this.opening === opening && !this.sheet()?.closing;
     const id = this.editingId();
     const newId = this.newId;
     const seen = this.seen;
     const v = this.form.getRawValue();
+    const name = seen?.name ?? v.name;
     let imageUrl = this.keptPhoto();
     let uploaded: string | null = null;
     const file = this.photoFile();
@@ -626,7 +627,7 @@ export class ProductsAdmin implements OnInit {
         imageUrl = uploaded = await this.images.upload(file);
         this.uploaded = { file, url: uploaded };
       } catch (err) {
-        this.showFailure(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.', stillOpen(), v.name);
+        this.showFailure(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.', stillOpen(), name);
         console.error(err);
         this.saving.set(false);
         return;
@@ -683,7 +684,7 @@ export class ProductsAdmin implements OnInit {
             ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
             : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.',
         open,
-        v.name,
+        name,
       );
     } finally {
       this.saving.set(false);

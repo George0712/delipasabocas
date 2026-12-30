@@ -77,6 +77,23 @@ test('el aviso de un fallo anterior no reaparece al cerrar otra hoja; el de uno 
   await fail();
   a.closeForm();
   assert.ok(a.notice());
+  const others = new Base({ products: [], coupons: [], campaigns: [] });
+  for (const screen of [await openScreen(others, CouponsAdmin), await openScreen(others, CampaignsAdmin)]) {
+    screen.notice.set('Un fallo anterior');
+    screen.openCreate();
+    assert.equal(screen.notice(), null);
+  }
+});
+
+test('un fallo que llega mientras la hoja se va sale en la lista, con el nombre que se ve en ella', async () => {
+  const { base, a } = await twoPhones();
+  Object.defineProperty(a, 'sheet', { value: () => ({ closing: true }) });
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ name: 'Otro nombre' });
+  base.network = ['lost'];
+  await a.save();
+  assert.equal(a.error(), null);
+  assert.match(a.notice() ?? '', /^No se guardaron los cambios de "Bandeja 25":/);
 });
 
 test('si se cierra la hoja mientras guarda y se abre otra, el resultado no cae en la otra', async () => {

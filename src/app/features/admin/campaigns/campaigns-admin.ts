@@ -77,10 +77,6 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
       </ol>
     </details>
 
-    @if (notice()) {
-      <p class="adm-alert" role="status"><adm-icon name="alert" /> {{ notice() }}</p>
-    }
-
     @if (loading()) {
       <div class="adm-loading"><adm-spinner /></div>
     } @else if (loadFailed()) {
@@ -137,6 +133,14 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
     }
 
     <adm-coupons class="adm-section block" />
+
+    <!-- Flota: con la página desplazada, arriba no se vería. Con la hoja abierta la taparía. -->
+    @if (notice() && !showForm()) {
+      <div class="adm-toast adm-float-bottom" role="status">
+        <p class="adm-toast-text"><strong>{{ notice() }}</strong></p>
+        <button type="button" class="adm-toast-close" aria-label="Cerrar aviso" (click)="notice.set(null)"><adm-icon name="close" /></button>
+      </div>
+    }
 
     @if (showForm()) {
       <adm-sheet #sheet labelledBy="campaign-form-title" (closed)="closeForm()">
@@ -419,6 +423,13 @@ export class CampaignsAdmin implements OnInit {
   /** Cuál de las hojas abiertas es esta: se puede cerrar mientras guarda y abrir otra. */
   private opening = 0;
 
+  private showSheet(): void {
+    this.opening++;
+    // Uno viejo reaparecería al cerrar la hoja, como si fallara lo que se acaba de hacer en ella.
+    this.notice.set(null);
+    this.showForm.set(true);
+  }
+
   openCreate(): void {
     // Propone dos semanas que no se crucen con las campañas activas.
     let startsOn = todayIso();
@@ -444,8 +455,7 @@ export class CampaignsAdmin implements OnInit {
       active: true,
       teaserDays: DEFAULT_TEASER_DAYS,
     });
-    this.opening++;
-    this.showForm.set(true);
+    this.showSheet();
   }
 
   openEdit(campaign: Campaign): void {
@@ -462,8 +472,7 @@ export class CampaignsAdmin implements OnInit {
       active: campaign.active,
       teaserDays: campaign.teaserDays,
     });
-    this.opening++;
-    this.showForm.set(true);
+    this.showSheet();
   }
 
   applyPreset(preset: (typeof PRESETS)[number]): void {
@@ -498,11 +507,13 @@ export class CampaignsAdmin implements OnInit {
     }
 
     const opening = this.opening;
-    const stillOpen = () => this.showForm() && this.opening === opening;
+    const stillOpen = () => this.showForm() && this.opening === opening && !this.sheet()?.closing;
+    const id = this.editingId();
+    const name = this.campaigns().find((c) => c.id === id)?.name ?? v.name;
     this.saving.set(true);
     this.error.set(null);
     try {
-      const saved = await this.campaignService.save({ ...v, id: this.editingId(), newId: this.newId });
+      const saved = await this.campaignService.save({ ...v, id, newId: this.newId });
       this.campaigns.update((list) => {
         const exists = list.some((c) => c.id === saved.id);
         return exists ? list.map((c) => (c.id === saved.id ? saved : c)) : [saved, ...list];
@@ -520,7 +531,7 @@ export class CampaignsAdmin implements OnInit {
       if (stillOpen()) {
         this.error.set(text);
       } else {
-        this.notice.set(`No se guardaron los cambios de «${v.name}»: ${text}`);
+        this.notice.set(`No se guardaron los cambios de «${name}»: ${text}`);
       }
     } finally {
       this.saving.set(false);

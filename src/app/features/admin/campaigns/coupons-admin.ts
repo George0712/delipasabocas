@@ -40,10 +40,6 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       <button type="button" (click)="openCreate()" class="adm-link">Nuevo cupón</button>
     </div>
 
-    @if (notice()) {
-      <p class="adm-alert !mt-0 mb-4" role="status"><adm-icon name="alert" /> {{ notice() }}</p>
-    }
-
     @if (loading()) {
       <div class="adm-group adm-loading !py-9"><adm-spinner /></div>
     } @else if (loadFailed()) {
@@ -100,6 +96,14 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       </div>
     }
     <p class="adm-group-foot">Quien escriba el código al pedir no paga domicilio.</p>
+
+    <!-- Flota: con la página desplazada, arriba no se vería. Con la hoja abierta la taparía. -->
+    @if (notice() && !showForm()) {
+      <div class="adm-toast adm-float-bottom" role="status">
+        <p class="adm-toast-text"><strong>{{ notice() }}</strong></p>
+        <button type="button" class="adm-toast-close" aria-label="Cerrar aviso" (click)="notice.set(null)"><adm-icon name="close" /></button>
+      </div>
+    }
 
     @if (showForm()) {
       <adm-sheet labelledBy="coupon-form-title" [canClose]="canClose" (closed)="closeForm()">
@@ -263,6 +267,8 @@ export class CouponsAdmin implements OnInit {
 
   private showSheet(): void {
     this.opening++;
+    // Uno viejo reaparecería al cerrar la hoja, como si fallara lo que se acaba de hacer en ella.
+    this.notice.set(null);
     this.fail(null, null);
     this.opened = JSON.stringify(this.form.getRawValue());
     this.showForm.set(true);
@@ -345,7 +351,7 @@ export class CouponsAdmin implements OnInit {
     }
 
     const opening = this.opening;
-    const stillOpen = () => this.showForm() && this.opening === opening;
+    const stillOpen = () => this.showForm() && this.opening === opening && !this.sheet()?.closing;
     this.saving.set(true);
     this.fail(null, null);
     try {
@@ -383,7 +389,7 @@ export class CouponsAdmin implements OnInit {
       if (stillOpen()) {
         this.error.set(text);
       } else {
-        this.notice.set(`No se guardaron los cambios de ${v.code}: ${text}`);
+        this.notice.set(`No se guardaron los cambios de ${current?.code ?? v.code}: ${text}`);
       }
     } finally {
       this.saving.set(false);
