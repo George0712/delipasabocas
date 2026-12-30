@@ -69,9 +69,11 @@ export interface OrderView {
   paid: boolean;
   /** > 0 falta cobrarle al cliente; < 0 hay que devolverle. */
   balance: number;
+  /** Ese saldo viene, entero o en parte, de cambiar los productos (y no solo el domicilio). */
+  balanceOfProducts: boolean;
   /** Lo que el cliente ya pagó (0 si no se ha confirmado su pago). */
   amountPaid: number;
-  /** Pedido cancelado y pagado: el pago por devolver, sin contar el saldo del domicilio (va en `balance`). */
+  /** Pedido cancelado y pagado: el pago por devolver, sin contar el saldo (va en `balance`). */
   refund: number;
   nextStatus: OrderStatus | null;
 }
@@ -177,10 +179,10 @@ export function customerMessage(
   }
 }
 
-/** Cobro del saldo que quedó al corregir el domicilio de un pedido ya pagado. */
-export function balanceMessage(view: Pick<OrderView, 'firstName' | 'number' | 'balance'>): string {
+/** Cobro del saldo que quedó al cambiar el domicilio o los productos de un pedido ya pagado. */
+export function balanceMessage(view: Pick<OrderView, 'firstName' | 'number' | 'balance' | 'balanceOfProducts'>): string {
   const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
-  return `${hi} De tu pedido #${view.number} en DelisAna está pendiente el domicilio: ${formatCop(view.balance)}. Puedes transferirlo a la misma cuenta y enviarnos el comprobante por aquí.`;
+  return `${hi} De tu pedido #${view.number} en DelisAna está pendiente ${view.balanceOfProducts ? 'la diferencia' : 'el domicilio'}: ${formatCop(view.balance)}. Puedes transferirlo a la misma cuenta y enviarnos el comprobante por aquí.`;
 }
 
 /** Cierra la frase con un solo punto: "a. m." ya trae el suyo. */
@@ -205,17 +207,53 @@ export function deliveryChangeMessage(view: OrderView, previousTotal: number, re
   if (difference === 0) {
     return `${intro} ${cost} y el total sigue siendo ${formatCop(order.total)}.`;
   }
-  if (view.balance > 0) {
-    return `${intro} ${cost}. Como ya recibimos tu pago, solo falta transferir ${formatCop(view.balance)} a la misma cuenta y enviarnos el comprobante por aquí.`;
-  }
-  if (view.balance < 0) {
-    return `${intro} ${cost}. Como ya pagaste, te devolveremos ${formatCop(-view.balance)}.`;
+  if (view.balance !== 0) {
+    return `${intro} ${cost}. ${dueSentence(view, previousTotal)}`;
   }
   if (view.paid) {
     return `${intro} ${cost} y no tienes nada pendiente por pagar.`;
   }
+  return `${intro} ${cost}, así que el total queda en ${formatCop(order.total)}. ${dueSentence(view, previousTotal)}`;
+}
+
+/** Aviso al cliente después de cambiar los productos. */
+export function itemsChangeMessage(view: OrderView, previousTotal: number): string {
+  const { order } = view;
+  const hi = view.firstName ? `¡Hola ${view.firstName}!` : '¡Hola!';
+  const items = view.lines.map(({ item }) => `${item.quantity}× ${item.productName}`).join(', ');
+  const shipping = order.shippingCost > 0 ? ', con el domicilio' : '';
+  const intro = `${hi} Tu pedido #${view.number} quedó así: ${items}${view.fryLine ? ` (${view.hasBreakfast ? 'los de fiesta, fritos' : 'fritos'})` : ''}.`;
+  return order.total === previousTotal
+    ? `${intro} El total sigue siendo ${formatCop(order.total)}.`
+    : `${intro} El total queda en ${formatCop(order.total)}${shipping}. ${dueSentence(view, previousTotal)}`;
+}
+
+/** Qué le toca pagar, o recibir, después de un cambio en el total. */
+function dueSentence(view: OrderView, previousTotal: number): string {
+  if (view.balance > 0) {
+    return `Como ya recibimos tu pago, solo falta transferir ${formatCop(view.balance)} a la misma cuenta y enviarnos el comprobante por aquí.`;
+  }
+  if (view.balance < 0) {
+    return `Como ya pagaste, te devolveremos ${formatCop(-view.balance)}.`;
+  }
+  if (view.paid) {
+    return 'No tienes nada pendiente por pagar.';
+  }
+  const difference = view.order.total - previousTotal;
   const already = difference > 0 ? ` Si ya habías transferido ${formatCop(previousTotal)}, solo faltan ${formatCop(difference)}.` : '';
-  return `${intro} ${cost}, así que el total queda en ${formatCop(order.total)}. Puedes ${['transferirlo', view.payTo].filter(Boolean).join(' ')} y enviarnos el comprobante por aquí.${already}`;
+  return `Puedes ${['transferirlo', view.payTo].filter(Boolean).join(' ')} y enviarnos el comprobante por aquí.${already}`;
+}
+
+/** Para quien atiende, antes de guardar: qué pasa con el pago si el total cambia en `difference`. */
+export function paymentNote(view: OrderView, difference: number, retry: string): string {
+  if (!view.paid) {
+    return `Aún no has confirmado su pago. Si ya te transfirió ${formatCop(view.order.total)}, cierra, confirma primero el pago y luego ${retry}: así solo queda pendiente la diferencia.`;
+  }
+  const balance = (view.order.balanceDue ?? 0) + difference;
+  if (balance === 0) {
+    return 'Queda a paz y salvo.';
+  }
+  return `Ya pagó el pedido: quedará «${balance > 0 ? `Falta cobrar ${formatCop(balance)}» hasta que lo recibas` : `Por devolver ${formatCop(-balance)}»`}.`;
 }
 
 export function whatsappLink(phone: string, message: string): string {
@@ -292,6 +330,7 @@ export function toOrderView(order: Order, today = todayIso(), payments: PaymentS
     // Manda el estado: mientras esté «Pendiente pago» no se cocina ni se da por cobrado.
     paid: order.status === 'cancelled' ? !!order.paymentValidated : order.status !== 'pending_payment',
     balance: 0,
+    balanceOfProducts: !!order.balanceProducts,
     amountPaid: 0,
     refund: 0,
     nextStatus: nextStatusOf(order.status),

@@ -5,6 +5,7 @@ export interface AdminOrderRecord {
   order_number?: string;
   customer_name?: string;
   total?: number;
+  from_panel?: boolean;
 }
 
 export interface AdminOrderChange {

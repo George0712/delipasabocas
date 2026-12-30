@@ -18,7 +18,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { Order, OrderStatus, ORDER_STATUS_LABELS } from '../../../core/models/order.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
-import { DeliveryChange, MissingMigrationError, OrderChangedError } from '../../../core/services/order.service';
+import { DeliveryChange, ItemsChange, MissingMigrationError, OrderChangedError, OrderRejectedError } from '../../../core/services/order.service';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { formatCop, formatFriendlyDate, formatShortDate } from '../../../shared/utils/format';
@@ -32,6 +32,7 @@ import {
   deliveryChangeMessage,
   endSentence,
   isDueOn,
+  itemsChangeMessage,
   itemsLine,
   nationalPhone,
   OrderView,
@@ -43,8 +44,10 @@ import {
   whatsappLink,
 } from '../shared/order-view';
 import { KitchenMoveSheet } from './kitchen-move-sheet';
+import { NewOrderSheet } from './new-order-sheet';
 import { OrderCustomer } from './order-customer';
 import { OrderDeliverySheet } from './order-delivery-sheet';
+import { OrderItemsSheet } from './order-items-sheet';
 import { groupByStage, historyOf, matchingOrders, OrderGroup, searchText, TabDef, TabKey, TABS } from './order-stages';
 
 const HISTORY_PAGE = 24;
@@ -83,9 +86,11 @@ function unconfirmedPayment(outcome: 'changed' | 'failed' | 'unknown', number: s
 @Component({
   selector: 'app-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, KitchenMoveSheet, OrderCustomer, OrderDeliverySheet],
+  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, KitchenMoveSheet, NewOrderSheet, OrderCustomer, OrderDeliverySheet, OrderItemsSheet],
   template: `
-    <adm-bar heading="Pedidos" />
+    <adm-bar heading="Pedidos">
+      <button type="button" class="adm-round" aria-label="Nuevo pedido" (click)="dismissToast(); creating.set(true)"><adm-icon name="plus" /></button>
+    </adm-bar>
 
     <label class="adm-search adm-wide">
       <adm-icon name="search" />
@@ -346,6 +351,9 @@ function unconfirmedPayment(outcome: 'changed' | 'failed' | 'unknown', number: s
             } @empty {
               <p class="adm-cell adm-cell-sub">Sin detalle de productos.</p>
             }
+            @if (view.active && view.order.balanceProducts !== undefined) {
+              <button type="button" class="adm-cell adm-cell-action" (click)="dismissToast(); switchTo(changing, view)">Cambiar productos</button>
+            }
           </div>
           @if (view.prepSummary) {
             <p class="adm-group-foot">
@@ -400,7 +408,7 @@ function unconfirmedPayment(outcome: 'changed' | 'failed' | 'unknown', number: s
             @if (view.balance !== 0) {
               <div class="adm-cell">
                 <span class="adm-cell-main">
-                  {{ view.balance > 0 ? 'Falta cobrar' : view.refund > 0 ? 'Domicilio por devolver' : 'Por devolver' }}
+                  {{ view.balance > 0 ? 'Falta cobrar' : view.refund > 0 ? (view.balanceOfProducts ? 'Diferencia por devolver' : 'Domicilio por devolver') : 'Por devolver' }}
                   <strong class="adm-cell-sub !font-semibold !text-[var(--adm-orange-ink)]">{{ (view.balance > 0 ? view.balance : -view.balance) | cop }}</strong>
                 </span>
                 <button type="button" class="adm-btn" (click)="switchTo(settling, view)">
@@ -461,13 +469,26 @@ function unconfirmedPayment(outcome: 'changed' | 'failed' | 'unknown', number: s
       />
     }
 
+    @if (changing(); as view) {
+      <app-order-items-sheet
+        [view]="view"
+        [saving]="isBusy(view)"
+        (save)="saveItems(view, $event)"
+        (closed)="onClosed(changing)"
+      />
+    }
+
+    @if (creating()) {
+      <app-new-order-sheet (created)="onCreated($event)" (closed)="onClosed(creating)" />
+    }
+
     @if (settling(); as view) {
       <adm-sheet #settleSheet labelledBy="settle-title" (closed)="onClosed(settling)">
         <div class="adm-ask">
           <h2 id="settle-title">
             ¿{{ view.balance > 0 ? 'Recibiste' : 'Devolviste' }} {{ (view.balance > 0 ? view.balance : -view.balance) | cop }}?
           </h2>
-          <p>Domicilio del pedido #{{ view.number }} de {{ view.order.customerName }}. {{ view.refund > 0 ? 'El pago del pedido (' + (view.refund | cop) + ') se devuelve aparte.' : 'Quedará sin saldo pendiente.' }}</p>
+          <p>{{ view.balanceOfProducts ? 'Diferencia' : 'Domicilio' }} del pedido #{{ view.number }} de {{ view.order.customerName }}. {{ view.refund > 0 ? 'El pago del pedido (' + (view.refund | cop) + ') se devuelve aparte.' : 'Quedará sin saldo pendiente.' }}</p>
           <div class="adm-ask-actions">
             <button
               type="button"
@@ -536,6 +557,10 @@ export class Orders {
   readonly cancelling = signal<OrderView | null>(null);
   /** Pedido al que se le cambia la entrega (fecha, dirección o domicilio). */
   readonly editing = signal<OrderView | null>(null);
+  /** Pedido al que se le cambian los productos. */
+  readonly changing = signal<OrderView | null>(null);
+  /** Se está creando un pedido desde el panel. */
+  readonly creating = signal<true | null>(null);
   /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
   readonly settling = signal<OrderView | null>(null);
   /** Día cuyos pedidos confirmados se van a pasar a cocina. */
@@ -547,6 +572,8 @@ export class Orders {
   /** Lo que sigue cuando termine de cerrarse la hoja abierta. */
   private afterClose: (() => void) | null = null;
   private readonly deliverySheet = viewChild(OrderDeliverySheet);
+  private readonly itemsSheet = viewChild(OrderItemsSheet);
+  private readonly newSheet = viewChild(NewOrderSheet);
   readonly toast = signal<Toast | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | null = null;
   private toastSeq = 0;
@@ -772,7 +799,18 @@ export class Orders {
   }
 
   private afterClosing(next: () => void): void {
-    const open = this.detailSheet() ?? this.deliverySheet() ?? this.cancelSheet() ?? this.settleSheet();
+    const editing = this.newSheet() ?? this.itemsSheet();
+    const allowed = editing?.canClose() ?? true;
+    if (editing && allowed !== true) {
+      // Hay algo sin guardar: se va a lo otro solo si acepta descartarlo.
+      void allowed.then((ok) => ok && this.closeAndThen(next));
+      return;
+    }
+    this.closeAndThen(next);
+  }
+
+  private closeAndThen(next: () => void): void {
+    const open = this.newSheet() ?? this.itemsSheet() ?? this.detailSheet() ?? this.deliverySheet() ?? this.cancelSheet() ?? this.settleSheet();
     if (open) {
       this.afterClose = next;
       open.dismiss();
@@ -834,11 +872,43 @@ export class Orders {
     });
   }
 
+  async saveItems(view: OrderView, change: ItemsChange): Promise<void> {
+    await this.write(view, () => this.store.setItems(view.order, change), () => {
+      this.itemsSheet()?.dismiss();
+      const order = this.store.orders().find((o) => o.id === view.order.id);
+      if (!order) {
+        return;
+      }
+      const fresh = toOrderView(order, todayIso(), this.settings.payments());
+      const pending = fresh.balance > 0 ? ` Falta cobrar ${formatCop(fresh.balance)}.` : fresh.balance < 0 ? ` Por devolver ${formatCop(-fresh.balance)}.` : '';
+      this.showToast({
+        title: `#${view.number} · Productos cambiados`,
+        text: `Total ${formatCop(order.total)}.${pending} ¿Le avisas a ${view.firstName || 'el cliente'}?`,
+        whatsappHref: whatsappLink(nationalPhone(order.customerPhone), itemsChangeMessage(fresh, view.order.total)),
+      });
+    });
+  }
+
+  /** Recién creado desde aquí: se ve en la lista y se le pueden mandar los datos de pago. */
+  onCreated(number: string): void {
+    this.newSheet()?.dismiss();
+    this.query.set('');
+    this.lastUrlQuery = '';
+    this.updateParams({ q: null, dia: null, ver: this.activeTab() === 'verificar' ? 'verificar' : null });
+    const view = this.views().find((v) => v.number === number);
+    this.showToast({
+      title: `Pedido #${number} creado`,
+      text: view ? `Total ${formatCop(view.order.total)}. ¿Le mandas los datos de pago a ${view.firstName}?` : 'Ya sale en la lista.',
+      whatsappHref: view?.whatsappHref ?? null,
+    });
+    setTimeout(() => document.getElementById(`pedido-${number}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 400);
+  }
+
   async settle(view: OrderView): Promise<void> {
     await this.write(view, () => this.store.settleBalance(view.order), () =>
       this.showToast({
-        title: `#${view.number} · ${view.refund > 0 ? 'Domicilio devuelto' : 'Sin saldo pendiente'}`,
-        text: view.balance > 0 ? 'El domicilio ya cuenta en las ventas.' : 'Quedó registrada la devolución.',
+        title: `#${view.number} · ${view.refund > 0 ? (view.balanceOfProducts ? 'Diferencia devuelta' : 'Domicilio devuelto') : 'Sin saldo pendiente'}`,
+        text: view.balance > 0 ? 'Ya cuenta en las ventas.' : 'Quedó registrada la devolución.',
         whatsappHref: null,
       }),
     );
@@ -859,6 +929,10 @@ export class Orders {
       if (changed) {
         // La hoja muestra datos viejos: se cierra para volver a abrirla con los actuales.
         this.deliverySheet()?.dismiss();
+        this.itemsSheet()?.dismiss();
+      } else if (err instanceof OrderRejectedError && this.itemsSheet()) {
+        this.itemsSheet()?.pricesChanged();
+        return;
       }
       this.showToast({
         title: changed ? `El pedido #${view.number} ya había cambiado` : 'No se pudo guardar el cambio',
