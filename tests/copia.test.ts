@@ -43,6 +43,23 @@ test('sin sesión no hay copia vacía: lo dice', async () => {
   assert.match(screen.error(), /sesión se cerró/);
 });
 
+test('si la sesión se pierde a mitad, tampoco hay copia', async () => {
+  const orders = Array.from({ length: 25 }, (_, i) => order(String(i).padStart(3, '0')));
+  const base = new Base(tables({ orders }));
+  base.maxRows = 10;
+  let checks = 0;
+  base.functions['is_admin'] = () => ++checks === 1;
+  const screen = await openScreen(base, AdmBackup);
+  const reading = screen.prepare();
+  while (screen.rows() < 10) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+  base.tables['orders'] = []; // sin sesión, la base responde vacío y sin error
+  await reading;
+  assert.equal(screen.backup(), null);
+  assert.match(screen.error(), /sesión se cerró/);
+});
+
 test('si algo no se lee, no hay copia a medias', async () => {
   const base = new Base(tables({ orders: [order('1')] }));
   base.functions['is_admin'] = () => {

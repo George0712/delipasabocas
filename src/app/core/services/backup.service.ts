@@ -15,14 +15,7 @@ export class BackupService {
 
   /** `onProgress` recibe cuántas filas van leídas. */
   async read(onProgress: (rows: number) => void = () => undefined): Promise<Backup> {
-    const admin = await this.supabase.client.rpc('is_admin').abortSignal(AbortSignal.timeout(PAGE_TIMEOUT_MS));
-    if (admin.error) {
-      throw new Error(admin.error.message);
-    }
-    // Sin sesión la base no falla: devuelve 0 pedidos, y la copia saldría vacía sin decirlo.
-    if (admin.data !== true) {
-      throw new NotAdminError();
-    }
+    await this.requireAdmin();
     const createdAt = new Date().toISOString();
     const tables = {} as Record<BackupTable, Row[]>;
     let total = 0;
@@ -31,6 +24,17 @@ export class BackupService {
       total += tables[table].length;
     }
     return { app: 'delipasabocas', version: BACKUP_VERSION, createdAt, tables: dropOrphans(tables) };
+  }
+
+  /** Sin sesión la base no falla: devuelve 0 filas, y la copia saldría incompleta sin decirlo. */
+  private async requireAdmin(): Promise<void> {
+    const { data, error } = await this.supabase.client.rpc('is_admin').abortSignal(AbortSignal.timeout(PAGE_TIMEOUT_MS));
+    if (error) {
+      throw new Error(error.message);
+    }
+    if (data !== true) {
+      throw new NotAdminError();
+    }
   }
 
   /** Por id y no por posición: un pedido que entra a mitad de la lectura no corre las páginas. */
@@ -47,6 +51,8 @@ export class BackupService {
       }
       // Hasta la página vacía: una más corta puede ser el tope del servidor, no el final.
       if (data.length === 0) {
+        // La sesión pudo perderse a mitad: entonces la página viene vacía aunque falten filas.
+        await this.requireAdmin();
         return rows;
       }
       rows.push(...(data as Row[]));
