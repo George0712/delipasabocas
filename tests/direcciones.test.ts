@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { Injector, runInInjectionContext } from '@angular/core';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 import { AddressSearchService } from '../src/app/core/services/address-search.service';
 import { BusinessSettingsService } from '../src/app/core/services/business-settings.service';
@@ -115,4 +115,60 @@ test('al elegir una calle se conserva el número escrito', () => {
   const [street] = search('Calle 10 #24-32, Caracolí');
   assert.equal(addressFromSuggestion(street, 'Calle 10 #24-32').value, 'Calle 10 # 24-32, Caracolí, Malambo');
   assert.equal(addressFromSuggestion(street, 'calle 10 24-32').value, 'Calle 10 # 24-32, Caracolí, Malambo');
+});
+
+test('con el mapa lento o colgado hay valor en 5 segundos, y lo que llegue después no lo cambia', async () => {
+  const quote = await quoteWith(() => []);
+  const real = globalThis.fetch;
+  /** Cada consulta al mapa tarda esto; la lista de la tienda llega enseguida. */
+  let delay = Infinity;
+  const pending = new Set<string>();
+  globalThis.fetch = ((url: string, init?: RequestInit) =>
+    url === '/direcciones.json'
+      ? real(url)
+      : new Promise((resolve, reject) => {
+          pending.add(url);
+          const done = () => pending.delete(url);
+          const cancel = () => (done(), reject(new Error('cancelada')));
+          if (init?.signal?.aborted) {
+            cancel();
+          }
+          init?.signal?.addEventListener('abort', cancel);
+          if (delay < Infinity) {
+            // Un punto al lado del local: si contara, saldría gratis.
+            const hit = { lat: `${local.lat}`, lon: `${local.lng}`, display_name: 'Malambo, Atlántico' };
+            setTimeout(() => (done(), resolve(Response.json([hit]))), delay);
+          }
+        })) as typeof fetch;
+  await quote('Calle 10, Caracolí');
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  const after = async (address: string, ms: number) => {
+    const got: string[] = [];
+    void quote(address).then((q) => got.push(`${q.label} ${q.cost}`));
+    for (let t = 0; t < ms; t += 500) {
+      await settle();
+      mock.timers.tick(500);
+    }
+    await settle();
+    return got;
+  };
+  try {
+    // Ni el cruce ni la dirección responden: por confirmar, con la tarifa de Malambo.
+    assert.deepEqual(await after('Calle 10 #9-39', 5000), ['Zona por confirmar 5000']);
+    assert.deepEqual(await after('Calle 10 #9-39, Malambo', 5000), ['Zona por confirmar 5000']);
+    assert.equal(pending.size, 0, 'no quedan consultas abiertas');
+    // Con el municipio o el barrio escritos no hace falta el mapa.
+    assert.deepEqual(await after('Calle 10 #9-39, Soledad', 5000), ['Domicilio a Soledad 10000']);
+    assert.deepEqual(await after('Calle 10 #24-32, Caracolí', 5000), ['Domicilio en Malambo 5000']);
+    // Responde, pero cada consulta tarda 3 s: la segunda ya no alcanza y no cambia el valor.
+    delay = 3000;
+    assert.deepEqual(await after('Calle 10 #9-39', 12_000), ['Zona por confirmar 5000']);
+  } finally {
+    mock.timers.reset();
+  }
 });

@@ -12,7 +12,8 @@ import { ChangeDetectionStrategy, Component, input, OnDestroy, signal } from '@a
     <div class="app-copy-field">
       <div class="min-w-0">
         <p class="app-text-muted text-xs">{{ label() }}</p>
-        <p class="app-text truncate text-lg font-bold tabular-nums" [class.select-all]="failed()">{{ display() || value() }}</p>
+        <!-- Nunca cortado: es la cuenta o el valor a pagar -->
+        <p class="app-copy-value app-text break-words text-lg font-bold tabular-nums" [class.select-all]="failed()">{{ display() || value() }}</p>
         @if (failed()) {
           <p class="text-xs text-red-700">No pudimos copiarlo: mantén presionado el dato para copiarlo.</p>
         }
@@ -68,6 +69,20 @@ import { ChangeDetectionStrategy, Component, input, OnDestroy, signal } from '@a
       border-color: #86efac;
       background: #f0fdf4;
       color: #166534;
+    }
+    @media (max-width: 359px) {
+      .app-copy-field {
+        gap: 0.5rem;
+      }
+      .app-copy-value {
+        font-size: 1.05rem;
+      }
+      .app-copy-btn {
+        padding: 0 0.6rem;
+      }
+      .app-copy-btn svg {
+        display: none;
+      }
     }
   `,
 })

@@ -69,7 +69,8 @@ export class CampaignService {
     return (data as CampaignRow[]).map(mapCampaignRow);
   }
 
-  async save(campaign: Omit<Campaign, 'id'> & { id?: string | null }): Promise<Campaign> {
+  /** `newId`: el de una nueva, creado en el celular; reintentar sin saber si se guardó no la repite. */
+  async save(campaign: Omit<Campaign, 'id'> & { id?: string | null; newId: string }): Promise<Campaign> {
     const payload = {
       name: campaign.name.trim(),
       headline: campaign.headline.trim(),
@@ -84,7 +85,7 @@ export class CampaignService {
 
     const query = campaign.id
       ? this.supabase.client.from(TABLE).update(payload).eq('id', campaign.id)
-      : this.supabase.client.from(TABLE).insert(payload);
+      : this.supabase.client.from(TABLE).upsert({ id: campaign.newId, ...payload }, { onConflict: 'id' });
 
     const { data, error } = await query.select('*').single();
     if (error) {

@@ -10,7 +10,7 @@ import {
 } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
-import { Campaign } from '../../../core/models/campaign.model';
+import { Campaign, todayIso } from '../../../core/models/campaign.model';
 import {
   isCombo,
   Product,
@@ -25,20 +25,33 @@ import {
   ProductImageService,
 } from '../../../core/services/product-image.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
+import { formatCop } from '../../../shared/utils/format';
 import { AppImg } from '../../../shared/components/app-img/app-img';
 import { productPhotoUrl } from '../../../shared/data/stock-photos';
-import { admAsk } from '../shared/adm-ask';
+import { admAsk, DISCARD_QUESTION } from '../shared/adm-ask';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
+import { AdmMoney } from '../shared/adm-money';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
-import { AdmSheet } from '../shared/adm-sheet';
+import { AdmSheet, focusSheetField } from '../shared/adm-sheet';
+import { FieldText, ownChanges } from '../shared/own-changes';
 
 type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
+
+/** Lo que se cambia en la hoja. Sin `stock`: la tienda no lo usa y al editar se conserva lo que haya guardado. */
+type ProductFields = Omit<Product, 'id' | 'stock' | 'deleted' | 'createdAt' | 'updatedAt'>;
+
+/** En el orden en que salen en la hoja. */
+const REQUIRED_FIELDS = ['name', 'trayCount', 'price', 'units'] as const;
+type RequiredField = (typeof REQUIRED_FIELDS)[number];
+
+/** Ya no está en la base: lo eliminaron mientras se editaba. */
+class ProductGoneError extends Error {}
 
 @Component({
   selector: 'app-products-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, AdmBar, AdmIcon, AdmSpinner, AppImg, AdmSheet],
+  imports: [ReactiveFormsModule, CopPipe, AdmBar, AdmIcon, AdmMoney, AdmSpinner, AppImg, AdmSheet],
   template: `
     <adm-bar heading="Productos">
       <button type="button" class="adm-round" aria-label="Nuevo producto" (click)="openCreate()"><adm-icon name="plus" /></button>
@@ -85,7 +98,7 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
     } @else {
       <div class="adm-group adm-prods mt-5">
         @for (product of filtered(); track product.id) {
-          <article class="adm-prod" [class.adm-prod-off]="!product.available">
+          <article class="adm-prod" [class.adm-prod-off]="!product.available || campaignEnded(product.campaignId)">
             <button type="button" class="adm-prod-open" [attr.aria-label]="'Editar ' + product.name" (click)="openEdit(product)">
               <app-img imgClass="adm-prod-thumb" [src]="photo(product)" alt="" />
               <span class="adm-cell-main">
@@ -96,6 +109,9 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
                 <span class="adm-cell-sub !text-[13px]">
                   {{ categoryLabels[product.category] }}@if (isCombo(product)) { · Combo de {{ product.trayCount }} {{ product.trayCount === 1 ? 'bandeja' : 'bandejas' }}}@if (campaignName(product.campaignId); as name) { · {{ name }}}
                 </span>
+                @if (campaignEnded(product.campaignId)) {
+                  <span class="adm-cell-sub adm-state adm-tone-warning !text-[13px]">No se vende: la campaña terminó</span>
+                }
               </span>
             </button>
             <button
@@ -120,14 +136,14 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
     }
 
     @if (showForm()) {
-      <adm-sheet #sheet labelledBy="product-form-title" (closed)="closeForm()">
+      <adm-sheet #sheet labelledBy="product-form-title" [canClose]="canClose" (closed)="closeForm()">
         <form [formGroup]="form" (ngSubmit)="save()">
           <div class="adm-sheet-bar">
-            <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.dismiss()"><adm-icon name="close" /></button>
+            <button type="button" class="adm-round" aria-label="Cancelar" (click)="sheet.requestClose()"><adm-icon name="close" /></button>
             <h2 id="product-form-title" class="adm-sheet-title">{{ editingId() ? 'Editar producto' : 'Nuevo producto' }}</h2>
-            <button type="submit" class="adm-btn adm-btn-primary" [disabled]="form.invalid || saving() || !!photoError()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
-            @if (error()) {
-              <p class="adm-form-error" role="alert">{{ error() }}</p>
+            <button type="submit" class="adm-btn adm-btn-primary" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar' }}</button>
+            @if (problem(); as text) {
+              <p class="adm-form-error" role="alert">{{ text }}</p>
             }
           </div>
 
@@ -159,7 +175,7 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           </div>
 
           <div class="adm-group">
-            <label class="adm-cell">
+            <label class="adm-cell" [class.adm-cell-missing]="isMissing('name')">
               <span class="adm-field-label">Nombre</span>
               <input type="text" formControlName="name" placeholder="Bandeja 25" class="adm-field" />
             </label>
@@ -189,7 +205,7 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
               <adm-icon name="updown" />
             </label>
             @if (form.controls.kind.value === 'combo') {
-              <label class="adm-cell">
+              <label class="adm-cell" [class.adm-cell-missing]="isMissing('trayCount')">
               <span class="adm-field-label">Bandejas que incluye</span>
               <input type="number" inputmode="numeric" formControlName="trayCount" min="1" class="adm-field" />
             </label>
@@ -202,24 +218,22 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
           </p>
 
           <div class="adm-group adm-section">
-            <label class="adm-cell">
+            <label class="adm-cell" [class.adm-cell-missing]="isMissing('price')">
               <span class="adm-field-label">Precio</span>
-              <input type="number" inputmode="numeric" min="1" formControlName="price" placeholder="25000" class="adm-field" />
+              <input admMoney formControlName="price" placeholder="$ 25.000" class="adm-field" />
             </label>
             @if (form.controls.kind.value === 'combo') {
               <label class="adm-cell">
               <span class="adm-field-label">Precio sin combo</span>
-              <input type="number" inputmode="numeric" formControlName="referencePrice" placeholder="Opcional" class="adm-field" />
+              <input admMoney formControlName="referencePrice" placeholder="Opcional" class="adm-field" />
             </label>
             }
-            <label class="adm-cell">
+            <label class="adm-cell" [class.adm-cell-missing]="isMissing('units')">
               <span class="adm-field-label">Unidades</span>
               <input type="number" inputmode="numeric" formControlName="units" min="1" placeholder="25" class="adm-field" />
             </label>
           </div>
-          @if (form.controls.price.touched && form.controls.price.invalid) {
-            <p class="adm-form-error">Escribe el precio (desde $1).</p>
-          } @else if (form.controls.kind.value === 'combo') {
+          @if (form.controls.kind.value === 'combo') {
             <p class="adm-group-foot">El precio sin combo se muestra tachado para que se vea el ahorro.</p>
           }
 
@@ -238,7 +252,11 @@ type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
               <input type="checkbox" role="switch" class="adm-switch" formControlName="available" />
             </label>
           </div>
-          <p class="adm-group-foot">Con campaña, solo se vende mientras esté vigente y aparece en su sección especial.</p>
+          @if (campaignEnded(form.controls.campaignId.value)) {
+            <p class="adm-form-error">No se vende: la campaña terminó. Elige otra, o «Sin campaña» para venderlo siempre.</p>
+          } @else {
+            <p class="adm-group-foot">Con campaña, solo se vende mientras esté vigente y aparece en su sección especial.</p>
+          }
 
 
           @if (editingId()) {
@@ -275,7 +293,7 @@ export class ProductsAdmin implements OnInit {
   readonly campaigns = signal<Campaign[]>([]);
   readonly campaignOptions = computed(() => [
     { value: '', label: 'Sin campaña' },
-    ...this.campaigns().map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}` })),
+    ...this.campaigns().map((c) => ({ value: c.id, label: `${c.emoji} ${c.name}${this.campaignEnded(c.id) ? ' (terminada)' : ''}` })),
   ]);
 
   readonly kindOptions = [
@@ -289,6 +307,8 @@ export class ProductsAdmin implements OnInit {
   readonly loadFailed = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  /** Ya tocó «Guardar»: se señala lo que falta. */
+  private readonly tried = signal(false);
   readonly notice = signal<string | null>(null);
   readonly showForm = signal(false);
   private readonly sheet = viewChild(AdmSheet);
@@ -296,11 +316,17 @@ export class ProductsAdmin implements OnInit {
   readonly filter = signal<Filter>('all');
   readonly togglingId = signal<string | null>(null);
 
-  /** Foto guardada del producto en edición (o null). */
-  private originalPhoto: string | null = null;
+  /** El producto como estaba al abrir la hoja: lo distinto es lo que cambió esta persona. */
+  private seen: ProductFields | null = null;
+  /** Id del producto nuevo: el mismo en cada intento de guardarlo. */
+  private newId = '';
+  /** Se perdió la respuesta al crearlo: puede que sí esté guardado. */
+  private createUnsure = false;
   /** Foto que quedará al guardar si no se elige una nueva (la guardada o ninguna). */
   private readonly keptPhoto = signal<string | null>(null);
   private readonly photoFile = signal<File | null>(null);
+  /** Foto ya subida en un intento que no terminó: no se sube otra vez. */
+  private uploaded: { file: File; url: string } | null = null;
   private readonly filePreview = signal<string | null>(null);
   readonly photoError = signal<string | null>(null);
   readonly uploading = signal(false);
@@ -328,7 +354,7 @@ export class ProductsAdmin implements OnInit {
     category: this.fb.nonNullable.control<ProductCategory>('party'),
     units: this.fb.nonNullable.control(25, [Validators.required, Validators.min(1)]),
     campaignId: this.fb.nonNullable.control(''),
-    name: this.fb.nonNullable.control('', Validators.required),
+    name: this.fb.nonNullable.control('', [Validators.required, Validators.pattern(/\S/)]),
     description: this.fb.nonNullable.control(''),
     // Desde $1: el servidor cobra este precio tal cual (un producto a $0 saldría gratis).
     price: this.fb.control<number | null>(null, [Validators.required, Validators.min(1)]),
@@ -370,6 +396,40 @@ export class ProductsAdmin implements OnInit {
     }
   }
 
+  isMissing(field: RequiredField): boolean {
+    return this.tried() && this.missing().includes(field);
+  }
+
+  private missing(): RequiredField[] {
+    return REQUIRED_FIELDS.filter(
+      (field) => this.form.controls[field].invalid && (field !== 'trayCount' || this.form.controls.kind.value === 'combo'),
+    );
+  }
+
+  problem(): string | null {
+    const missing = this.tried() ? this.missing().map((field) => this.fieldTexts[field].label) : [];
+    if (missing.length > 0) {
+      return `Completa ${new Intl.ListFormat('es').format(missing)}.`;
+    }
+    return this.tried() && this.photoError() ? 'Cambia la foto o quítala para poder guardar.' : this.error();
+  }
+
+  /** Lo que tenía la hoja al abrirla, para saber si hay algo sin guardar. */
+  private opened = '';
+
+  readonly canClose = (): true | Promise<boolean> =>
+    this.saving() || this.sheetState() === this.opened || admAsk(DISCARD_QUESTION);
+
+  private sheetState(): string {
+    return JSON.stringify([this.form.getRawValue(), this.keptPhoto(), this.filePreview()]);
+  }
+
+  private showSheet(): void {
+    this.tried.set(false);
+    this.opened = this.sheetState();
+    this.showForm.set(true);
+  }
+
   retry(): void {
     void this.load();
   }
@@ -377,6 +437,8 @@ export class ProductsAdmin implements OnInit {
   openCreate(): void {
     this.error.set(null);
     this.editingId.set(null);
+    this.seen = null;
+    this.newId = crypto.randomUUID();
     this.resetPhoto(null);
     this.form.reset({
       kind: 'tray',
@@ -390,14 +452,21 @@ export class ProductsAdmin implements OnInit {
       trayCount: 1,
       available: true,
     });
-    this.showForm.set(true);
+    this.showSheet();
   }
 
   openEdit(product: Product): void {
     this.error.set(null);
     this.editingId.set(product.id);
     this.resetPhoto(product.imageUrl);
-    this.form.reset({
+    const value = this.formValue(product);
+    this.form.reset(value);
+    this.seen = this.fieldsOf(value, product.imageUrl);
+    this.showSheet();
+  }
+
+  private formValue(product: Product): ReturnType<typeof this.form.getRawValue> {
+    return {
       kind: product.kind,
       category: product.category,
       units: product.units || 1,
@@ -408,9 +477,40 @@ export class ProductsAdmin implements OnInit {
       referencePrice: product.referencePrice,
       trayCount: product.trayCount,
       available: product.available,
-    });
-    this.showForm.set(true);
+    };
   }
+
+  /** Lo que se guarda con esos valores en la hoja. */
+  private fieldsOf(v: ReturnType<typeof this.form.getRawValue>, imageUrl: string | null): ProductFields {
+    return {
+      name: v.name.trim(),
+      description: v.description.trim(),
+      price: Number(v.price),
+      imageUrl,
+      available: v.available,
+      kind: v.kind,
+      category: v.category,
+      units: Number(v.units),
+      campaignId: v.campaignId || null,
+      referencePrice: v.kind === 'combo' ? v.referencePrice : null,
+      trayCount: v.kind === 'tray' ? 1 : v.trayCount,
+    };
+  }
+
+  /** Cómo se nombra cada dato si otra persona también lo cambió. */
+  private readonly fieldTexts: Record<keyof ProductFields, FieldText> = {
+    name: { label: 'el nombre' },
+    description: { label: 'la descripción' },
+    price: { label: 'el precio', show: (value) => formatCop(Number(value)) },
+    imageUrl: { label: 'la foto', show: () => 'una foto' },
+    available: { label: 'si se ve en la tienda', show: (value) => (value ? 'visible' : 'oculto') },
+    kind: { label: 'el tipo', show: (value) => this.kindOptions.find((o) => o.value === value)?.label ?? '' },
+    category: { label: 'la línea', show: (value) => PRODUCT_CATEGORY_LABELS[value as ProductCategory] },
+    units: { label: 'las unidades' },
+    campaignId: { label: 'la campaña', show: (value) => this.campaignName(value as string) ?? '' },
+    referencePrice: { label: 'el precio sin combo', show: (value) => formatCop(Number(value)) },
+    trayCount: { label: 'las bandejas que incluye' },
+  };
 
   /** Cierra la hoja con su animación (closeForm llega en su evento closed). */
   private closeSheet(): void {
@@ -425,6 +525,10 @@ export class ProductsAdmin implements OnInit {
   closeForm(): void {
     this.showForm.set(false);
     this.resetPhoto(null);
+    if (this.createUnsure) {
+      this.createUnsure = false;
+      void this.load(true);
+    }
   }
 
   onPhotoSelected(event: Event): void {
@@ -463,7 +567,6 @@ export class ProductsAdmin implements OnInit {
   }
 
   private resetPhoto(url: string | null): void {
-    this.originalPhoto = url;
     this.keptPhoto.set(url);
     this.photoFile.set(null);
     this.photoError.set(null);
@@ -480,7 +583,15 @@ export class ProductsAdmin implements OnInit {
   }
 
   async save(): Promise<void> {
-    if (this.form.invalid || this.photoError()) {
+    if (this.saving()) {
+      return;
+    }
+    this.tried.set(true);
+    const [missing] = this.missing();
+    if (missing || this.photoError()) {
+      if (missing) {
+        focusSheetField(missing);
+      }
       return;
     }
     this.saving.set(true);
@@ -489,16 +600,19 @@ export class ProductsAdmin implements OnInit {
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
     const id = this.editingId();
-    const originalPhoto = this.originalPhoto;
+    const newId = this.newId;
+    const seen = this.seen;
     const v = this.form.getRawValue();
     let imageUrl = this.keptPhoto();
     let uploaded: string | null = null;
     const file = this.photoFile();
-    if (file) {
+    if (file && this.uploaded?.file === file) {
+      imageUrl = uploaded = this.uploaded.url;
+    } else if (file) {
       this.uploading.set(true);
       try {
-        uploaded = await this.images.upload(file);
-        imageUrl = uploaded;
+        imageUrl = uploaded = await this.images.upload(file);
+        this.uploaded = { file, url: uploaded };
       } catch (err) {
         this.error.set(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.');
         console.error(err);
@@ -509,50 +623,45 @@ export class ProductsAdmin implements OnInit {
       }
     }
 
-    const referencePrice =
-      v.kind === 'combo' && v.referencePrice !== null && v.referencePrice !== ('' as unknown as number)
-        ? Number(v.referencePrice)
-        : null;
-
-    // Sin `stock`: la tienda no lo usa y al editar se conserva lo que haya guardado.
-    const payload: Omit<Product, 'id' | 'stock'> = {
-      name: v.name,
-      description: v.description,
-      price: Number(v.price),
-      imageUrl,
-      available: v.available,
-      deleted: false,
-      kind: v.kind,
-      category: v.category,
-      units: Number(v.units),
-      campaignId: v.campaignId || null,
-      referencePrice,
-      trayCount: v.kind === 'tray' ? 1 : v.trayCount,
-    };
+    const mine = this.fieldsOf(v, imageUrl);
 
     try {
-      if (id) {
-        const updated = await this.productService.update(id, payload);
-        this.products.update((list) => list.map((p) => (p.id === id ? updated : p)));
+      if (id && seen) {
+        // Solo lo que se cambió, y sobre lo de ahora: otra persona pudo cambiar algo mientras tanto.
+        const list = await this.productService.getAll();
+        const now = list.find((p) => p.id === id);
+        if (!now) {
+          throw new ProductGoneError();
+        }
+        const changes = await ownChanges(seen, mine, this.fieldsOf(this.formValue(now), now.imageUrl), this.fieldTexts);
+        if (!changes) {
+          return;
+        }
+        const updated = Object.keys(changes).length > 0 ? await this.productService.update(id, changes) : now;
+        this.products.set(list.map((p) => (p.id === id ? updated : p)));
+        for (const url of new Set([seen.imageUrl, now.imageUrl, uploaded])) {
+          if (url !== updated.imageUrl) {
+            void this.images.remove(url);
+          }
+        }
       } else {
-        const created = await this.productService.create({ ...payload, stock: null });
-        this.products.update((list) => [...list, created]);
-      }
-      if (originalPhoto && originalPhoto !== imageUrl) {
-        void this.images.remove(originalPhoto);
+        const created = await this.productService.create({ ...mine, id: newId, deleted: false, stock: null });
+        this.createUnsure = false;
+        this.products.update((list) => [...list.filter((p) => p.id !== newId), created]);
       }
       if (this.editingId() === id) {
         this.closeSheet();
       }
     } catch (err) {
-      if (uploaded) {
-        void this.images.remove(uploaded);
-      }
+      // La foto subida no se borra: si se perdió la respuesta, el producto ya la usa.
+      this.createUnsure = !id;
       const message = err instanceof Error ? err.message : '';
       this.error.set(
-        /column|schema cache/i.test(message)
-          ? 'Falta aplicar la migración de base de datos (supabase/migrations) en Supabase.'
-          : 'No se pudo guardar. Verifica la conexión con Supabase.',
+        err instanceof ProductGoneError
+          ? 'Otra persona eliminó este producto. Ciérralo y revisa la lista.'
+          : /column|schema cache/i.test(message)
+            ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
+            : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.',
       );
       console.error(err);
       // Si se cerró la hoja mientras guardaba, el error no puede quedar escondido en ella.
@@ -577,6 +686,12 @@ export class ProductsAdmin implements OnInit {
       return null;
     }
     return this.campaigns().find((c) => c.id === id)?.name ?? 'Campaña';
+  }
+
+  /** Pausada o no, después de su último día la tienda ya no vende sus combos. */
+  campaignEnded(id: string | null): boolean {
+    const campaign = this.campaigns().find((c) => c.id === id);
+    return !!campaign && campaign.endsOn < todayIso();
   }
 
   async toggleAvailability(product: Product): Promise<void> {

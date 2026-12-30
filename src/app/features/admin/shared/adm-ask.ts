@@ -3,9 +3,19 @@ export interface AdmQuestion {
   text?: string;
   /** Texto del botón que acepta. */
   ok: string;
+  /** Texto del otro botón. */
+  cancel?: string;
   /** Borra o descarta algo: el botón va en rojo. */
   danger?: boolean;
 }
+
+/** Al salir de un formulario con cambios. */
+export const DISCARD_QUESTION: AdmQuestion = {
+  title: '¿Descartar los cambios?',
+  text: 'Todavía no los has guardado.',
+  ok: 'Descartar',
+  danger: true,
+};
 
 const LEAVE_MS = 180;
 
@@ -24,7 +34,12 @@ export function admAskDismiss(): void {
  * que muestra la dirección web y no sigue el tema del panel. Se dibuja encima de
  * todo, también de las hojas. Tocar fuera no lo cierra, igual que en iOS.
  */
-export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolean> {
+export async function admAsk(question: AdmQuestion): Promise<boolean> {
+  return (await admChoose(question)) === true;
+}
+
+/** Igual, pero distingue el otro botón (`false`) de salir sin responder (`null`). */
+export function admChoose({ title, text, ok, cancel = 'Cancelar', danger }: AdmQuestion): Promise<boolean | null> {
   const dialog = document.createElement('dialog');
   dialog.className = 'adm-confirm';
   dialog.setAttribute('role', 'alertdialog');
@@ -53,15 +68,15 @@ export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolea
   };
   const actions = document.createElement('div');
   actions.className = 'adm-confirm-actions';
-  actions.append(button('Cancelar', '', false), button(ok, danger ? 'adm-btn-danger' : 'adm-btn-primary', true));
+  actions.append(button(cancel, '', false), button(ok, danger ? 'adm-btn-danger' : 'adm-btn-primary', true));
   dialog.append(actions);
 
   let answered = false;
-  let resolve: (answer: boolean) => void;
-  const answer = new Promise<boolean>((done) => (resolve = done));
-  const onBack = (): void => close(false);
+  let resolve: (answer: boolean | null) => void;
+  const answer = new Promise<boolean | null>((done) => (resolve = done));
+  const onBack = (): void => close(null);
 
-  function close(value: boolean): void {
+  function close(value: boolean | null): void {
     if (answered) {
       return;
     }
@@ -80,7 +95,7 @@ export function admAsk({ title, text, ok, danger }: AdmQuestion): Promise<boolea
 
   dialog.addEventListener('cancel', (event) => {
     event.preventDefault();
-    close(false);
+    close(null);
   });
   // Escape cierra el aviso, no la hoja que tenga debajo.
   dialog.addEventListener('keydown', (event) => {

@@ -17,6 +17,8 @@ const CHECK_TIMEOUT_MS = 8000;
 
 export interface CouponInput {
   id?: string | null;
+  /** Id de uno nuevo, creado en el celular: reintentar sin saber si se guardó no lo repite. */
+  newId: string;
   code: string;
   description: string;
   active: boolean;
@@ -82,7 +84,7 @@ export class CouponService {
     };
     const query = coupon.id
       ? this.supabase.client.from(TABLE).update(payload).eq('id', coupon.id)
-      : this.supabase.client.from(TABLE).insert(payload);
+      : this.supabase.client.from(TABLE).upsert({ id: coupon.newId, ...payload }, { onConflict: 'id' });
 
     const { data, error } = await query.select('*').single();
     if (error) {

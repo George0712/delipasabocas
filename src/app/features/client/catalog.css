@@ -594,6 +594,7 @@
 .app-product-foot {
   display: flex;
   margin-top: auto;
+  flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 0.5rem;
@@ -837,6 +838,7 @@
 .app-stepper {
   display: inline-flex;
   height: 2.55rem;
+  margin-left: auto;
   align-items: center;
   gap: 0.1rem;
   border-radius: 9999px;
@@ -1011,6 +1013,37 @@
   background: var(--app-cart-accent, #fbeee2);
   color: var(--skin-deep, var(--app-primary-ink));
   box-shadow: inset 0 -1px 0 rgba(74, 15, 25, 0.12);
+}
+
+/* En los teléfonos más estrechos el precio y las cantidades caben en una línea, y la barra del pedido también. */
+@media (max-width: 359px) {
+  .app-product:not(.app-product-featured) {
+    gap: 0.7rem;
+
+    .app-photo {
+      width: 5rem;
+    }
+
+    .app-product-foot {
+      gap: 0.3rem;
+    }
+
+    .app-price {
+      font-size: 1.05rem;
+    }
+
+    .app-stepper-value {
+      min-width: 1.15rem;
+    }
+  }
+
+  .app-cart-total {
+    padding-right: 0.5rem;
+  }
+
+  .app-cart-arrow {
+    display: none;
+  }
 }
 
 /* ---------------------------------------------------------------------

@@ -21,6 +21,7 @@ import { addressFromSuggestion, AddressSuggestion } from '../../../shared/utils/
 import { latestDeliveryIso } from '../../../shared/utils/delivery-dates';
 import { DELIVERY_SLOTS } from '../../../shared/utils/delivery-slots';
 import { formatTime12 } from '../../../shared/utils/format';
+import { pesosText, typedPesos } from '../../../shared/utils/pesos';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmSheet } from '../shared/adm-sheet';
 import { deliveryPhrase, endSentence, OrderView, todayIso } from '../shared/order-view';
@@ -147,15 +148,14 @@ const MAX_SHIPPING = 100_000;
               <label class="adm-cell">
                 <span class="adm-field-label">Valor</span>
                 <input
-                  type="number"
+                  type="text"
                   inputmode="numeric"
-                  min="0"
-                  step="500"
+                  autocomplete="off"
                   class="adm-field"
                   aria-label="Otro valor de domicilio"
-                  placeholder="6000"
-                  [value]="cost() ?? ''"
-                  (input)="onCustom($any($event.target).value)"
+                  placeholder="$ 6.000"
+                  [value]="pesosText(cost())"
+                  (input)="onCustom($any($event.target))"
                 />
               </label>
             }
@@ -264,6 +264,7 @@ export class OrderDeliverySheet implements OnInit {
   readonly newBalance = computed(() => (this.view().order.balanceDue ?? 0) + this.difference());
 
   protected readonly endSentence = endSentence;
+  protected readonly pesosText = pesosText;
   readonly whenChanged = computed(() => this.date() !== this.view().dateIso || this.time() !== this.currentTime());
   readonly newWhen = computed(() => deliveryPhrase(this.date(), this.time() ? formatTime12(this.time()) : ''));
 
@@ -382,8 +383,8 @@ export class OrderDeliverySheet implements OnInit {
     this.error.set(null);
   }
 
-  onCustom(value: string): void {
-    this.cost.set(value.trim() === '' ? null : Number(value));
+  onCustom(input: HTMLInputElement): void {
+    this.cost.set(typedPesos(input));
     this.error.set(null);
   }
 

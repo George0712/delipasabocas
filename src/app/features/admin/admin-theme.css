@@ -1177,6 +1177,11 @@ button.adm-cell:active,
   flex: none;
 }
 
+/* Falta o no es válido. */
+.adm-cell-missing .adm-field-label {
+  color: var(--adm-red-ink);
+}
+
 .adm-field {
   min-width: 0;
   flex: 1;
@@ -1527,7 +1532,8 @@ html.adm-sheet-open {
   z-index: 3;
   top: 0;
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  /* A los lados cabe siempre el botón: en pantallas pequeñas el título se corre, no queda debajo. */
+  grid-template-columns: 1fr auto 1fr;
   align-items: center;
   gap: 8px;
   margin: 0 calc(var(--adm-gap) * -1);

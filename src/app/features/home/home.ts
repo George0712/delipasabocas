@@ -48,9 +48,9 @@ import { CampaignGarland } from '../../shared/components/campaign-art/campaign-g
 import { CampaignSeal } from '../../shared/components/campaign-art/campaign-seal';
 import { CampaignBand } from './campaign-band';
 import { CampaignHero } from './campaign-hero';
-import { earliestDeliveryIso, firstOpenDeliveryIso } from '../../shared/utils/delivery-dates';
+import { earliestDeliveryIso, firstOpenDeliveryIso, isDeliveryDatePast } from '../../shared/utils/delivery-dates';
 import { formatCop, formatFriendlyDate, formatShortDate } from '../../shared/utils/format';
-import { forgetPendingPayment, PendingPayment, readPendingPayments } from '../../shared/utils/pending-payments';
+import { forgetPendingPayment, PendingPayment, pendingToRemind } from '../../shared/utils/pending-payments';
 import { whatsappHomeMessage, whatsappTeaserMessage } from '../../shared/utils/whatsapp-messages';
 import { environment } from '../../../environments/environment';
 
@@ -123,7 +123,7 @@ const HERO_VISIBLE_RATIO = 0.2;
               <svg viewBox="0 0 24 24" class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 3.5h11v17l-2.75-1.8L12 20.5l-2.75-1.8-2.75 1.8v-17ZM9.5 8.5h5M9.5 12h5" /></svg>
             </span>
             <span class="min-w-0 flex-1">
-              <span class="app-text block text-[14px] font-semibold">Tienes un pedido por pagar</span>
+              <span class="app-text block text-[14px] font-semibold">{{ pending.receiptSent ? '¿Ya enviaste el comprobante?' : 'Tienes un pedido por pagar' }}</span>
               <span class="app-text-muted block text-[12.5px]">#{{ pending.orderNumber }} · {{ pending.total | cop }}</span>
             </span>
             <svg viewBox="0 0 24 24" class="app-text-muted h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>
@@ -730,14 +730,15 @@ export class Home implements OnInit {
 
   /** Se consulta antes de mostrarlo: pudo pagarse o cancelarse mientras tanto. */
   private async checkUnpaid(): Promise<void> {
-    const pending = readPendingPayments().find((p) => !p.receiptSent);
+    const pending = pendingToRemind();
     if (!pending) {
       return;
     }
     try {
-      const status = (await this.orderService.getStatusByNumber(pending.orderNumber))?.status;
-      if (status === 'pending_payment') {
-        this.unpaid.set(pending);
+      const order = await this.orderService.getStatusByNumber(pending.orderNumber);
+      if (order?.status === 'pending_payment') {
+        // La fecha pudo cambiarla el negocio: si ya pasó, no se le pide pagar.
+        this.unpaid.set(isDeliveryDatePast(order.deliveryDate) ? null : pending);
       } else {
         forgetPendingPayment(pending.orderNumber);
       }

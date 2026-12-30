@@ -69,7 +69,7 @@ async function download(): Promise<AddressIndex> {
 }
 
 /** Se cancela al vencer el plazo (sirve en iPhones sin AbortSignal.timeout). */
-export function withTimeout(ms: number): AbortSignal {
+function withTimeout(ms: number): AbortSignal {
   const controller = new AbortController();
   setTimeout(() => controller.abort(), ms);
   return controller.signal;

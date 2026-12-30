@@ -20,6 +20,7 @@ import { OrderService } from '../../core/services/order.service';
 import { CampaignGarland } from '../../shared/components/campaign-art/campaign-garland';
 import { CopyField } from '../../shared/components/copy-field/copy-field';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
+import { isDeliveryDatePast } from '../../shared/utils/delivery-dates';
 import { formatFriendlyDate, formatStampCo, formatTime12, normalizeOrderNumber } from '../../shared/utils/format';
 import { findPendingPayment, forgetPendingPayment } from '../../shared/utils/pending-payments';
 import { readRecentOrders, rememberOrder } from '../../shared/utils/recent-orders';
@@ -57,6 +58,12 @@ const STATUS_COPY: Record<OrderStatus, { step: string; title: string; lead: stri
     title: 'Este pedido fue cancelado',
     lead: 'Si crees que es un error, escríbenos por WhatsApp y lo revisamos contigo.',
   },
+};
+
+/** Sin pago confirmado y con la fecha vencida: no se pide transferir por una entrega que ya no fue. */
+const OVERDUE_COPY = {
+  title: 'La fecha de entrega ya pasó',
+  lead: 'No tenemos confirmado tu pago. Escríbenos por WhatsApp antes de transferir. Si ya pagaste, envíanos el comprobante.',
 };
 
 /** Trazos SVG (viewBox 24) por estado. */
@@ -106,7 +113,7 @@ interface Step {
           <section class="app-status-card app-grain" [class.app-status-cancelled]="t.status === 'cancelled'" aria-live="polite">
             <div class="app-status-top">
               <span>Pedido <strong>#{{ t.orderNumber }}</strong></span>
-              @if (isLive()) {
+              @if (isLive() && !overdue()) {
                 <span class="app-live"><i aria-hidden="true"></i>En vivo</span>
               }
             </div>
@@ -132,13 +139,15 @@ interface Step {
               </div>
 
               <div class="app-status-eta">
-                <span class="app-status-eta-label">{{ t.status === 'delivered' ? 'Entregado' : 'Llega' }}</span>
+                <span class="app-status-eta-label">{{ etaLabel() }}</span>
                 <span class="app-status-eta-value">{{ deliveryDay() }} · {{ deliveryHour() }}</span>
               </div>
             }
           </section>
 
-          @if (payable(); as pending) {
+          @if (overdue()) {
+            <app-whatsapp-button class="mt-4 block" [fullWidth]="true" label="Escribirnos por WhatsApp" [message]="whatsappMessage()" />
+          } @else if (payable(); as pending) {
             <a
               routerLink="/confirmacion"
               [queryParams]="{ pedido: t.orderNumber }"
@@ -196,7 +205,9 @@ interface Step {
 
           <!-- Ayuda -->
           <div class="app-track-help">
-            <app-whatsapp-button variant="soft" [fullWidth]="true" label="Escribirnos sobre este pedido" [message]="whatsappMessage()" />
+            @if (!overdue()) {
+              <app-whatsapp-button variant="soft" [fullWidth]="true" label="Escribirnos sobre este pedido" [message]="whatsappMessage()" />
+            }
             <a routerLink="/seguimiento" class="app-btn-ghost block w-full text-center" (click)="clear()">Rastrear otro pedido</a>
           </div>
         } @else {
@@ -301,8 +312,14 @@ export class Tracking {
 
   readonly copy = computed(() => {
     const t = this.tracking();
-    return t ? STATUS_COPY[t.status] : null;
+    return !t ? null : this.overdue() ? OVERDUE_COPY : STATUS_COPY[t.status];
   });
+
+  /** El día de entrega ya pasó en Colombia. */
+  private readonly datePassed = computed(() => isDeliveryDatePast(this.tracking()?.deliveryDate));
+  /** Falta pagarlo y ya no se puede entregar en su fecha. */
+  readonly overdue = computed(() => this.tracking()?.status === 'pending_payment' && this.datePassed());
+  readonly etaLabel = computed(() => (this.tracking()?.status === 'delivered' ? 'Entregado' : this.overdue() ? 'Era para' : this.datePassed() ? 'Entrega' : 'Llega'));
 
   /** Falta pagarlo y este celular sabe cuánto y por dónde. */
   readonly payable = computed(() => {
@@ -311,7 +328,7 @@ export class Tracking {
   });
 
   /** Falta pagarlo y se abrió en otro celular, o desde el enlace de WhatsApp: se muestran las cuentas. */
-  readonly needsAccounts = computed(() => this.tracking()?.status === 'pending_payment' && !this.payable());
+  readonly needsAccounts = computed(() => this.tracking()?.status === 'pending_payment' && !this.overdue() && !this.payable());
   readonly accounts = signal<PaymentAccount[]>([]);
   readonly accountsFailed = signal(false);
   readonly notDigits = /\D/g;

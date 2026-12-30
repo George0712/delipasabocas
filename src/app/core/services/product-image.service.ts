@@ -34,7 +34,7 @@ export class ProductImageService {
     if (error) {
       throw new ProductImageError(
         /bucket not found/i.test(error.message)
-          ? 'Falta crear el espacio de fotos: corre la migración 20261208_fotos_productos.sql en Supabase.'
+          ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
           : 'No se pudo subir la foto. Revisa la conexión e inténtalo de nuevo.',
       );
     }

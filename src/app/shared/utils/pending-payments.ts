@@ -1,4 +1,5 @@
 import { PaymentMethod } from '../../core/models/order.model';
+import { isDeliveryDatePast } from './delivery-dates';
 
 /**
  * Pedidos de este dispositivo que faltan por pagar. Al cambiar a la app del
@@ -12,7 +13,7 @@ export interface PendingPayment {
   deliveryDate: string;
   deliveryTime: string;
   paymentMethod: PaymentMethod;
-  /** Ya abrió WhatsApp para enviar el comprobante: no se le insiste en el inicio. */
+  /** Ya abrió WhatsApp para enviar el comprobante: en el inicio solo se le pregunta. */
   receiptSent?: boolean;
   /** No se supo la zona: el valor del domicilio lo confirma el negocio. */
   shippingToConfirm?: boolean;
@@ -46,9 +47,7 @@ function write(list: PendingPayment[]): void {
 export function readPendingPayments(): PendingPayment[] {
   try {
     const raw: unknown = JSON.parse(localStorage.getItem(KEY) ?? '[]');
-    const now = new Date();
-    const today = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
-    return Array.isArray(raw) ? raw.filter(isPending).filter((p) => p.deliveryDate >= today) : [];
+    return Array.isArray(raw) ? raw.filter(isPending).filter((p) => !isDeliveryDatePast(p.deliveryDate)) : [];
   } catch {
     return [];
   }
@@ -56,6 +55,12 @@ export function readPendingPayments(): PendingPayment[] {
 
 export function findPendingPayment(orderNumber: string): PendingPayment | null {
   return readPendingPayments().find((p) => p.orderNumber === orderNumber) ?? null;
+}
+
+/** El que se recuerda en el inicio: primero el que falta por pagar; si no, el que espera revisión. */
+export function pendingToRemind(): PendingPayment | null {
+  const pending = readPendingPayments();
+  return pending.find((p) => !p.receiptSent) ?? pending[0] ?? null;
 }
 
 export function savePendingPayment(payment: PendingPayment): void {

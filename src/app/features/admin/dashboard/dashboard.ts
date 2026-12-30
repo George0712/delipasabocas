@@ -196,7 +196,10 @@ let lastMetrics: DashboardMetrics | null = null;
             </p>
             @if (m.pending_revenue) {
               <p class="adm-cell">
-                <span class="adm-cell-main">Por confirmar pago</span>
+                <span class="adm-cell-main">
+                  Por confirmar pago
+                  <span class="adm-cell-sub">Pedidos de cualquier fecha</span>
+                </span>
                 <span class="adm-cell-value">{{ m.pending_revenue | cop }}</span>
               </p>
             }
@@ -206,10 +209,6 @@ let lastMetrics: DashboardMetrics | null = null;
                 <span class="adm-cell-value">{{ m.shipping_month | cop }}</span>
               </p>
             }
-            <p class="adm-cell">
-              <span class="adm-cell-main">Promedio por pedido</span>
-              <span class="adm-cell-value">{{ m.avg_ticket | cop }}</span>
-            </p>
           </div>
           @if (m.shipping_month) {
             <p class="adm-group-foot">Las ventas incluyen los domicilios.</p>
@@ -249,6 +248,9 @@ let lastMetrics: DashboardMetrics | null = null;
                 </div>
               }
             </div>
+            @if (m.top_products.length > 0) {
+              <p class="adm-group-foot">Cantidad vendida desde el principio.</p>
+            }
           </section>
 
           <section class="adm-section">
@@ -264,6 +266,10 @@ let lastMetrics: DashboardMetrics | null = null;
                   <span class="adm-cell-value">{{ m.shipping_total | cop }}</span>
                 </p>
               }
+              <p class="adm-cell">
+                <span class="adm-cell-main">Promedio por pedido</span>
+                <span class="adm-cell-value">{{ m.avg_ticket | cop }}</span>
+              </p>
               <p class="adm-cell">
                 <span class="adm-cell-main">Pedidos entregados</span>
                 <span class="adm-cell-value">{{ m.delivered }}</span>

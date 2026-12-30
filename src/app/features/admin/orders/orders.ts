@@ -76,7 +76,7 @@ interface Toast {
         type="search"
         enterkeyhint="search"
         autocomplete="off"
-        placeholder="Número, cliente o celular"
+        placeholder="Nombre, número o valor"
         [value]="query()"
         (input)="setQuery($any($event.target).value)"
         aria-label="Buscar pedidos"
@@ -730,7 +730,7 @@ export class Orders {
         text: changed
           ? 'Se actualizó desde otro dispositivo. Revísalo e inténtalo de nuevo.'
           : err instanceof MissingMigrationError
-            ? 'Falta correr la migración 20261223 en Supabase.'
+            ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
             : 'Revisa la conexión e inténtalo de nuevo.',
         whatsappHref: null,
         error: true,

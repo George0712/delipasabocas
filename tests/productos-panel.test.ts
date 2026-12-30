@@ -1,0 +1,149 @@
+// La hoja de un producto: dos personas a la vez, precios y mala señal.
+import { answerWith, asked, Base, openScreen, Row } from './panel-falso';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { addDaysIso, todayIso } from '../src/app/core/models/campaign.model';
+import { CampaignsAdmin } from '../src/app/features/admin/campaigns/campaigns-admin';
+import { CouponsAdmin } from '../src/app/features/admin/campaigns/coupons-admin';
+import { ProductsAdmin } from '../src/app/features/admin/products/products-admin';
+
+const tray = (): Row => ({
+  id: 'p1', name: 'Bandeja 25', description: 'Empanadas de pollo', price: 25000, stock: 7, image_url: null, available: true,
+  deleted: false, kind: 'tray', category: 'party', units: 25, reference_price: null, tray_count: 1, campaign_id: null,
+});
+
+async function twoPhones() {
+  const base = new Base({ products: [tray()], campaigns: [] });
+  return { base, saved: base.tables['products'][0], a: await openScreen(base, ProductsAdmin), b: await openScreen(base, ProductsAdmin) };
+}
+
+test('corregir la descripción no devuelve el precio ni vuelve a mostrar un producto oculto', async () => {
+  const { base, saved, a, b } = await twoPhones();
+  b.openEdit(b.products()[0]);
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ price: 27000, available: false });
+  await a.save();
+  b.form.patchValue({ description: 'Empanadas de carne' });
+  await b.save();
+  assert.deepEqual([saved['price'], saved['available'], saved['description']], [27000, false, 'Empanadas de carne']);
+  assert.deepEqual(base.writes, [['available', 'price'], ['description']]);
+  assert.equal(b.products()[0].price, 27000);
+  assert.equal(saved['stock'], 7);
+});
+
+test('si las dos cambian el precio, se elige cuál queda; guardar sin cambios no escribe', async () => {
+  const { base, saved, a, b } = await twoPhones();
+  b.openEdit(b.products()[0]);
+  a.openEdit(a.products()[0]);
+  await a.save();
+  assert.deepEqual(base.writes, []);
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ price: 27000 });
+  await a.save();
+  b.form.patchValue({ price: 28000 });
+  answerWith('El suyo');
+  await b.save();
+  assert.equal(asked[0].title, 'Otra persona cambió el precio');
+  assert.equal(asked[0].text, 'Ahora: $ 27.000. Tú pusiste: $ 28.000. ¿Cuál dejamos?');
+  assert.equal(saved['price'], 27000);
+});
+
+test('los avisos de fallo se entienden sin saber de la base de datos', async () => {
+  const { base, a } = await twoPhones();
+  a.openEdit(a.products()[0]);
+  a.form.patchValue({ price: 27000 });
+  base.network = ['lost', { error: "Could not find the 'units' column of 'products' in the schema cache" }];
+  for (const expected of ['No se pudo guardar. Revisa la conexión e inténtalo de nuevo.', 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.']) {
+    await a.save();
+    assert.equal(a.error(), expected);
+  }
+});
+
+test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni campaña', async () => {
+  const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
+  const products = await openScreen(base, ProductsAdmin);
+  products.openCreate();
+  products.form.patchValue({ name: 'Combo 50', price: 58000 });
+  base.network = ['lost-answer'];
+  await products.save();
+  assert.ok(products.error());
+  products.form.patchValue({ price: 60000 });
+  await products.save();
+  assert.deepEqual(base.tables['products'].map((p) => [p['name'], p['price']]), [['Bandeja 25', 25000], ['Combo 50', 60000]]);
+  assert.equal(products.products().length, 2);
+  // El siguiente sí es otro.
+  products.openCreate();
+  products.form.patchValue({ name: 'Combo 50', price: 60000 });
+  await products.save();
+  assert.equal(base.tables['products'].length, 3);
+
+  const coupons = await openScreen(base, CouponsAdmin);
+  coupons.openCreate();
+  coupons.form.patchValue({ code: 'DOMI-PRUEBA' });
+  base.network = ['lost-answer'];
+  await coupons.save();
+  await coupons.save();
+  assert.equal(base.tables['coupons'].length, 1);
+  assert.equal(coupons.error(), null);
+
+  const campaigns = await openScreen(base, CampaignsAdmin);
+  campaigns.openCreate();
+  campaigns.form.patchValue({ name: 'Prueba', headline: 'Prueba', active: false });
+  base.network = ['lost-answer'];
+  await campaigns.save();
+  await campaigns.save();
+  assert.equal(base.tables['campaigns'].length, 1);
+});
+
+test('«Guardar» dice qué falta, y cerrar con cambios pregunta antes', async () => {
+  const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
+  const a = await openScreen(base, ProductsAdmin);
+  a.openCreate();
+  assert.equal(a.problem(), null);
+  assert.equal(a.canClose(), true);
+  await a.save();
+  assert.equal(a.problem(), 'Completa el nombre y el precio.');
+  a.form.patchValue({ name: 'Bandeja 100' });
+  assert.equal(a.problem(), 'Completa el precio.');
+  assert.equal(a.isMissing('price'), true);
+  answerWith('Cancelar');
+  assert.equal(await a.canClose(), false);
+  assert.equal(asked[0].title, '¿Descartar los cambios?');
+  assert.deepEqual(base.writes, []);
+  // Un combo que pasa a bandeja no se queda trabado por un campo que ya no se ve.
+  a.form.patchValue({ kind: 'combo', trayCount: 0, price: 90000 });
+  assert.equal(a.problem(), 'Completa las bandejas que incluye.');
+  a.form.patchValue({ kind: 'tray' });
+  await a.save();
+  assert.equal(base.tables['products'].length, 2);
+
+  const coupons = await openScreen(base, CouponsAdmin);
+  coupons.openCreate();
+  await coupons.save();
+  assert.match(coupons.error() ?? '', /^Escribe el código/);
+  coupons.form.patchValue({ code: 'ANA' });
+  await coupons.save();
+  assert.deepEqual([coupons.wrong(), coupons.error()], ['code', 'El código lleva de 6 a 30 letras, números o guiones.']);
+  answerWith('Descartar');
+  assert.equal(await coupons.canClose(), true);
+  assert.equal(base.tables['coupons'].length, 0);
+});
+
+test('un producto no se guarda con el nombre en blanco', async () => {
+  const { base, a } = await twoPhones();
+  a.openCreate();
+  a.form.patchValue({ name: '   ', price: 20000 });
+  await a.save();
+  assert.deepEqual(base.writes, []);
+});
+
+test('un combo de una campaña terminada dice que no se vende', async () => {
+  const campaign = (id: string, days: number, active = true) => ({
+    id, name: id, headline: '', message: null, emoji: '🎄', theme: 'navidad', starts_on: '2020-01-01', ends_on: addDaysIso(todayIso(), days), active, teaser_days: 0,
+  });
+  const base = new Base({ products: [tray()], campaigns: [campaign('ayer', -1), campaign('pausada', -1, false), campaign('hoy', 0)] });
+  const a = await openScreen(base, ProductsAdmin);
+  assert.deepEqual(a.campaignOptions().map((o) => o.label), ['Sin campaña', '🎄 ayer (terminada)', '🎄 pausada (terminada)', '🎄 hoy']);
+  assert.deepEqual(['ayer', 'pausada', 'hoy', null].map((id) => a.campaignEnded(id)), [true, true, false, false]);
+});

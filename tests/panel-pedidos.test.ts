@@ -151,6 +151,25 @@ test('la búsqueda mira todas las pestañas y dice dónde está cada pedido', ()
   assert.deepEqual([history.views.length, history.total], [1, 2]);
 });
 
+test('la búsqueda entiende nombres sin tildes, el valor del comprobante y el celular con +57', () => {
+  const views = [
+    view('100001', 'Lucía Gómez', 'pending_payment', { total: 68000, customerPhone: '3015550008' }),
+    view('100002', 'Andrés  Núñez', 'pending_payment', { total: 168000, customerPhone: '3024440009' }),
+    // Pagó 50.000 y después le subieron el domicilio.
+    view('100003', 'Rosa Prueba', 'preparing', { total: 54000, balanceDue: 4000 }),
+  ];
+  const search = (query: string) => matchingOrders(views, searchText(query)).map((v) => v.order.id).join(' ');
+  for (const [query, found] of [
+    ['gomez', '100001'], ['Lucia Gómez', '100001'], ['andres nunez', '100002'],
+    ['68000', '100001'], ['68.000', '100001'], ['$68.000', '100001'], ['$ 68.000,00', '100001'],
+    ['50.000', '100003'], ['54000', '100003'], ['8000', ''],
+    ['+57 301 555 0008', '100001'], ['573015550008', '100001'], ['+57 3024', '100002'], ['555 0008', '100001'],
+    ['dpb 100002', '100002'], ['DPB100002', '100002'], ['# 100002', '100002'],
+  ]) {
+    assert.equal(search(query), found, query);
+  }
+});
+
 test('cambiar la fecha guarda día y hora, y no pisa otra fecha puesta desde otro teléfono', async () => {
   const { base, service } = open();
   const seen = { ...pending, status: 'payment_validated' } as Order;

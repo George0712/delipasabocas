@@ -182,8 +182,7 @@ export class AdminLayout {
       scrollMemory();
       root.classList.remove('adm-route', 'adm-warm');
       delete root.dataset['admTheme'];
-      // Color de marca (el del login); la tienda pone el suyo al navegar.
-      themeColor?.setAttribute('content', ADMIN_THEME_COLOR.light);
+      // El color de la barra se queda con el tema, como el login; la tienda pone el suyo al navegar.
     });
   }
 
