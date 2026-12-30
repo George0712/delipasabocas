@@ -14,3 +14,8 @@ export function removedNotice(names: string[]): string {
     ? `${known[0]} ya no está disponible y lo quitamos.`
     : `${list.format(known)} ya no están disponibles y los quitamos.`;
 }
+
+/** Aviso de que el negocio bajó el máximo por producto y se ajustó lo elegido. */
+export function limitNotice(max: number | null): string {
+  return max === null ? '' : `Ahora se ${max === 1 ? 'puede pedir 1' : `pueden pedir hasta ${max}`} de cada producto: ajustamos tu pedido.`;
+}

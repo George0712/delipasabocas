@@ -9,7 +9,7 @@ import {
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
 
 import { DialogFocus } from '../../directives/dialog-focus';
-import { DELIVERY_SLOTS } from '../../utils/delivery-slots';
+import { DEFAULT_RULES, deliverySlots } from '../../utils/delivery-slots';
 import { formatTime12 } from '../../utils/format';
 
 interface TimeSlot {
@@ -98,6 +98,8 @@ export class TimePicker implements ControlValueAccessor {
   /** Fecha seleccionada (YYYY-MM-DD) para bloquear horas pasadas si es hoy. */
   readonly minDate = input<string>('');
   readonly label = input('Hora');
+  /** Horas que se pueden elegir (HH:mm). */
+  readonly slots = input<readonly string[]>(deliverySlots(DEFAULT_RULES));
   readonly invalid = input(false);
 
   readonly value = signal<string>('');
@@ -127,7 +129,7 @@ export class TimePicker implements ControlValueAccessor {
       { label: 'Noche', slots: [] },
     ];
 
-    for (const value of DELIVERY_SLOTS) {
+    for (const value of this.slots()) {
       const [h, m] = value.split(':').map(Number);
       const t = h * 60 + m;
       const slot: TimeSlot = {

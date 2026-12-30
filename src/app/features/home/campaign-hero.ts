@@ -192,7 +192,7 @@ export class CampaignHero {
   );
 
   /** Hasta cuándo un pedido alcanza a llegar dentro de la campaña. */
-  readonly orders = computed(() => campaignOrders(this.campaign(), this.settings.closedDates(), this.now()));
+  readonly orders = computed(() => campaignOrders(this.campaign(), this.settings.closedDates(), this.now(), this.settings.rules().leadDays));
   /** Corre hasta que termina el último día para pedir. */
   readonly clock = computed(() =>
     countdownTo(startOfDayIso(addDaysIso(this.orders().lastOrderDay, 1)), this.now()),

@@ -23,13 +23,15 @@ import { AuthService } from '../../../core/services/auth.service';
 import { BusinessSettingsService } from '../../../core/services/business-settings.service';
 import {
   earliestDeliveryIso,
+  firstOpenDeliveryIso,
   latestDeliveryIso,
   MAX_CLOSED_DATES,
   mergeClosedDates,
   nearbyHolidays,
   upcomingClosedDates,
 } from '../../../shared/utils/delivery-dates';
-import { formatCop, formatFriendlyDate } from '../../../shared/utils/format';
+import { DEFAULT_RULES, deliverySlots, RULE_LIMITS } from '../../../shared/utils/delivery-slots';
+import { formatCop, formatFriendlyDate, formatTime12 } from '../../../shared/utils/format';
 import { colombianMobile } from '../../../shared/utils/phone';
 import { admAsk, DISCARD_QUESTION } from '../shared/adm-ask';
 import { AdmBackup } from '../shared/adm-backup';
@@ -42,12 +44,13 @@ import { AdmSpinner } from '../shared/adm-refresh';
 import { isDueOn } from '../shared/order-view';
 import { FieldText, ownChanges, sameValue } from '../shared/own-changes';
 
-type SectionId = 'contact' | 'payments' | 'shipping' | 'closed' | 'frying' | 'backup' | 'errors';
+type SectionId = 'contact' | 'payments' | 'shipping' | 'hours' | 'closed' | 'frying' | 'backup' | 'errors';
 
 const SECTIONS: { id: SectionId; label: string; icon: AdmIconName; tone: string }[] = [
   { id: 'contact', label: 'Contacto', icon: 'phone', tone: 'success' },
   { id: 'payments', label: 'Pagos', icon: 'wallet', tone: 'warning' },
   { id: 'shipping', label: 'Domicilios', icon: 'truck', tone: 'blue' },
+  { id: 'hours', label: 'Horario y pedidos', icon: 'clock', tone: 'tint' },
   { id: 'closed', label: 'Días cerrados', icon: 'calendar', tone: 'danger' },
   { id: 'frying', label: 'Picadas fritas', icon: 'flame', tone: 'tint' },
 ];
@@ -74,6 +77,10 @@ export function closedDayRow(iso: string, orders: Order[]) {
 }
 
 const pesos = (value: unknown) => formatCop(Number(value));
+const hour = (value: unknown) => formatTime12(String(value));
+
+const HOURS = deliverySlots(RULE_LIMITS).map((value) => ({ value, label: hour(value) }));
+const LEAD_DAYS = Array.from({ length: RULE_LIMITS.leadDays }, (_, i) => ({ value: i + 1, label: i ? `${i + 1} días` : '1 día' }));
 
 /** Cada ajuste: dónde está en el formulario y cómo se nombra si otra persona también lo cambió. */
 const FIELDS: Record<keyof SettingsColumns, FieldText & { control: string }> = {
@@ -90,6 +97,10 @@ const FIELDS: Record<keyof SettingsColumns, FieldText & { control: string }> = {
   shipping_soledad_cost: { control: 'shipping.soledadCost', label: 'el domicilio a Soledad', show: pesos },
   shipping_far_cost: { control: 'shipping.farCost', label: 'el domicilio a Barranquilla y otros', show: pesos },
   fry_price_per_100: { control: 'frying.pricePer100', label: 'el precio de las fritas', show: pesos },
+  delivery_first_time: { control: 'rules.firstTime', label: 'la primera hora de entrega', show: hour },
+  delivery_last_time: { control: 'rules.lastTime', label: 'la última hora de entrega', show: hour },
+  min_lead_days: { control: 'rules.leadDays', label: 'los días de anticipación' },
+  max_per_product: { control: 'rules.maxPerProduct', label: 'el máximo por producto' },
 };
 const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
 
@@ -284,6 +295,47 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
             </div>
           }
 
+          @case ('hours') {
+            <div formGroupName="rules">
+              <h2 class="adm-group-title">Horas de entrega</h2>
+              <div class="adm-group">
+                <label class="adm-cell adm-cell-select">
+                  <span class="adm-field-label">Primera</span>
+                  <select formControlName="firstTime">
+                    @for (option of hours; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                  </select>
+                  <adm-icon name="updown" />
+                </label>
+                <label class="adm-cell adm-cell-select">
+                  <span class="adm-field-label">Última</span>
+                  <select formControlName="lastTime">
+                    @for (option of hours; track option.value) { <option [value]="option.value">{{ option.label }}</option> }
+                  </select>
+                  <adm-icon name="updown" />
+                </label>
+              </div>
+              <p class="adm-group-foot">Tus clientes eligen una hora cada 30 minutos entre estas dos.</p>
+
+              <section class="adm-section">
+                <h2 class="adm-group-title">Cada pedido</h2>
+                <div class="adm-group">
+                  <label class="adm-cell adm-cell-select">
+                    <span class="adm-field-label">Anticipación</span>
+                    <select formControlName="leadDays">
+                      @for (option of leadOptions; track option.value) { <option [ngValue]="option.value">{{ option.label }}</option> }
+                    </select>
+                    <adm-icon name="updown" />
+                  </label>
+                  <label class="adm-cell">
+                    <span class="adm-field-label">Máximo por producto</span>
+                    <input type="number" inputmode="numeric" min="1" [max]="limits.maxPerProduct" step="1" formControlName="maxPerProduct" class="adm-field" />
+                  </label>
+                </div>
+                <p class="adm-group-foot">{{ leadExample() }} Los pedidos que ya tengas no cambian.</p>
+              </section>
+            </div>
+          }
+
           @case ('closed') {
             <h2 class="adm-group-title">Próximos</h2>
             <div class="adm-group">
@@ -354,9 +406,7 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
         }
         @if (form.dirty && form.invalid) {
           <p class="adm-form-error">
-            {{ form.controls.contact.invalid
-              ? 'El WhatsApp debe ser un celular colombiano: 10 números que empiezan por 3.'
-              : 'Revisa los datos: falta alguno o no es válido.' }}
+            {{ invalidText() }}
           </p>
         }
       </div>
@@ -377,7 +427,14 @@ export class Settings implements OnInit {
 
   /** Sin la migración 20270102 no hay dónde guardar los días cerrados: no se muestran. */
   private readonly canCloseDays = signal(true);
-  readonly sections = computed(() => SECTIONS.filter((s) => s.id !== 'closed' || this.canCloseDays()));
+  /** Lo mismo con el horario y los máximos (migración 20270106). */
+  private readonly canSetRules = signal(true);
+  readonly sections = computed(() =>
+    SECTIONS.filter((s) => (s.id !== 'closed' || this.canCloseDays()) && (s.id !== 'hours' || this.canSetRules())),
+  );
+  readonly hours = HOURS;
+  readonly leadOptions = LEAD_DAYS;
+  readonly limits = RULE_LIMITS;
   readonly privateSections = PRIVATE_SECTIONS;
   readonly themes = THEMES;
   readonly themeIndex = computed(() => THEMES.findIndex((option) => option.value === this.theme.choice()));
@@ -425,6 +482,17 @@ export class Settings implements OnInit {
     frying: this.fb.nonNullable.group({
       pricePer100: [0, [Validators.required, Validators.min(0)]],
     }),
+    rules: this.fb.nonNullable.group({
+      firstTime: DEFAULT_RULES.firstTime,
+      lastTime: DEFAULT_RULES.lastTime,
+      leadDays: DEFAULT_RULES.leadDays,
+      maxPerProduct: [DEFAULT_RULES.maxPerProduct, [
+        Validators.required, Validators.min(1), Validators.max(RULE_LIMITS.maxPerProduct), Validators.pattern(/^\d+$/),
+      ]],
+    }, {
+      validators: (group: AbstractControl<{ firstTime: string; lastTime: string }>) =>
+        group.value.firstTime <= group.value.lastTime ? null : { hoursReversed: true },
+    }),
     closedDates: this.fb.nonNullable.control<string[]>([]),
   });
 
@@ -456,6 +524,13 @@ export class Settings implements OnInit {
     return `50 o 100 und fritas suman ${formatCop(calculateFryCost(100, config))}; 150 o 200 und suman ${formatCop(
       calculateFryCost(200, config),
     )}.`;
+  });
+
+  /** «Quien pida hoy recibe desde mañana.» */
+  readonly leadExample = computed(() => {
+    const day = firstOpenDeliveryIso(this.closedDates(), new Date(), this.formValue().rules?.leadDays);
+    const when = day === earliestDeliveryIso() ? 'mañana' : `el ${formatFriendlyDate(day, new Date(0)).toLowerCase()}`;
+    return `Quien pida hoy recibe desde ${when}.`;
   });
 
   readonly firstDay = earliestDeliveryIso();
@@ -558,6 +633,19 @@ export class Settings implements OnInit {
     } else {
       void this.router.navigate([this.meta() ? '/admin/configuracion' : '/admin/dashboard'], { replaceUrl: true });
     }
+  }
+
+  invalidText(): string {
+    const { contact, rules } = this.form.controls;
+    if (contact.invalid) {
+      return 'El WhatsApp debe ser un celular colombiano: 10 números que empiezan por 3.';
+    }
+    if (rules.hasError('hoursReversed')) {
+      return 'La última hora de entrega no puede ser antes de la primera.';
+    }
+    return rules.invalid
+      ? `El máximo por producto va de 1 a ${RULE_LIMITS.maxPerProduct}.`
+      : 'Revisa los datos: falta alguno o no es válido.';
   }
 
   closePickedDay(): void {
@@ -716,8 +804,8 @@ export class Settings implements OnInit {
 
   /** Los ajustes como están en el formulario. */
   private formSettings(): BusinessSettings {
-    const { contact, payments, shipping, frying, closedDates } = this.form.getRawValue();
-    return { ...contact, ...payments, shipping, frying, closedDates };
+    const { contact, payments, shipping, frying, rules, closedDates } = this.form.getRawValue();
+    return { ...contact, ...payments, shipping, frying, rules, savesRules: this.canSetRules(), closedDates };
   }
 
   private patchForm(settings: BusinessSettings | null): void {
@@ -725,6 +813,7 @@ export class Settings implements OnInit {
       return;
     }
     this.canCloseDays.set(settings.closedDates !== null);
+    this.canSetRules.set(settings.savesRules);
     this.form.patchValue({
       contact: { whatsappNumber: settings.whatsappNumber },
       payments: {
@@ -734,6 +823,7 @@ export class Settings implements OnInit {
       },
       shipping: settings.shipping,
       frying: settings.frying,
+      rules: settings.rules,
     });
     this.seen = settingsColumns(settings);
     this.showClosedDates(settings.closedDates ?? []);
