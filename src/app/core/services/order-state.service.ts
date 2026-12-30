@@ -23,6 +23,8 @@ import {
 /** Calle o lugar elegido de las sugerencias (para cotizar el domicilio exacto). */
 export interface DeliveryPlace {
   title: string;
+  /** Barrio y municipio. Falta en lo guardado por una versión anterior. */
+  area?: string;
   city: string;
   lat: number;
   lng: number;

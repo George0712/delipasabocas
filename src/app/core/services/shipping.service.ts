@@ -5,7 +5,7 @@ import {
   ShippingQuote,
   ShippingZone,
 } from '../models/shipping.model';
-import { placeAfterComma, streetName } from '../../shared/utils/address-index';
+import { namesOtherTownBarrio, onlyNamesStreet, placeAfterComma, streetName } from '../../shared/utils/address-index';
 import { AddressSearchService } from './address-search.service';
 import { BusinessSettingsService } from './business-settings.service';
 
@@ -17,12 +17,14 @@ interface NominatimPlace {
 }
 
 type LatLng = { lat: number; lng: number };
-type Located = { point: LatLng; town: string | null };
+type Located = { point: LatLng; town: string };
 
 /** "Calle 10 #9-39": la calle 10 cruza con la carrera 9. */
 export interface StreetCrossing {
   street: string;
   cross: string;
+  /** Sin «#»: "calle 10 9 39". Solo ubica si el resto de la dirección está claro. */
+  unmarked?: boolean;
 }
 
 const NOMINATIM_URL = 'https://nominatim.openstreetmap.org/search';
@@ -45,7 +47,8 @@ const STREET_TYPES: { pattern: RegExp; name: string; cross: string }[] = [
 
 /**
  * Lee la nomenclatura: "Calle 10 #9-39" → Calle 10 con Carrera 9;
- * "Cra 9 No. 10A-15" → Carrera 9 con Calle 10A. Sin nomenclatura, null.
+ * "Cra 9 No. 10A-15" → Carrera 9 con Calle 10A; "calle 10 9 39" y
+ * "cra 14 9-20" también valen. Sin nomenclatura, null.
  */
 export function parseStreetCrossing(address: string): StreetCrossing | null {
   const text = address
@@ -60,7 +63,8 @@ export function parseStreetCrossing(address: string): StreetCrossing | null {
       continue;
     }
     const rest = text.slice(head[0].length);
-    const match = rest.match(/^\s*(\d{1,3})\s*([a-z])?(?:\s*bis)?\s*(?:#|n[o°º]?\.?|numero)\s*(\d{1,3})\s*([a-z])?\b/);
+    const marked = rest.match(/^\s*(\d{1,3})\s*([a-z])?(?:\s*bis)?\s*(?:#|n[o°º]?\.?|numero)\s*(\d{1,3})\s*([a-z])?\b/);
+    const match = marked ?? rest.match(/^\s*(\d{1,3})\s*([a-z])?(?:\s*bis)?\s+(\d{1,3})\s*([a-xz])?(?:\s*bis)?\s*[-–—\s]\s*\d{1,3}(?!\d)/);
     if (!match) {
       return null;
     }
@@ -68,6 +72,7 @@ export function parseStreetCrossing(address: string): StreetCrossing | null {
     return {
       street: `${type.name} ${number}${(letter ?? '').toUpperCase()}`,
       cross: `${type.cross} ${crossNumber}${(crossLetter ?? '').toUpperCase()}`,
+      ...(marked ? {} : { unmarked: true }),
     };
   }
   return null;
@@ -100,12 +105,22 @@ const CITY_HINTS: CityHint[] = [
   { keys: ['santo tomas'], distanceKm: 24, zone: 'far', label: 'Santo Tomás', afterComma: true },
   { keys: ['polonuevo'], distanceKm: 25, zone: 'far', label: 'Polonuevo', afterComma: true },
   { keys: ['baranoa'], distanceKm: 26, zone: 'far', label: 'Baranoa', afterComma: true },
+  { keys: ['ponedera'], distanceKm: 30, zone: 'far', label: 'Ponedera', afterComma: true },
+  { keys: ['usiacuri'], distanceKm: 35, zone: 'far', label: 'Usiacurí', afterComma: true },
+  { keys: ['juan de acosta'], distanceKm: 45, zone: 'far', label: 'Juan de Acosta', afterComma: true },
+  { keys: ['sabanalarga'], distanceKm: 45, zone: 'far', label: 'Sabanalarga', afterComma: true },
+  { keys: ['piojo'], distanceKm: 55, zone: 'far', label: 'Piojó', afterComma: true },
+  { keys: ['campo de la cruz'], distanceKm: 60, zone: 'far', label: 'Campo de la Cruz', afterComma: true },
+  { keys: ['manati'], distanceKm: 65, zone: 'far', label: 'Manatí', afterComma: true },
+  { keys: ['luruaco'], distanceKm: 70, zone: 'far', label: 'Luruaco', afterComma: true },
+  { keys: ['repelon'], distanceKm: 75, zone: 'far', label: 'Repelón', afterComma: true },
 ];
 
 function namesTown(hint: CityHint, address: string): boolean {
   const comma = address.indexOf(',');
   const text = !hint.afterComma ? address : comma < 0 ? '' : address.slice(comma);
-  return hint.keys.some((key) => text.includes(key));
+  // «Santo Tomás de Aquino» es un colegio, no el municipio.
+  return hint.keys.some((key) => text.replaceAll(`${key} de aquino`, '').includes(key));
 }
 
 @Injectable({ providedIn: 'root' })
@@ -123,11 +138,9 @@ export class ShippingService {
       return this.emptyQuote();
     }
 
-    // El municipio escrito manda; si no, el de donde se encontró la dirección.
-    const written = this.matchCityHint(normalized);
-    const { located, late } = await this.locateInTime(address, normalized);
+    const { written, located, late } = await this.locateInTime(address, normalized);
     if (located) {
-      return this.quoteAt(located.point, written?.label ?? located.town ?? '');
+      return this.quoteAt(located.point, written?.label ?? located.town);
     }
     if (late && (!written || written.zone === 'malambo')) {
       // Pudo caer en la zona gratis: el valor lo confirma el negocio.
@@ -210,17 +223,32 @@ export class ShippingService {
     );
   }
 
-  /** Ubica la dirección sin pasar del tope; `late` si se acabó el tiempo. Lo que llegue después no cuenta. */
-  private async locateInTime(address: string, normalized: string): Promise<{ located: Located | null; late: boolean }> {
+  /**
+   * Lee la dirección y la ubica sin pasar del tope, que cuenta también la
+   * espera por la lista de barrios; `late` si se acabó el tiempo. Lo que
+   * llegue después no cuenta.
+   */
+  private async locateInTime(
+    address: string,
+    normalized: string,
+  ): Promise<{ written: CityHint | null; located: Located | null; late: boolean }> {
     const map = new AbortController();
     const mapTimer = setTimeout(() => map.abort(), MAP_TIMEOUT_MS);
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const limit = new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), LOCATE_TIMEOUT_MS)));
     try {
-      const located = await Promise.race([
-        this.locate(address, normalized, map.signal),
-        new Promise<null>((resolve) => (timer = setTimeout(() => resolve(null), LOCATE_TIMEOUT_MS))),
-      ]);
-      return { located, late: map.signal.aborted };
+      const comma = await Promise.race([this.addresses.commaBeforePlace(address), limit]);
+      const read = comma ? this.normalize(comma.address) : normalized;
+      // Solo se cobra otro municipio si el cliente lo escribió.
+      const written = this.matchCityHint(read);
+      // Con solo el barrio o la vía no se sabe en qué parte queda la casa.
+      const vague = this.addresses.onlyNamesPlace(address) || onlyNamesStreet(address);
+      // «Calle 10 #5-20, Rebolo»: ese cruce también existe en Malambo, dentro de la zona gratis.
+      const elsewhere = !written && namesOtherTownBarrio(address);
+      const located = vague || elsewhere
+        ? null
+        : await Promise.race([this.locate(address, read, comma?.clear ?? false, map.signal), limit]);
+      return { written, located, late: map.signal.aborted };
     } finally {
       clearTimeout(mapTimer);
       clearTimeout(timer);
@@ -232,22 +260,31 @@ export class ShippingService {
    * casi todos los pedidos son de allí, y sin municipio "Calle 10" cae en
    * Barranquilla. Con nomenclatura se usa el cruce de las dos vías
    * (Calle 10 #9-39 → Calle 10 con Carrera 9) y el barrio para elegir.
+   * `read` es lo mismo que `address` con la coma antes del barrio; `clear`,
+   * si después del número no quedó nada sin entender.
    */
-  private async locate(address: string, normalized: string, signal: AbortSignal): Promise<Located | null> {
-    const otherCity = CITY_HINTS.find((hint) => hint.zone !== 'malambo' && namesTown(hint, normalized));
+  private async locate(address: string, read: string, clear: boolean, signal: AbortSignal): Promise<Located | null> {
+    const otherCity = CITY_HINTS.find((hint) => hint.zone !== 'malambo' && namesTown(hint, read));
     const town = otherCity?.label ?? 'Malambo';
 
-    const barrio = placeAfterComma(address).words;
-    const crossing = parseStreetCrossing(address);
-    if (crossing) {
+    const barrio = placeAfterComma(read).words;
+    const street = streetName(address);
+    const townKey = normalizeText(town);
+    const crossing = parseStreetCrossing(read);
+    if (crossing && (!crossing.unmarked || clear)) {
       const point = await this.crossingPoint(crossing, town, barrio, signal);
+      if (point && crossing.unmarked && this.isFree(point) && barrio.length > 0 && barrio.join() !== 'centro') {
+        // Sin «#» el cruce es una lectura nuestra: si no cuadra con el barrio escrito, no sale gratis.
+        const spot = await this.addresses.point({ words: barrio, town: townKey });
+        if (!spot || !this.isFree(spot)) {
+          return null;
+        }
+      }
       if (point) {
         return { point, town };
       }
     }
 
-    const street = streetName(address);
-    const townKey = normalizeText(town);
     // Sin cruce en el mapa, la vía dentro del barrio escrito o el barrio mismo
     // ubican bastante bien ("Calle 10 #24-32, Caracolí").
     if (barrio.length > 0) {
@@ -260,21 +297,13 @@ export class ShippingService {
       }
     }
 
+    // Si tampoco está en su municipio no se busca en los demás: queda por confirmar.
     const inTown = await this.geocode(`${address}, ${town}, Atlántico, Colombia`, signal);
-    if (inTown) {
-      return { point: inTown, town };
-    }
-    if (otherCity) {
-      return null;
-    }
-    // Último intento en todo el Atlántico: el municipio sale del resultado.
-    const [hit] = await this.nominatim(`${address}, Atlántico, Colombia`, { limit: '1' }, signal);
-    if (!hit) {
-      return null;
-    }
-    const place = normalizeText(hit.display_name);
-    const found = CITY_HINTS.find((hint) => hint.keys.some((key) => place.includes(key)));
-    return { point: { lat: Number(hit.lat), lng: Number(hit.lon) }, town: found?.label ?? null };
+    return inTown && { point: inTown, town };
+  }
+
+  private isFree(point: LatLng): boolean {
+    return this.haversineKm(this.config.origin, point) <= this.config.freeRadiusKm;
   }
 
   /** Punto donde se cruzan las dos vías en el municipio; con varios, el del barrio o el más cercano. */
