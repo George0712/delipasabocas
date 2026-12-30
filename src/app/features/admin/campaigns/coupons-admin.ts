@@ -2,6 +2,7 @@ import {
   ChangeDetectionStrategy,
   Component,
   inject,
+  model,
   OnInit,
   signal,
   viewChild,
@@ -96,14 +97,6 @@ const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       </div>
     }
     <p class="adm-group-foot">Quien escriba el código al pedir no paga domicilio.</p>
-
-    <!-- Flota: con la página desplazada, arriba no se vería. Con la hoja abierta la taparía. -->
-    @if (notice() && !showForm()) {
-      <div class="adm-toast adm-float-bottom" role="status">
-        <p class="adm-toast-text"><strong>{{ notice() }}</strong></p>
-        <button type="button" class="adm-toast-close" aria-label="Cerrar aviso" (click)="notice.set(null)"><adm-icon name="close" /></button>
-      </div>
-    }
 
     @if (showForm()) {
       <adm-sheet labelledBy="coupon-form-title" [canClose]="canClose" (closed)="closeForm()">
@@ -208,7 +201,8 @@ export class CouponsAdmin implements OnInit {
   /** Campo que hay que corregir para poder guardar. */
   readonly wrong = signal<'code' | 'maxUses' | null>(null);
   readonly minLength = COUPON_CODE_MIN_NEW;
-  readonly notice = signal<string | null>(null);
+  /** El de toda la página: lo muestra Campañas. */
+  readonly notice = model<string | null>(null);
   readonly copied = signal<string | null>(null);
   protected readonly sheet = viewChild(AdmSheet);
 
@@ -227,9 +221,10 @@ export class CouponsAdmin implements OnInit {
 
   async load(): Promise<void> {
     this.loading.set(!this.loadedOnce);
+    // Al empezar: Campañas y Cupones comparten aviso, y el éxito de una no borra el fallo de la otra.
+    this.notice.set(null);
     try {
       this.coupons.set(await this.couponService.getAll());
-      this.notice.set(null);
       this.loadedOnce = true;
       this.loadFailed.set(false);
     } catch (err) {

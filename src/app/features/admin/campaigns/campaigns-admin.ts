@@ -132,10 +132,10 @@ const PRESETS: { name: string; headline: string; message: string; emoji: string;
       </div>
     }
 
-    <adm-coupons class="adm-section block" />
+    <adm-coupons #coupons class="adm-section block" [(notice)]="notice" />
 
     <!-- Flota: con la página desplazada, arriba no se vería. Con la hoja abierta la taparía. -->
-    @if (notice() && !showForm()) {
+    @if (notice() && !showForm() && !coupons.showForm()) {
       <div class="adm-toast adm-float-bottom" role="status">
         <p class="adm-toast-text"><strong>{{ notice() }}</strong></p>
         <button type="button" class="adm-toast-close" aria-label="Cerrar aviso" (click)="notice.set(null)"><adm-icon name="close" /></button>
@@ -367,6 +367,8 @@ export class CampaignsAdmin implements OnInit {
 
   async load(): Promise<void> {
     this.loading.set(!this.loadedOnce);
+    // Al empezar: Campañas y Cupones comparten aviso, y el éxito de una no borra el fallo de la otra.
+    this.notice.set(null);
     try {
       const [campaigns, products] = await Promise.all([
         this.campaignService.getAll(),
@@ -374,7 +376,6 @@ export class CampaignsAdmin implements OnInit {
       ]);
       this.campaigns.set(campaigns);
       this.products.set(products);
-      this.notice.set(null);
       this.loadedOnce = true;
       this.loadFailed.set(false);
     } catch (err) {
