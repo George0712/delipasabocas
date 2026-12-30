@@ -126,6 +126,8 @@ const CREATE_RETRY_MS = 1500;
 const ORDER_REJECTIONS = [
   'delivery_date_too_soon',
   'delivery_date_closed',
+  'delivery_time_closed',
+  'quantity_over_max',
   'coupon_invalid',
   'price_changed',
   'product_unavailable',

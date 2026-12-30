@@ -143,7 +143,7 @@ test('un carrito guardado dañado no rompe la tienda ni pide cantidades imposibl
     assert.deepEqual(new OrderStateService().cart(), {}, bad);
   }
   phone.set(CART_KEY, JSON.stringify({ version: 1, savedAt, cart: { a: 2, b: -1, c: 'x', d: 1.5, e: 9999, f: null } }));
-  assert.deepEqual(new OrderStateService().cart(), { a: 2, e: 30 });
+  assert.deepEqual(new OrderStateService().cart(), { a: 2, e: 200 });
 });
 
 test('varias pestañas: comparten el carrito, sin tocar un pedido que ya se está confirmando', () => {

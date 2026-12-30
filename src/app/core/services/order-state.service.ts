@@ -128,6 +128,8 @@ export class OrderStateService {
   /** Nombre de lo elegido: cuando deja de venderse, el menú ya no lo trae. */
   private names: Record<string, string> = {};
   private readonly _removed = signal<string[]>([]);
+  /** Máximo por producto al que se ajustó lo elegido, para avisarlo. */
+  private readonly _limitedTo = signal<number | null>(null);
 
   readonly items = this._items.asReadonly();
   readonly delivery = this._delivery.asReadonly();
@@ -147,6 +149,7 @@ export class OrderStateService {
   readonly fried = this._fried.asReadonly();
   /** Productos que se quitaron porque ya no se venden; hay que decírselo al cliente. */
   readonly removed = this._removed.asReadonly();
+  readonly limitedTo = this._limitedTo.asReadonly();
 
   readonly subtotal = computed(() =>
     this._items().reduce((acc, item) => acc + item.subtotal, 0),
@@ -274,8 +277,16 @@ export class OrderStateService {
     this.saveCart();
   }
 
+  /** Baja a `max` lo que lo pase y queda anotado para avisar. */
+  limitQuantities(max: number): void {
+    this._cart.update((cart) => Object.fromEntries(Object.entries(cart).map(([id, quantity]) => [id, Math.min(quantity, max)])));
+    this._limitedTo.set(max);
+    this.saveCart();
+  }
+
   dismissRemoved(): void {
     this._removed.set([]);
+    this._limitedTo.set(null);
     this.save();
   }
 
@@ -431,6 +442,7 @@ export class OrderStateService {
     writeSavedCart(rest, names);
     this._items.set([]);
     this._removed.set([]);
+    this._limitedTo.set(null);
     this._cart.set(rest);
     this.names = names;
     this._fried.set(false);
