@@ -236,6 +236,18 @@
   color: #b4531a;
 }
 
+/* En pantallas angostas el texto manda: una sola miniatura. */
+@media (max-width: 374.98px) {
+  .app-order-summary-head {
+    gap: 0.6rem;
+  }
+
+  .app-thumb-stack > * + * .app-thumb,
+  .app-thumb-stack > * + .app-thumb {
+    display: none;
+  }
+}
+
 .app-chevron {
   transition: transform 0.35s var(--app-ease);
 }
