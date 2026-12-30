@@ -67,6 +67,8 @@ export const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 export class Base {
   /** Qué le pasa a cada escritura: no llega, llega y se pierde la respuesta, o la base la rechaza con ese error. */
   network: ('ok' | 'lost' | 'lost-answer' | { error: string })[] = [];
+  /** Sin señal: tampoco llegan las lecturas. */
+  offline = false;
   /** Columnas que mandó cada escritura. */
   readonly writes: string[][] = [];
 
@@ -82,7 +84,7 @@ export class Base {
 
   private async answer(url: URL, init?: RequestInit): Promise<Response> {
     const method = init?.method ?? 'GET';
-    const network = method === 'GET' ? 'ok' : (this.network.shift() ?? 'ok');
+    const network = method === 'GET' ? (this.offline ? 'lost' : 'ok') : (this.network.shift() ?? 'ok');
     if (network === 'lost') {
       throw new TypeError('Failed to fetch');
     }

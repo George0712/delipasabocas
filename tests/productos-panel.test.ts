@@ -1,5 +1,5 @@
 // La hoja de un producto: dos personas a la vez, precios y mala señal.
-import { answerWith, asked, Base, openScreen, Row } from './panel-falso';
+import { answerWith, asked, Base, openScreen, Row, settle } from './panel-falso';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -105,7 +105,7 @@ test('un fallo que llega mientras la hoja se va sale en la lista, con el nombre 
   base.network = ['lost'];
   await a.save();
   assert.equal(a.error(), null);
-  assert.match(a.notice() ?? '', /^No se guardaron los cambios de "Bandeja 25":/);
+  assert.equal(a.notice(), 'No pudimos confirmar si se guardó el cambio de «Bandeja 25». Revisa si quedó.');
 });
 
 test('si se cierra la hoja mientras guarda y se abre otra, el resultado no cae en la otra', async () => {
@@ -135,17 +135,74 @@ test('si se cierra la hoja mientras guarda y se abre otra, el resultado no cae e
   assert.deepEqual(Object.values(base.tables).map((rows) => rows.length), [1, 1, 1]);
 });
 
-test('si solo se perdió la respuesta al crear y la hoja ya se cerró, no dice que falló', async () => {
-  const base = new Base({ products: [], campaigns: [] });
+/** Un producto, un cupón y una campaña que ya existen, con su pantalla. */
+async function threeScreens() {
+  const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
   const products = await openScreen(base, ProductsAdmin);
-  products.openCreate();
-  products.form.patchValue({ name: 'Uno', price: 25000 });
-  base.network = ['lost-answer'];
-  const saving = products.save();
-  products.closeForm();
-  await saving;
-  assert.equal(products.notice(), null);
-  assert.deepEqual(products.products().map((p) => p.name), ['Uno']);
+  const coupons = await openScreen(base, CouponsAdmin);
+  const campaigns = await openScreen(base, CampaignsAdmin);
+  coupons.openCreate();
+  coupons.form.patchValue({ code: 'DOMI-VIEJO' });
+  await coupons.save();
+  campaigns.openCreate();
+  campaigns.form.patchValue({ name: 'Vieja', headline: 'Hola', active: false });
+  await campaigns.save();
+  return {
+    base,
+    screens: [
+      { s: products, fresh: { name: 'Uno', price: 25000 }, change: { description: 'Otra' }, names: () => products.products().map((p) => p.name), edit: () => products.openEdit(products.products()[0]), fresher: 'Uno', old: 'Bandeja 25' },
+      { s: coupons, fresh: { code: 'DOMI-NUEVO' }, change: { description: 'Otra' }, names: () => coupons.coupons().map((c) => c.code), edit: () => coupons.openEdit(coupons.coupons()[0]), fresher: 'DOMI-NUEVO', old: 'DOMI-VIEJO' },
+      { s: campaigns, fresh: { name: 'Nueva', headline: 'Hola', active: false }, change: { message: 'Otra' }, names: () => campaigns.campaigns().map((c) => c.name), edit: () => campaigns.openEdit(campaigns.campaigns()[0]), fresher: 'Nueva', old: 'Vieja' },
+    ],
+  };
+}
+
+test('si se pierde la respuesta con la hoja ya cerrada, no dice que falló sin saberlo', async () => {
+  const { base, screens } = await threeScreens();
+  for (const { s, fresh, change, names, edit, fresher, old } of screens) {
+    // Una nueva que sí quedó: sale en la lista y no hay nada que avisar.
+    s.openCreate();
+    s.form.patchValue(fresh as never);
+    base.network = ['lost-answer'];
+    let saving = s.save();
+    s.closeForm();
+    await saving;
+    assert.equal(s.notice(), null, fresher);
+    assert.ok(names().includes(fresher), `${fresher} no sale en la lista`);
+    // Un cambio: puede haber quedado, y lo dice así.
+    edit();
+    s.form.patchValue(change as never);
+    base.network = ['lost-answer'];
+    saving = s.save();
+    s.closeForm();
+    await saving;
+    assert.match(s.notice() ?? '', /^No pudimos confirmar si se guardó el cambio de «.+»\. Revisa si quedó\.$/, old);
+    // Sin señal ni para mirar la lista: tampoco afirma nada.
+    s.openCreate();
+    s.form.patchValue(fresh as never);
+    base.network = ['lost'];
+    base.offline = true;
+    saving = s.save();
+    s.closeForm();
+    await saving;
+    base.offline = false;
+    assert.equal(s.notice(), `No sabemos si se guardó «${fresher}». Actualiza la lista antes de intentarlo otra vez.`);
+  }
+});
+
+test('al cerrar la hoja después de un fallo, la lista enseña lo que sí se guardó', async () => {
+  const { base, screens } = await threeScreens();
+  for (const { s, fresh, names, fresher } of screens) {
+    s.openCreate();
+    s.form.patchValue(fresh as never);
+    base.network = ['lost-answer'];
+    await s.save();
+    assert.match(s.error() ?? '', /Revisa la conexión/);
+    s.closeForm();
+    await settle();
+    assert.ok(names().includes(fresher), `${fresher} no sale en la lista`);
+    assert.equal(s.notice(), null);
+  }
 });
 
 test('reintentar cuando se perdió la respuesta no crea otro producto, cupón ni campaña', async () => {

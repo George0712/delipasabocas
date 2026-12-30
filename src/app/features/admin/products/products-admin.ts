@@ -36,6 +36,7 @@ import { AdmMoney } from '../shared/adm-money';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet, focusSheetField } from '../shared/adm-sheet';
 import { FieldText, ownChanges } from '../shared/own-changes';
+import { unsureSaveNotice } from '../shared/unsure-save';
 import { ProductOrderSheet } from './product-order-sheet';
 import { storeGroups } from './store-groups';
 
@@ -371,8 +372,8 @@ export class ProductsAdmin implements OnInit {
   private seen: ProductFields | null = null;
   /** Id del producto nuevo: el mismo en cada intento de guardarlo. */
   private newId = '';
-  /** Se perdió la respuesta al crearlo: puede que sí esté guardado. */
-  private createUnsure = false;
+  /** Se perdió la respuesta al guardar: puede que sí haya quedado. */
+  private unsure = false;
   /** Foto que quedará al guardar si no se elige una nueva (la guardada o ninguna). */
   private readonly keptPhoto = signal<string | null>(null);
   private readonly photoFile = signal<File | null>(null);
@@ -445,7 +446,8 @@ export class ProductsAdmin implements OnInit {
   }
 
   /** En silencio mantiene la lista actual a la vista (y si algo falla, también). */
-  private async load(silent = false): Promise<void> {
+  /** false: no se pudo leer la lista. */
+  private async load(silent = false): Promise<boolean> {
     if (!silent) {
       this.loading.set(true);
     }
@@ -457,6 +459,7 @@ export class ProductsAdmin implements OnInit {
       this.products.set(await this.productService.getAll());
       this.loadFailed.set(false);
       this.notice.set(null);
+      return true;
     } catch (err) {
       console.error('No se pudieron cargar los productos', err);
       if (silent && !this.loadFailed()) {
@@ -464,6 +467,7 @@ export class ProductsAdmin implements OnInit {
       } else {
         this.loadFailed.set(true);
       }
+      return false;
     } finally {
       this.loading.set(false);
     }
@@ -613,8 +617,8 @@ export class ProductsAdmin implements OnInit {
   closeForm(): void {
     this.showForm.set(false);
     this.resetPhoto(null);
-    if (this.createUnsure) {
-      this.createUnsure = false;
+    if (this.unsure) {
+      this.unsure = false;
       void this.load(true);
     }
   }
@@ -742,33 +746,37 @@ export class ProductsAdmin implements OnInit {
         }
       } else {
         const created = await this.productService.create({ ...mine, id: newId, deleted: false, stock: null });
-        this.createUnsure = false;
         this.products.update((list) => [...list.filter((p) => p.id !== newId), created]);
       }
+      this.unsure = false;
       if (stillOpen()) {
         this.closeSheet();
       }
     } catch (err) {
       // La foto subida no se borra: si se perdió la respuesta, el producto ya la usa.
-      const open = stillOpen();
-      this.createUnsure = !id && open;
       const message = err instanceof Error ? err.message : '';
       console.error(err);
-      if (!id && !open) {
-        await this.load(true);
-        if (this.products().some((p) => p.id === newId)) {
-          return; // Sí se había creado: solo se perdió la respuesta.
-        }
-      }
-      this.showFailure(
+      const known =
         err instanceof ProductGoneError
           ? 'Otra persona eliminó este producto. Ciérralo y revisa la lista.'
           : /column|schema cache/i.test(message)
             ? 'A la página le falta una actualización. Pídesela a quien te ayuda con ella.'
-            : 'No se pudo guardar. Revisa la conexión e inténtalo de nuevo.',
-        open,
-        name,
-      );
+            : null;
+      if (known) {
+        this.showFailure(known, stillOpen(), name);
+      } else if (stillOpen()) {
+        this.unsure = true;
+        this.error.set('No se pudo guardar. Revisa la conexión e inténtalo de nuevo.');
+      } else {
+        this.notice.set(
+          await unsureSaveNotice({
+            name,
+            isNew: !id,
+            reload: () => this.load(true),
+            listed: () => this.products().some((p) => p.id === newId),
+          }),
+        );
+      }
     } finally {
       this.saving.set(false);
     }
