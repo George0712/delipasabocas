@@ -103,6 +103,10 @@ async function cambios() {
       '\n\nNo compila nada ni gasta créditos. La base de datos no cambia.');
     return;
   }
+  // Al repetir una ejecución vieja, GitHub trae el código de aquel día: publicaría una tienda atrasada.
+  if (git('rev-parse', 'origin/main') !== head) {
+    throw new Error(`\`main\` ya no está en ${corto(head)}. No se publicó nada: empieza de nuevo con «Run workflow».`);
+  }
   out('seguir', live?.commit === head && !live.conCambios ? 'no' : 'si');
   if (live?.commit === head && !live.conCambios) {
     resumen('# Nada por publicar\n\nLa tienda ya tiene lo último. No se gastaron créditos.');

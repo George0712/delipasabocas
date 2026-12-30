@@ -177,12 +177,14 @@ Frontend y función de avisos push:
   - **Desde el celular:** en GitHub, Actions → [Publicar la
     tienda](https://github.com/George0712/delipasabocas/actions/workflows/publicar.yml)
     → «Run workflow». Muestra qué cambia y qué SQL falta, compila, pasa las
-    pruebas y espera la aprobación. Al aprobar, publica y comprueba la tienda.
-    La opción `volver` deja la versión que estaba antes, sin compilar.
+    pruebas y espera la aprobación («Review deployments», en la misma página).
+    Al aprobar, publica y comprueba la tienda. La opción `volver` deja la
+    versión que estaba antes, sin compilar, y también se aprueba; para deshacerla,
+    `publicar`. Una publicación sin aprobar ni rechazar deja la siguiente en espera.
   - **Desde el computador:** `npm run deploy`.
 - `https://delisana.netlify.app/version.json` dice qué commit está publicado.
 
-Para activar el botón, una sola vez:
+Para activar el botón, una sola vez y antes de usarlo:
 
 1. En Netlify, [crea un token](https://app.netlify.com/user/applications#personal-access-tokens)
    con vencimiento.
@@ -190,7 +192,7 @@ Para activar el botón, una sola vez:
    `produccion`:
    - «Required reviewers»: el dueño del repositorio. Sin «Prevent self-review».
    - Quita «Allow administrators to bypass configured protection rules».
-   - «Deployment branches and tags»: solo `main`.
+   - «Deployment branches and tags»: «Selected branches and tags», con la regla `main`.
    - «Environment secrets»: `NETLIFY_AUTH_TOKEN`, con el token. Aquí y no en los
      secretos del repositorio: esos no esperan la aprobación.
 
