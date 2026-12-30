@@ -307,7 +307,13 @@ export class OrderSubmission implements OnDestroy {
       keptPrevious: extra.keptPrevious,
     };
     savePendingPayment(confirmed);
-    this.orderState.setConfirmedOrder({ ...confirmed, customerName: order.customerName, ...extra });
+    this.orderState.setConfirmedOrder({
+      ...confirmed,
+      customerName: order.customerName,
+      address: order.address,
+      items: order.items,
+      ...extra,
+    });
     // Si se envió desde otra pestaña, lo de esta que no iba en él sigue en el carrito.
     const ordered = Object.fromEntries(order.items.map((item) => [item.productId ?? '', item.quantity]));
     this.orderState.clearCart(attemptId, elsewhere ? ordered : undefined);

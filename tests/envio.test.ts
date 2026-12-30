@@ -474,6 +474,24 @@ test('lo mismo si volvió con el envío anterior todavía en curso', async () =>
   assert.deepEqual(visited, ['/confirmacion']);
 });
 
+test('recién pedido se ve qué pidió y a dónde, y eso no queda guardado en el celular', async () => {
+  const server = new Server();
+  const { state, payment } = open(server);
+  fill(state);
+  await payment().placeOrder();
+  const { address, items } = state.confirmedOrder() ?? {};
+  assert.deepEqual([address, items], [delivery.address, [item]]);
+  const stored = ['delisana.pending-payments', 'delisana.order-draft', 'delisana.cart', 'delisana.open-order']
+    .map((key) => `${sessionStorage.getItem(key)} ${localStorage.getItem(key)}`).join();
+  assert.match(stored, /DPB-100001/);
+  assert.doesNotMatch(stored, /Calle 1|Ana|300111/);
+  // Al volver otro día está el pago, sin la dirección ni los productos.
+  const later = open(server).state;
+  assert.equal(later.confirmedOrder(), null);
+  const [pending] = readPendingPayments();
+  assert.deepEqual([pending.orderNumber, 'address' in pending, 'items' in pending], ['DPB-100001', false, false]);
+});
+
 test('no se confirma con el domicilio todavía calculándose, ni con el de otra dirección', async () => {
   const server = new Server();
   const { state, payment } = open(server);

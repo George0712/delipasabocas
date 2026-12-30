@@ -24,7 +24,7 @@ import { QrImage } from '../../shared/components/qr-image/qr-image';
 import { CopPipe } from '../../shared/pipes/cop.pipe';
 import { WhatsappButton } from '../../shared/components/whatsapp-button/whatsapp-button';
 import { isDeliveryDatePast } from '../../shared/utils/delivery-dates';
-import { formatFriendlyDate, formatTime12 } from '../../shared/utils/format';
+import { formatFriendlyDate, formatOrderItemName, formatTime12, isFryServiceItem } from '../../shared/utils/format';
 import { whatsappConfirmationReceiptMessage } from '../../shared/utils/whatsapp-messages';
 import { launchConfetti } from '../../shared/utils/confetti';
 import {
@@ -83,6 +83,20 @@ import { environment } from '../../../environments/environment';
               <dd>{{ order()?.total | cop }}</dd>
               <dd class="app-done-sub"><span class="app-done-chip">Pendiente de pago</span></dd>
             </div>
+            @if (order()?.address; as address) {
+              <div class="col-span-2 min-w-0 break-words">
+                <dt>Dirección</dt>
+                <dd class="app-done-sub">{{ address }}</dd>
+              </div>
+            }
+            @if (lines().length > 0) {
+              <div class="col-span-2 min-w-0 break-words">
+                <dt>Tu pedido</dt>
+                @for (line of lines(); track $index) {
+                  <dd class="app-done-sub">{{ line }}</dd>
+                }
+              </div>
+            }
           </dl>
         </section>
 
@@ -219,6 +233,14 @@ export class Confirmation implements OnInit {
   readonly time = computed(() => formatTime12(this.order()?.deliveryTime ?? ''));
   /** «las 10:00 a. m.», pero «la 1:00 p. m.». */
   readonly at = computed(() => (this.time().startsWith('1:') ? 'la ' : 'las ') + this.time());
+
+  /** «2 × Combo 50 · 25 empanadas…»; freírlos va sin cantidad. */
+  readonly lines = computed(() =>
+    (this.order()?.items ?? []).map((item) => {
+      const name = formatOrderItemName(item);
+      return isFryServiceItem(item) ? name : `${item.quantity} × ${name}`;
+    }),
+  );
 
   readonly receiptMessage = computed(() => {
     const o = this.order();

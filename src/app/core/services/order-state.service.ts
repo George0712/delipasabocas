@@ -51,6 +51,9 @@ export interface ConfirmedOrder {
   paymentMethod: PaymentMethod;
   /** Para saludar por el nombre en la confirmación. */
   customerName?: string;
+  /** Recién pedido, para que revise qué pidió y a dónde. Solo en memoria: no queda en el celular. */
+  address?: string;
+  items?: OrderItem[];
   /** Se guardó en un envío anterior con otro total que el que se veía al reenviar. */
   totalDiffers?: boolean;
   /** Ya estaba guardado de un envío anterior a los últimos cambios del cliente. */
