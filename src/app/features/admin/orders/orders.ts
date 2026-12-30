@@ -21,7 +21,7 @@ import { BusinessSettingsService } from '../../../core/services/business-setting
 import { DeliveryChange, MissingMigrationError, OrderChangedError } from '../../../core/services/order.service';
 import { StatusSlider } from '../../../shared/components/status-slider/status-slider';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
-import { formatCop, formatShortDate } from '../../../shared/utils/format';
+import { formatCop, formatFriendlyDate, formatShortDate } from '../../../shared/utils/format';
 import { AdmBar } from '../shared/adm-bar';
 import { AdmIcon } from '../shared/adm-icon';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
@@ -31,6 +31,7 @@ import {
   dayGroupLabel,
   deliveryChangeMessage,
   endSentence,
+  isDueOn,
   itemsLine,
   nationalPhone,
   OrderView,
@@ -84,7 +85,13 @@ interface Toast {
     </label>
 
     <!-- La búsqueda mira todas las pestañas: mientras se busca no hay una elegida. -->
-    @if (!searching()) {
+    @if (day(); as iso) {
+      <div class="adm-filters">
+        <button type="button" class="adm-filter adm-filter-on !h-11" [attr.aria-label]="'Quitar ' + dayLabel(iso)" (click)="showAll()">
+          {{ dayLabel(iso) }} <adm-icon name="close" class="!h-4 !w-4" />
+        </button>
+      </div>
+    } @else if (!searching()) {
       <div class="adm-filters" role="tablist" aria-label="Etapas del pedido">
         @for (tab of tabs; track tab.key) {
           <button
@@ -121,6 +128,8 @@ interface Toast {
         <p class="adm-empty-text">{{ emptyText() }}</p>
         @if (searching()) {
           <button type="button" class="adm-btn" (click)="setQuery('')">Limpiar búsqueda</button>
+        } @else if (day()) {
+          <button type="button" class="adm-btn" (click)="showAll()">Ver todos los pedidos</button>
         }
       </div>
     } @else {
@@ -195,7 +204,7 @@ interface Toast {
           Ver {{ hiddenHistory() > historyPage ? historyPage : hiddenHistory() }} más
         </button>
       </div>
-    } @else if ((searching() || activeTab() === 'historial') && store.hasMoreHistory()) {
+    } @else if ((searching() || !day() && activeTab() === 'historial') && store.hasMoreHistory()) {
       <div class="mt-5 flex justify-center">
         <button type="button" class="adm-btn" [disabled]="loadingMore()" (click)="loadMoreHistory()">
           {{ loadingMore() ? 'Cargando…' : searching() ? 'Buscar en pedidos anteriores' : 'Ver pedidos anteriores' }}
@@ -491,11 +500,20 @@ export class Orders {
 
   private readonly searched = computed(() => searchText(this.query()));
   readonly searching = computed(() => this.searched() !== '');
+  /** ?dia=2027-01-01 (desde un día cerrado de Ajustes): solo lo que hay que atender para ese día. */
+  readonly day = computed(() => {
+    const iso = this.params().get('dia') ?? '';
+    return !this.searching() && /^\d{4}-\d{2}-\d{2}$/.test(iso) ? iso : '';
+  });
 
-  /** Lo que se ve: la pestaña abierta o, al buscar, los resultados de todas. */
+  /** Lo que se ve: la pestaña abierta o, al buscar o ver un día, los resultados de todas. */
   private readonly shown = computed(() => {
     if (this.searching()) {
       return matchingOrders(this.views(), this.searched());
+    }
+    const day = this.day();
+    if (day) {
+      return this.views().filter((v) => isDueOn(v.order, day));
     }
     const tab = TABS.find((t) => t.key === this.activeTab()) ?? TABS[0];
     return this.views().filter((v) => tab.statuses.includes(v.order.status));
@@ -506,7 +524,7 @@ export class Orders {
 
   readonly groups = computed<OrderGroup[]>(() => {
     const list = this.shown();
-    if (this.searching()) {
+    if (this.searching() || this.day()) {
       return groupByStage(list, this.historyLimit());
     }
     if (this.activeTab() === 'historial') {
@@ -533,6 +551,9 @@ export class Orders {
     if (this.searching()) {
       return 'Sin resultados';
     }
+    if (this.day()) {
+      return 'Nada por atender ese día';
+    }
     switch (this.activeTab()) {
       case 'verificar':
         return 'No hay pagos por verificar';
@@ -552,9 +573,11 @@ export class Orders {
   readonly emptyText = computed(() =>
     this.searching()
       ? `Ningún pedido coincide con “${this.query().trim()}”${this.store.hasMoreHistory() ? ' entre los más recientes' : ''}.`
-      : this.activeTab() === 'historial'
-        ? 'Aquí quedan los pedidos entregados y cancelados.'
-        : 'Cuando llegue un pedido sonará una alerta y aparecerá aquí.',
+      : this.day()
+        ? 'Sus pedidos ya se entregaron, se cancelaron o cambiaron de fecha.'
+        : this.activeTab() === 'historial'
+          ? 'Aquí quedan los pedidos entregados y cancelados.'
+          : 'Cuando llegue un pedido sonará una alerta y aparecerá aquí.',
   );
 
   constructor() {
@@ -605,7 +628,17 @@ export class Orders {
     this.historyLimit.set(HISTORY_PAGE);
     this.query.set(value);
     this.lastUrlQuery = value.trim() ? value : '';
-    this.updateParams({ q: value.trim() ? value : null });
+    this.updateParams({ q: value.trim() ? value : null, dia: null });
+  }
+
+  /** «Entrega: viernes 1 de enero». */
+  dayLabel(iso: string): string {
+    const day = formatFriendlyDate(iso);
+    return `Entrega: ${day.charAt(0).toLowerCase()}${day.slice(1)}`;
+  }
+
+  showAll(): void {
+    this.updateParams({ dia: null });
   }
 
   readonly itemsLine = itemsLine;
@@ -902,7 +935,7 @@ export class Orders {
 
     this.query.set('');
     this.lastUrlQuery = '';
-    this.updateParams({ pedido: null, q: null, ver: tab === 'activos' ? null : tab });
+    this.updateParams({ pedido: null, q: null, dia: null, ver: tab === 'activos' ? null : tab });
 
     // Espera a que la pestaña pinte la tarjeta, la centra y abre el pedido.
     setTimeout(() => {
