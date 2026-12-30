@@ -62,7 +62,7 @@ psql(DB, `
   insert into order_items (order_id, product_id, product_name, quantity, unit_price, subtotal) values (md5('o')::uuid, md5('p')::uuid, 'Combo "especial"', 1, 60000, 60000);
   insert into payments (order_id, method, validated, validated_at) values (md5('o')::uuid, 'nequi', true, now());
   insert into status_history (order_id, status) values (md5('o')::uuid, 'payment_validated'), (md5('o')::uuid, 'delivered');
-  update business_settings set nequi = '3001112222';`, 'datos para la copia');
+  update business_settings set nequi = '3001112222', shipping_zones = '[{"name": "El Concorde", "town": "Malambo", "cost": 3000}]';`, 'datos para la copia');
 const tables = psql(DB, everything, 'sacar la copia');
 const restore = restoreSql({ app: 'delipasabocas', version: 1, tables: JSON.parse(tables) });
 const jobs = () => psql(RESTORED, 'select count(*) from push_jobs;', 'contar avisos');

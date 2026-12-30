@@ -2,7 +2,7 @@ import { environment } from '../../../environments/environment';
 import { DEFAULT_RULES, DeliveryRules } from '../../shared/utils/delivery-slots';
 import { whatsappDigits } from '../../shared/utils/phone';
 import { FryingConfig } from './frying.model';
-import { ShippingConfig } from './shipping.model';
+import { DeliveryZone, ShippingConfig } from './shipping.model';
 
 export interface BusinessSettings {
   whatsappNumber: string;
@@ -16,6 +16,8 @@ export interface BusinessSettings {
   savesRules: boolean;
   /** Días sin entregas (YYYY-MM-DD). `null`: la base todavía no los guarda; al guardar, no se tocan. */
   closedDates: string[] | null;
+  /** Barrios y municipios con su propia tarifa. `null`: como en `closedDates`. */
+  zones: DeliveryZone[] | null;
   updatedAt?: string;
 }
 
@@ -41,10 +43,12 @@ export interface BusinessSettingsRow {
   delivery_last_time?: string;
   min_lead_days?: number;
   max_per_product?: number;
+  /** Migración 20270109. */
+  shipping_zones?: DeliveryZone[] | null;
   updated_at?: string;
 }
 
-/** Lo que se escribe en cada columna. Los días cerrados van aparte: se juntan con los de la base. */
+/** Lo que se escribe en cada columna. Los días cerrados y las zonas van aparte: se juntan con los de la base. */
 export function settingsColumns({ shipping, frying, rules, ...settings }: BusinessSettings) {
   return {
     nequi: settings.nequi.trim(),
@@ -114,6 +118,7 @@ export function mapBusinessSettingsRow(row: BusinessSettingsRow): BusinessSettin
     },
     savesRules: row.delivery_first_time !== undefined,
     closedDates: row.closed_dates ?? null,
+    zones: row.shipping_zones ?? null,
     updatedAt: row.updated_at,
   };
 }

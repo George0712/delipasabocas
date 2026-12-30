@@ -11,7 +11,7 @@ import {
 } from '../models/business-settings.model';
 import { FryingConfig } from '../models/frying.model';
 import { PaymentSettings } from '../models/payment-account.model';
-import { ShippingConfig } from '../models/shipping.model';
+import { DeliveryZone, ShippingConfig } from '../models/shipping.model';
 import { DEFAULT_RULES, DeliveryRules } from '../../shared/utils/delivery-slots';
 import { SupabaseService } from './supabase.service';
 
@@ -32,6 +32,8 @@ export class BusinessSettingsService {
   readonly fryingConfig = signal<FryingConfig>(environment.business.frying);
   /** Días en que el negocio no entrega (YYYY-MM-DD). */
   readonly closedDates = signal<readonly string[]>([]);
+  /** Barrios y municipios con su propia tarifa. */
+  readonly zones = signal<readonly DeliveryZone[]>([]);
   /** Horario, anticipación y máximo por producto. */
   readonly rules = signal<DeliveryRules>(DEFAULT_RULES);
   /** Ya se leyeron: antes de eso no se recorta nada de lo que el cliente eligió. */
@@ -71,6 +73,7 @@ export class BusinessSettingsService {
     this.shippingConfig.set(settings.shipping);
     this.fryingConfig.set(settings.frying);
     this.closedDates.set(settings.closedDates ?? []);
+    this.zones.set(settings.zones ?? []);
     this.rules.set(settings.rules);
     this.rulesKnown.set(true);
     this.payments.set(settings);
@@ -101,6 +104,7 @@ export class BusinessSettingsService {
       id: ROW_ID,
       ...columns,
       ...(settings.closedDates ? { closed_dates: settings.closedDates } : {}),
+      ...(settings.zones ? { shipping_zones: settings.zones } : {}),
       updated_at: new Date().toISOString(),
     };
     return this.saved(
@@ -109,7 +113,7 @@ export class BusinessSettingsService {
   }
 
   /** Guarda solo estas columnas: las demás quedan como estén en la base. */
-  async saveChanges(changes: Partial<SettingsColumns> & { closed_dates?: string[] }): Promise<BusinessSettings> {
+  async saveChanges(changes: Partial<SettingsColumns> & { closed_dates?: string[]; shipping_zones?: DeliveryZone[] }): Promise<BusinessSettings> {
     const payload = { ...changes, updated_at: new Date().toISOString() };
     return this.saved(
       await this.supabase.client.from(TABLE).update(payload).eq('id', ROW_ID).select('*').single(),

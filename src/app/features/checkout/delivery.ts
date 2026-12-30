@@ -863,7 +863,7 @@ export class Delivery implements OnInit {
       // Al recargar aquí las tarifas del negocio pueden no haber llegado.
       await this.settingsService.ready;
       const quote = exact
-        ? this.shippingService.estimateAt(exact, exact.city || undefined)
+        ? this.shippingService.estimateAt(exact, exact.city, trimmed)
         : await this.shippingService.estimate(trimmed);
       // Una respuesta lenta de una dirección anterior no pisa la actual.
       if (seq === this.quoteSeq) {

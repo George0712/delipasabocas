@@ -6,6 +6,7 @@ import { mock, test } from 'node:test';
 
 import { AddressSearchService } from '../src/app/core/services/address-search.service';
 import { BusinessSettingsService } from '../src/app/core/services/business-settings.service';
+import { DeliveryZone } from '../src/app/core/models/shipping.model';
 import { ShippingService } from '../src/app/core/services/shipping.service';
 import {
   AddressData,
@@ -260,14 +261,14 @@ test('se pide algo más que el barrio, sin exigir calle y número', () => {
 });
 
 /** Cotiza con la lista real y un mapa simulado. */
-async function quoteWith(answer: (query: string) => unknown[]) {
+async function quoteWith(answer: (query: string) => unknown[], zones: DeliveryZone[] = []) {
   const shippingConfig = () =>
     ({ origin: local, freeRadiusKm: 2.5, localCost: 0, malamboCost: 5000, soledadCost: 10_000, farCost: 15_000 });
   globalThis.fetch = (async (url: string) =>
     Response.json(url === '/direcciones.json' ? data : answer(new URL(url).searchParams.get('q') ?? ''))) as typeof fetch;
   const injector = Injector.create({
     providers: [
-      { provide: BusinessSettingsService, useValue: { shippingConfig } },
+      { provide: BusinessSettingsService, useValue: { shippingConfig, zones: () => zones } },
       { provide: AddressSearchService, useClass: AddressSearchService, deps: [] },
       { provide: ShippingService, useClass: ShippingService, deps: [] },
     ],

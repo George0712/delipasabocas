@@ -18,12 +18,22 @@ export interface ShippingConfig {
   farCost: number;
 }
 
+/** Barrio o municipio con su propia tarifa, creado en Ajustes. */
+export interface DeliveryZone {
+  name: string;
+  /** Municipio donde queda; vacío si la zona es el municipio mismo. */
+  town: string;
+  cost: number;
+}
+
 export type ShippingZone =
   | 'malambo'
   | 'nearby'
   | 'soledad'
   | 'barranquilla'
   | 'far'
+  /** Una de `DeliveryZone`. */
+  | 'own'
   | 'unknown';
 
 /** Pedido con el domicilio por confirmar, según la etiqueta que guardó la tienda. */

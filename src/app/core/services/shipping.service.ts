@@ -5,6 +5,7 @@ import {
   ShippingQuote,
   ShippingZone,
 } from '../models/shipping.model';
+import { ownTown, zoneFor, zoneKey, zoneLabel } from '../../shared/utils/delivery-zones';
 import { namesOtherTownBarrio, onlyNamesStreet, placeAfterComma, streetName } from '../../shared/utils/address-index';
 import { AddressSearchService } from './address-search.service';
 import { BusinessSettingsService } from './business-settings.service';
@@ -116,6 +117,15 @@ const CITY_HINTS: CityHint[] = [
   { keys: ['repelon'], distanceKm: 75, zone: 'far', label: 'Repelón', afterComma: true },
 ];
 
+/** Municipios que ya conoce la tienda, para no escribirlos de otra forma en Ajustes. */
+export const KNOWN_TOWNS = CITY_HINTS.map((hint) => hint.label);
+
+/** «barranquilla» o «Palmar» → el nombre con el que se cotiza; `null` si no es uno de esos. */
+export function knownTown(name: string): string | null {
+  const key = zoneKey(name);
+  return CITY_HINTS.find((hint) => [hint.label, ...hint.keys].some((other) => zoneKey(other) === key))?.label ?? null;
+}
+
 function namesTown(hint: CityHint, address: string): boolean {
   const comma = address.indexOf(',');
   const text = !hint.afterComma ? address : comma < 0 ? '' : address.slice(comma);
@@ -139,6 +149,10 @@ export class ShippingService {
     }
 
     const { written, located, late } = await this.locateInTime(address, normalized);
+    const own = this.zoneQuote(address, written?.label ?? '', located?.point ?? null);
+    if (own) {
+      return own;
+    }
     if (located) {
       return this.quoteAt(located.point, written?.label ?? located.town);
     }
@@ -157,7 +171,11 @@ export class ShippingService {
    * La misma cotización con las tarifas de ahora (cambiaron en Ajustes
    * mientras el cliente pedía). No vuelve a buscar la dirección en el mapa.
    */
-  requote(point: LatLng | null, town: string): ShippingQuote {
+  requote(point: LatLng | null, town: string, address: string): ShippingQuote {
+    const own = this.zoneQuote(address, town, point);
+    if (own) {
+      return own;
+    }
     if (point) {
       return this.quoteAt(point, town);
     }
@@ -165,8 +183,26 @@ export class ShippingService {
   }
 
   /** Cotiza con las coordenadas de una sugerencia elegida (sin geocodificar el texto). */
-  estimateAt(point: { lat: number; lng: number }, city?: string): ShippingQuote {
-    return this.quoteAt(point, city ?? '');
+  estimateAt(point: { lat: number; lng: number }, city: string, address: string): ShippingQuote {
+    return this.zoneQuote(address, city, point) ?? this.quoteAt(point, city);
+  }
+
+  /**
+   * La tarifa propia del barrio o municipio que nombra la dirección: manda
+   * sobre las demás, también dentro del centro. El servidor revisa lo mismo en
+   * shipping_cost_written.
+   */
+  private zoneQuote(address: string, town: string, point: LatLng | null): ShippingQuote | null {
+    const zone = zoneFor(this.settings.zones(), address, town);
+    return zone && {
+      cost: zone.cost,
+      point: point && { lat: point.lat, lng: point.lng },
+      town,
+      distanceKm: point && Math.round(this.haversineKm(this.config.origin, point) * 10) / 10,
+      zone: 'own',
+      label: zoneLabel(zone),
+      isEstimate: true,
+    };
   }
 
   /**
@@ -215,7 +251,8 @@ export class ShippingService {
     const matches = CITY_HINTS.filter((hint) => namesTown(hint, address));
 
     if (matches.length === 0) {
-      return null;
+      const own = ownTown(this.settings.zones(), address);
+      return own && { keys: [], distanceKm: Infinity, zone: 'own', label: own.name };
     }
 
     return matches.reduce((farther, current) =>
@@ -265,7 +302,7 @@ export class ShippingService {
    */
   private async locate(address: string, read: string, clear: boolean, signal: AbortSignal): Promise<Located | null> {
     const otherCity = CITY_HINTS.find((hint) => hint.zone !== 'malambo' && namesTown(hint, read));
-    const town = otherCity?.label ?? 'Malambo';
+    const town = (otherCity ?? this.matchCityHint(read))?.label ?? 'Malambo';
 
     const barrio = placeAfterComma(read).words;
     const street = streetName(address);

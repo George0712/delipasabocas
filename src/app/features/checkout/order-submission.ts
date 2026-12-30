@@ -368,7 +368,11 @@ export class OrderSubmission implements OnDestroy {
       this.error.set('Los precios cambiaron y no pudimos cargar los nuevos. Revisa tu conexión y toca de nuevo.');
       return;
     }
-    const quote = this.shipping.requote(this.orderState.shippingPoint(), this.orderState.shippingTown());
+    const quote = this.shipping.requote(
+      this.orderState.shippingPoint(),
+      this.orderState.shippingTown(),
+      this.orderState.shippingAddress() ?? '',
+    );
     this.orderState.setShipping(quote);
     const stillDiffers = !!prices && prices.subtotal !== this.orderState.subtotal();
     this.error.set(

@@ -15,6 +15,7 @@ import { environment } from '../../../../environments/environment';
 import { BusinessSettings, SettingsColumns, settingsColumns } from '../../../core/models/business-settings.model';
 import { calculateFryCost } from '../../../core/models/frying.model';
 import { Order } from '../../../core/models/order.model';
+import { DeliveryZone } from '../../../core/models/shipping.model';
 import { AdminOrdersStore } from '../../../core/services/admin-orders.store';
 import { nequiQrMatches } from '../../../core/models/payment-account.model';
 import { AdminPushService } from '../../../core/services/admin-push.service';
@@ -30,6 +31,7 @@ import {
   nearbyHolidays,
   upcomingClosedDates,
 } from '../../../shared/utils/delivery-dates';
+import { MAX_ZONES, mergeZones, sameZone, sortZones } from '../../../shared/utils/delivery-zones';
 import { DEFAULT_RULES, deliverySlots, RULE_LIMITS } from '../../../shared/utils/delivery-slots';
 import { formatCop, formatFriendlyDate, formatTime12 } from '../../../shared/utils/format';
 import { colombianMobile } from '../../../shared/utils/phone';
@@ -43,6 +45,7 @@ import { AdmPushCard } from '../shared/adm-push-card';
 import { AdmSpinner } from '../shared/adm-refresh';
 import { isDueOn } from '../shared/order-view';
 import { FieldText, ownChanges, sameValue } from '../shared/own-changes';
+import { ZoneSheet } from './zone-sheet';
 
 type SectionId = 'contact' | 'payments' | 'shipping' | 'hours' | 'closed' | 'frying' | 'backup' | 'errors';
 
@@ -107,7 +110,7 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
 @Component({
   selector: 'app-settings',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, RouterLink, AdmBackup, AdmBar, AdmErrors, AdmIcon, AdmMoney, AdmPushCard, AdmSpinner],
+  imports: [ReactiveFormsModule, RouterLink, AdmBackup, AdmBar, AdmErrors, AdmIcon, AdmMoney, AdmPushCard, AdmSpinner, ZoneSheet],
   template: `
     <adm-bar [heading]="meta()?.label ?? 'Ajustes'" [backLabel]="meta() ? 'Ajustes' : 'la pantalla anterior'" (back)="goBack()">
       @if (form.dirty && !loadFailed() && !loading()) {
@@ -274,6 +277,30 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
                 <p class="adm-group-foot">Tarifa fija por municipio. Resto de Malambo incluye Mesolandia y Caracolí.</p>
               </section>
 
+              @if (canSetZones()) {
+                <section class="adm-section">
+                  <h2 class="adm-group-title">Zonas con su propia tarifa</h2>
+                  <div class="adm-group">
+                    @for (zone of zones(); track zone) {
+                      <button type="button" class="adm-cell" (click)="openZone(zone)">
+                        <span class="adm-cell-main">
+                          <span class="adm-cell-title">{{ zone.name }}</span>
+                          <span class="adm-cell-sub">{{ zone.town || 'Municipio' }}</span>
+                        </span>
+                        <span class="adm-cell-value">{{ zone.cost > 0 ? pesos(zone.cost) : 'Gratis' }}</span>
+                        <adm-icon name="chevron" class="adm-chevron" />
+                      </button>
+                    }
+                    @if (zones().length < maxZones) {
+                      <button type="button" class="adm-cell adm-cell-action" (click)="openZone(null)">Añadir barrio o municipio</button>
+                    }
+                  </div>
+                  <p class="adm-group-foot">
+                    Se cobran cuando la dirección los nombra y mandan sobre las tarifas de arriba. Los pedidos que ya tengas no cambian.
+                  </p>
+                </section>
+              }
+
               <section class="adm-section" formGroupName="origin">
                 <h2 class="adm-group-title">Punto de producción</h2>
                 <div class="adm-group">
@@ -412,6 +439,16 @@ const COLUMNS = Object.keys(FIELDS) as (keyof SettingsColumns)[];
       </div>
     }
     </form>
+
+    @if (editingZone(); as editing) {
+      <app-zone-sheet
+        [zone]="editing.zone"
+        [others]="editing.others"
+        (save)="putZone($event, editing.zone)"
+        (remove)="removeZone(editing.zone)"
+        (closed)="editingZone.set(null)"
+      />
+    }
   `,
 })
 export class Settings implements OnInit {
@@ -429,12 +466,16 @@ export class Settings implements OnInit {
   private readonly canCloseDays = signal(true);
   /** Lo mismo con el horario y los máximos (migración 20270106). */
   private readonly canSetRules = signal(true);
+  /** Y con las zonas (migración 20270109). */
+  protected readonly canSetZones = signal(true);
   readonly sections = computed(() =>
     SECTIONS.filter((s) => (s.id !== 'closed' || this.canCloseDays()) && (s.id !== 'hours' || this.canSetRules())),
   );
   readonly hours = HOURS;
   readonly leadOptions = LEAD_DAYS;
   readonly limits = RULE_LIMITS;
+  protected readonly maxZones = MAX_ZONES;
+  protected readonly pesos = pesos;
   readonly privateSections = PRIVATE_SECTIONS;
   readonly themes = THEMES;
   readonly themeIndex = computed(() => THEMES.findIndex((option) => option.value === this.theme.choice()));
@@ -494,11 +535,13 @@ export class Settings implements OnInit {
         group.value.firstTime <= group.value.lastTime ? null : { hoursReversed: true },
     }),
     closedDates: this.fb.nonNullable.control<string[]>([]),
+    zones: this.fb.nonNullable.control<DeliveryZone[]>([]),
   });
 
   /** Lo guardado que esta pantalla tenía al empezar a editar: lo distinto es lo que cambió esta persona. */
   private seen = settingsColumns(this.formSettings());
   private seenClosedDates: readonly string[] = [];
+  private seenZones: readonly DeliveryZone[] = [];
 
   private readonly formValue = toSignal(this.form.valueChanges, {
     initialValue: this.form.getRawValue(),
@@ -560,6 +603,10 @@ export class Settings implements OnInit {
       ? `Puedes cerrar hasta ${MAX_CLOSED_DATES} días. Quita alguno para agregar otro.`
       : '';
   });
+
+  readonly zones = computed(() => sortZones(this.formValue().zones ?? []));
+  /** La hoja abierta: la zona que cambia (`null` si es nueva) y las demás. */
+  readonly editingZone = signal<{ zone: DeliveryZone | null; others: DeliveryZone[] } | null>(null);
 
   /** Si se llegó desde la lista o desde otra pantalla del panel (y no por enlace). */
   protected fromList = false;
@@ -668,6 +715,29 @@ export class Settings implements OnInit {
     this.form.controls.closedDates.markAsDirty();
   }
 
+  openZone(zone: DeliveryZone | null): void {
+    this.editingZone.set({ zone, others: this.zones().filter((other) => other !== zone) });
+  }
+
+  /** Pone la zona de la hoja, en lugar de la que se abrió. */
+  putZone(zone: DeliveryZone, old: DeliveryZone | null): void {
+    this.setZones([...this.withoutZone(old).filter((other) => !sameZone(other, zone)), zone]);
+  }
+
+  removeZone(zone: DeliveryZone | null): void {
+    this.setZones(this.withoutZone(zone));
+  }
+
+  /** Con la hoja abierta la lista pudo volver a cargarse: se busca por nombre. */
+  private withoutZone(zone: DeliveryZone | null): DeliveryZone[] {
+    return this.zones().filter((other) => !zone || !sameZone(other, zone));
+  }
+
+  private setZones(zones: DeliveryZone[]): void {
+    this.form.controls.zones.setValue(zones);
+    this.form.controls.zones.markAsDirty();
+  }
+
   async logout(): Promise<void> {
     const unsaved = this.form.dirty ? ' Los cambios sin guardar se pierden.' : '';
     const ok = await admAsk({
@@ -726,6 +796,12 @@ export class Settings implements OnInit {
     } else {
       this.showClosedDates(now.closedDates ?? []);
     }
+    if (this.form.controls.zones.dirty) {
+      this.form.controls.zones.setValue(mergeZones(now.zones ?? [], this.seenZones, this.form.controls.zones.value));
+      this.seenZones = now.zones ?? [];
+    } else {
+      this.showZones(now.zones ?? []);
+    }
   }
 
   /** Pone lo guardado en lo que sigue igual que en `base`. */
@@ -767,6 +843,7 @@ export class Settings implements OnInit {
       const closedDates = this.form.controls.closedDates.dirty
         ? mergeClosedDates(now?.closedDates ?? [], this.seenClosedDates, mine.closedDates ?? [])
         : null;
+      const zones = this.form.controls.zones.dirty ? mergeZones(now?.zones ?? [], this.seenZones, mine.zones ?? []) : null;
       let saved: BusinessSettings;
       if (now) {
         const changes = await ownChanges(this.seen, sent, settingsColumns(now), FIELDS);
@@ -774,17 +851,27 @@ export class Settings implements OnInit {
           return;
         }
         saved =
-          closedDates || Object.keys(changes).length > 0
-            ? await this.settingsService.saveChanges({ ...changes, ...(closedDates && { closed_dates: closedDates }) })
+          closedDates || zones || Object.keys(changes).length > 0
+            ? await this.settingsService.saveChanges({
+                ...changes,
+                ...(closedDates && { closed_dates: closedDates }),
+                ...(zones && { shipping_zones: zones }),
+              })
             : now;
       } else {
-        saved = await this.settingsService.save({ ...mine, closedDates });
+        saved = await this.settingsService.save({ ...mine, closedDates, zones });
       }
       this.bring(saved, sent);
       this.seen = settingsColumns(saved);
       this.showClosedDates(saved.closedDates ?? []);
+      const zonesSaved = this.form.controls.zones.value === mine.zones;
+      if (zonesSaved) {
+        this.showZones(saved.zones ?? []);
+      } else {
+        this.seenZones = saved.zones ?? [];
+      }
       const left = settingsColumns(this.formSettings());
-      if (COLUMNS.every((column) => sameValue(left[column], this.seen[column]))) {
+      if (zonesSaved && COLUMNS.every((column) => sameValue(left[column], this.seen[column]))) {
         this.form.markAsPristine(); // si no, siguió escribiendo mientras se guardaba
       }
       this.success.set('Cambios guardados.');
@@ -804,8 +891,8 @@ export class Settings implements OnInit {
 
   /** Los ajustes como están en el formulario. */
   private formSettings(): BusinessSettings {
-    const { contact, payments, shipping, frying, rules, closedDates } = this.form.getRawValue();
-    return { ...contact, ...payments, shipping, frying, rules, savesRules: this.canSetRules(), closedDates };
+    const { contact, payments, shipping, frying, rules, closedDates, zones } = this.form.getRawValue();
+    return { ...contact, ...payments, shipping, frying, rules, savesRules: this.canSetRules(), closedDates, zones };
   }
 
   private patchForm(settings: BusinessSettings | null): void {
@@ -814,6 +901,7 @@ export class Settings implements OnInit {
     }
     this.canCloseDays.set(settings.closedDates !== null);
     this.canSetRules.set(settings.savesRules);
+    this.canSetZones.set(settings.zones !== null);
     this.form.patchValue({
       contact: { whatsappNumber: settings.whatsappNumber },
       payments: {
@@ -827,10 +915,16 @@ export class Settings implements OnInit {
     });
     this.seen = settingsColumns(settings);
     this.showClosedDates(settings.closedDates ?? []);
+    this.showZones(settings.zones ?? []);
   }
 
   private showClosedDates(days: string[]): void {
     this.seenClosedDates = days;
     this.form.controls.closedDates.setValue(days);
+  }
+
+  private showZones(zones: DeliveryZone[]): void {
+    this.seenZones = zones;
+    this.form.controls.zones.setValue(zones);
   }
 }

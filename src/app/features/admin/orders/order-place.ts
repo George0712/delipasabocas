@@ -6,6 +6,7 @@ import { BusinessSettingsService } from '../../../core/services/business-setting
 import { ShippingService } from '../../../core/services/shipping.service';
 import { CopPipe } from '../../../shared/pipes/cop.pipe';
 import { addressFromSuggestion, AddressSuggestion } from '../../../shared/utils/address-index';
+import { sortZones, zoneLabel, zoneName } from '../../../shared/utils/delivery-zones';
 import { DEFAULT_RULES, DeliveryRules, deliverySlots } from '../../../shared/utils/delivery-slots';
 import { formatTime12 } from '../../../shared/utils/format';
 import { pesosText, typedPesos } from '../../../shared/utils/pesos';
@@ -81,6 +82,10 @@ export class PlaceEditor {
       { key: 'malambo', name: 'Resto de Malambo', cost: c.malamboCost, label: 'Domicilio en Malambo' },
       { key: 'soledad', name: 'Soledad', cost: c.soledadCost, label: 'Domicilio a Soledad' },
       { key: 'far', name: 'Barranquilla y otros', cost: c.farCost, label: 'Domicilio fuera de Malambo' },
+      ...sortZones(this.settings.zones()).map((zone) => {
+        const label = zoneLabel(zone);
+        return { key: `own:${label}`, name: zoneName(zone), cost: zone.cost, label };
+      }),
     ];
   });
 
@@ -182,7 +187,7 @@ export class PlaceEditor {
   }
 
   useQuote(quote: ShippingQuote): void {
-    const key = quote.zone === 'malambo'
+    const key = quote.zone === 'own' ? `own:${quote.label}` : quote.zone === 'malambo'
       ? quote.cost === this.settings.shippingConfig().localCost ? 'local' : 'malambo'
       : quote.zone === 'soledad' ? 'soledad' : 'far';
     this.custom.set(false);
@@ -229,7 +234,7 @@ export class PlaceEditor {
     await this.settings.ready;
     try {
       quote = this.place
-        ? this.shipping.estimateAt(this.place, this.place.city || undefined)
+        ? this.shipping.estimateAt(this.place, this.place.city, address)
         : await this.shipping.estimate(address);
     } catch {
       quote = null;
