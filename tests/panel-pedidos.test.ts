@@ -9,7 +9,7 @@ import { OrderChangedError, OrderService } from '../src/app/core/services/order.
 import { SupabaseService } from '../src/app/core/services/supabase.service';
 import { groupByStage, matchingOrders, searchText } from '../src/app/features/admin/orders/order-stages';
 import { kitchenDetail, kitchenList, kitchenText, unitsLabel } from '../src/app/features/admin/shared/kitchen-list';
-import { deliveryChangeMessage, rescheduleMessage, toOrderView } from '../src/app/features/admin/shared/order-view';
+import { customerMessage, deliveryChangeMessage, rescheduleMessage, toOrderView } from '../src/app/features/admin/shared/order-view';
 import { DELIVERY_SLOTS } from '../src/app/shared/utils/delivery-slots';
 
 type Row = Record<string, string | number | boolean | null>;
@@ -189,6 +189,12 @@ test('cambiar la fecha guarda día y hora, y no pisa otra fecha puesta desde otr
 
 test('las franjas del panel son las de la tienda', () => {
   assert.deepEqual([DELIVERY_SLOTS[0], DELIVERY_SLOTS[1], DELIVERY_SLOTS.at(-1), DELIVERY_SLOTS.length], ['07:00', '07:30', '20:00', 27]);
+});
+
+test('el aviso de pago confirmado no termina la hora con dos puntos', () => {
+  const paid = view('100005', 'Ana Prueba', 'payment_validated');
+  assert.match(customerMessage(paid, 'payment_validated', 58000), /para el sábado 10 de enero a las 3:00 p\. m\. Puedes/);
+  assert.match(customerMessage({ ...paid, deliveryPhrase: '' }, 'payment_validated', 58000), /para la fecha acordada\. Puedes/);
 });
 
 test('el aviso al cliente dice la fecha nueva', () => {
