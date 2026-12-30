@@ -48,6 +48,8 @@ export interface DashboardMetrics {
   active: number;
   revenue: number;
   revenue_month: number;
+  /** Ventas del mes pasado (migración 20270103; ausente antes). */
+  revenue_prev_month?: number;
   avg_ticket: number;
   customers: number;
   /** Pedidos sin pago confirmado (migración 20261216; ausente antes). */

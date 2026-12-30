@@ -36,11 +36,13 @@ import { AdmMoney } from '../shared/adm-money';
 import { AdmRefresh, AdmSpinner } from '../shared/adm-refresh';
 import { AdmSheet, focusSheetField } from '../shared/adm-sheet';
 import { FieldText, ownChanges } from '../shared/own-changes';
+import { ProductOrderSheet } from './product-order-sheet';
+import { storeGroups } from './store-groups';
 
 type Filter = 'all' | ProductCategory | 'combo' | 'campaign';
 
 /** Lo que se cambia en la hoja. Sin `stock`: la tienda no lo usa y al editar se conserva lo que haya guardado. */
-type ProductFields = Omit<Product, 'id' | 'stock' | 'deleted' | 'createdAt' | 'updatedAt'>;
+type ProductFields = Omit<Product, 'id' | 'stock' | 'deleted' | 'sortOrder' | 'createdAt' | 'updatedAt'>;
 
 /** En el orden en que salen en la hoja. */
 const REQUIRED_FIELDS = ['name', 'trayCount', 'price', 'units'] as const;
@@ -60,7 +62,7 @@ class ProductGoneError extends Error {}
 @Component({
   selector: 'app-products-admin',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [ReactiveFormsModule, CopPipe, AdmBar, AdmIcon, AdmMoney, AdmSpinner, AppImg, AdmSheet],
+  imports: [ReactiveFormsModule, CopPipe, AdmBar, AdmIcon, AdmMoney, AdmSpinner, AppImg, AdmSheet, ProductOrderSheet],
   template: `
     <adm-bar heading="Productos">
       <button type="button" class="adm-round" aria-label="Nuevo producto" (click)="openCreate()"><adm-icon name="plus" /></button>
@@ -125,7 +127,12 @@ class ProductGoneError extends Error {}
         }
       </div>
     } @else {
-      <div class="adm-group adm-prods mt-5">
+      @if (canOrder() && !searching()) {
+        <div class="mt-4 flex justify-end px-1">
+          <button type="button" class="adm-link" (click)="openOrder()">Ordenar</button>
+        </div>
+      }
+      <div class="adm-group adm-prods" [class]="canOrder() && !searching() ? 'mt-3' : 'mt-5'">
         @for (product of filtered(); track product.id) {
           <article class="adm-prod" [class.adm-prod-off]="!product.available || campaignEnded(product.campaignId)">
             <button type="button" class="adm-prod-open" [attr.aria-label]="'Editar ' + fullName(product)" (click)="openEdit(product)">
@@ -168,11 +175,15 @@ class ProductGoneError extends Error {}
     }
 
     <!-- Flota: con la lista desplazada, arriba no se vería. Con la hoja abierta la taparía. -->
-    @if (notice() && !showForm()) {
+    @if (notice() && !showForm() && !ordering()) {
       <div class="adm-toast adm-float-bottom" role="status">
         <p class="adm-toast-text"><strong>{{ notice() }}</strong></p>
         <button type="button" class="adm-toast-close" aria-label="Cerrar aviso" (click)="notice.set(null)"><adm-icon name="close" /></button>
       </div>
+    }
+
+    @if (ordering()) {
+      <app-product-order-sheet [products]="products()" [campaigns]="campaigns()" (saved)="reload()" (closed)="ordering.set(false)" />
     }
 
     @if (showForm()) {
@@ -390,6 +401,14 @@ export class ProductsAdmin implements OnInit {
     });
   });
 
+  readonly ordering = signal(false);
+  /** Sin la migración 20270104 no hay dónde guardar el orden: no se ofrece. */
+  readonly canOrder = computed(
+    () =>
+      this.products().some((p) => p.sortOrder !== undefined) &&
+      storeGroups(this.products(), this.campaigns()).some((group) => group.products.length > 1),
+  );
+
   private applyFilter(f: Filter, all: Product[]): Product[] {
     switch (f) {
       case 'all':
@@ -492,6 +511,15 @@ export class ProductsAdmin implements OnInit {
 
   retry(): void {
     void this.load();
+  }
+
+  openOrder(): void {
+    this.notice.set(null);
+    this.ordering.set(true);
+  }
+
+  reload(): void {
+    void this.load(true);
   }
 
   openCreate(): void {

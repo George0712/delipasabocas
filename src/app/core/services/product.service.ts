@@ -1,6 +1,7 @@
 import { inject, Injectable } from '@angular/core';
 
 import {
+  inStoreOrder,
   mapProductRow,
   Product,
   ProductKind,
@@ -33,7 +34,7 @@ export class ProductService {
     if (error) {
       throw new Error(error.message);
     }
-    return (data as ProductRow[]).map(mapProductRow);
+    return inStoreOrder((data as ProductRow[]).map(mapProductRow));
   }
 
   async getAll(kind?: ProductKind): Promise<Product[]> {
@@ -52,7 +53,7 @@ export class ProductService {
     if (error) {
       throw new Error(error.message);
     }
-    return (data as ProductRow[]).map(mapProductRow);
+    return inStoreOrder((data as ProductRow[]).map(mapProductRow));
   }
 
   /**
@@ -112,6 +113,15 @@ export class ProductService {
       throw new Error(error.message);
     }
     return mapProductRow(data as ProductRow);
+  }
+
+  /** Guarda el orden de esos productos en la tienda; los demás se quedan donde están. */
+  async saveOrder(ids: string[]): Promise<void> {
+    const { error } = await this.supabase.client.rpc('admin_order_products', { p_ids: ids });
+
+    if (error) {
+      throw new Error(error.message);
+    }
   }
 
   /**

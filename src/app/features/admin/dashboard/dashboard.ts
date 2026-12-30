@@ -191,9 +191,22 @@ let lastMetrics: DashboardMetrics | null = null;
               </div>
             </div>
             <p class="adm-cell">
+              <span class="adm-cell-main">Hoy</span>
+              <span class="adm-cell-value">{{ m.sales_7d.at(-1)?.total ?? 0 | cop }}</span>
+            </p>
+            <p class="adm-cell">
               <span class="adm-cell-main">Últimos 7 días</span>
               <span class="adm-cell-value">{{ weekTotal() | cop }}</span>
             </p>
+            @if (m.revenue_prev_month !== undefined) {
+              <p class="adm-cell">
+                <span class="adm-cell-main">
+                  Mes pasado
+                  <span class="adm-cell-sub">Todo {{ prevMonth() }}</span>
+                </span>
+                <span class="adm-cell-value">{{ m.revenue_prev_month | cop }}</span>
+              </p>
+            }
             @if (m.pending_revenue) {
               <p class="adm-cell">
                 <span class="adm-cell-main">
@@ -339,6 +352,7 @@ export class Dashboard implements OnInit {
   readonly weekUnits = computed(() => this.unitsToCook(this.week()));
 
   readonly todayDate = computed(() => (this.now(), todayIso()));
+  readonly prevMonth = computed(() => MONTHS[(Number(this.todayDate().slice(5, 7)) + 10) % 12]);
   readonly todayToCook = computed(() => this.unitsToCook(this.today()));
 
   /** Día abierto en la lista de cocina. */
