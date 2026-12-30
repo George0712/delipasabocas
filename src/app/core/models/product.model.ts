@@ -58,6 +58,8 @@ export interface Product {
   trayCount: number;
   /** Campaña de fecha especial a la que pertenece (solo se vende mientras esté vigente). */
   campaignId: string | null;
+  /** Su lugar en la tienda: `null` es al final. Sin la migración 20270104 no existe. */
+  sortOrder?: number | null;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -78,6 +80,7 @@ export interface ProductRow {
   reference_price: number | null;
   tray_count: number;
   campaign_id?: string | null;
+  sort_order?: number | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -122,9 +125,20 @@ export function mapProductRow(row: ProductRow): Product {
         : Number(row.reference_price),
     trayCount: row.tray_count ?? 1,
     campaignId: row.campaign_id ?? null,
+    sortOrder: row.sort_order,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
+}
+
+/**
+ * Como salen en la tienda: primero los que tienen lugar y después los demás en
+ * el orden en que llegan, que es por fecha. Se ordena aquí y no en la consulta,
+ * que fallaría sin la migración 20270104.
+ */
+export function inStoreOrder(products: Product[]): Product[] {
+  const place = (p: Product): number => p.sortOrder ?? Number.MAX_SAFE_INTEGER;
+  return [...products].sort((a, b) => place(a) - place(b));
 }
 
 export function isCombo(product: Product): boolean {

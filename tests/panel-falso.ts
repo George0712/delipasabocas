@@ -70,6 +70,9 @@ export class Base {
   /** Columnas que mandó cada escritura. */
   readonly writes: string[][] = [];
 
+  /** Qué responde cada función de la base; si es una función, recibe lo que se mandó. */
+  readonly functions: Record<string, unknown> = {};
+
   constructor(readonly tables: Record<string, Row[]>) {}
 
   readonly client = createClient('http://localhost', 'prueba', {
@@ -86,7 +89,13 @@ export class Base {
     if (typeof network === 'object') {
       return new Response(JSON.stringify({ message: network.error }), { status: 400, headers: { 'content-type': 'application/json' } });
     }
-    const table = this.tables[url.pathname.split('/').pop() ?? ''] ?? [];
+    const name = url.pathname.split('/').pop() ?? '';
+    if (url.pathname.includes('/rpc/')) {
+      const answer = this.functions[name];
+      const value = typeof answer === 'function' ? answer(JSON.parse(String(init?.body))) : answer;
+      return new Response(JSON.stringify(value ?? null), { status: 200, headers: { 'content-type': 'application/json' } });
+    }
+    const table = this.tables[name] ?? [];
     let rows = table.filter((row) =>
       [...url.searchParams].every(([column, filter]) => !filter.startsWith('eq.') || filter === `eq.${row[column]}`),
     );
