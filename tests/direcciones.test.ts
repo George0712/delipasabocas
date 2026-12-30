@@ -339,6 +339,35 @@ test('con el mapa lento o colgado hay valor en 5 segundos, y lo que llegue despu
   }
 });
 
+test('si la lista de barrios no llega, el domicilio tampoco espera más de 5 segundos', async () => {
+  const quote = await quoteWith(() => []);
+  const real = globalThis.fetch;
+  globalThis.fetch = ((url: string, init?: RequestInit) =>
+    url === '/direcciones.json' ? new Promise(() => undefined) : real(url, init)) as typeof fetch;
+  mock.timers.enable({ apis: ['setTimeout'] });
+  const after = async (address: string) => {
+    const got: string[] = [];
+    void quote(address).then((q) => got.push(`${q.label} ${q.cost}`));
+    for (let t = 0; t < 5000; t += 500) {
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      mock.timers.tick(500);
+    }
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    return got;
+  };
+  try {
+    assert.deepEqual(await after('Calle 10 #9-39'), ['Zona por confirmar 5000']);
+    assert.deepEqual(await after('Calle 10 #24-32, Caracolí, Malambo'), ['Zona por confirmar 5000']);
+    assert.deepEqual(await after('Calle 10 #9-39, Soledad'), ['Domicilio a Soledad 10000']);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
 test('las coordenadas de la calle elegida solo valen en su barrio', () => {
   const [street] = search('Calle 10 #24-32, Caracolí');
   const place = { title: street.title, area: street.subtitle, city: street.city };
