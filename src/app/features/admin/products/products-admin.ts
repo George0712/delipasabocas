@@ -46,6 +46,14 @@ type ProductFields = Omit<Product, 'id' | 'stock' | 'deleted' | 'createdAt' | 'u
 const REQUIRED_FIELDS = ['name', 'trayCount', 'price', 'units'] as const;
 type RequiredField = (typeof REQUIRED_FIELDS)[number];
 
+/** El buscador aparece con más productos que estos. */
+const SEARCH_FROM = 12;
+
+/** Sin mayúsculas ni tildes. */
+function plainText(text: string): string {
+  return text.trim().toLowerCase().normalize('NFD').replace(/\p{M}/gu, '');
+}
+
 /** Ya no está en la base: lo eliminaron mientras se editaba. */
 class ProductGoneError extends Error {}
 
@@ -58,23 +66,41 @@ class ProductGoneError extends Error {}
       <button type="button" class="adm-round" aria-label="Nuevo producto" (click)="openCreate()"><adm-icon name="plus" /></button>
     </adm-bar>
 
-    <div class="adm-filters adm-wide" role="tablist" aria-label="Filtrar productos">
-      @for (f of filters; track f.value) {
-        <button
-          type="button"
-          role="tab"
-          (click)="filter.set(f.value)"
-          class="adm-filter"
-          [class.adm-filter-on]="filter() === f.value"
-          [attr.aria-selected]="filter() === f.value"
-        >
-          {{ f.label }}
-          @if (!loading() && !loadFailed()) {
-            <span class="adm-filter-count">{{ countFor(f.value) }}</span>
-          }
-        </button>
-      }
-    </div>
+    @if (canSearch()) {
+      <label class="adm-search adm-wide">
+        <adm-icon name="search" />
+        <input
+          type="search"
+          enterkeyhint="search"
+          autocomplete="off"
+          placeholder="Nombre o descripción"
+          aria-label="Buscar productos"
+          [value]="query()"
+          (input)="query.set($any($event.target).value)"
+        />
+      </label>
+    }
+
+    <!-- La búsqueda mira todos los productos: mientras se busca no hay un filtro elegido. -->
+    @if (!searching()) {
+      <div class="adm-filters adm-wide" role="tablist" aria-label="Filtrar productos">
+        @for (f of filters; track f.value) {
+          <button
+            type="button"
+            role="tab"
+            (click)="filter.set(f.value)"
+            class="adm-filter"
+            [class.adm-filter-on]="filter() === f.value"
+            [attr.aria-selected]="filter() === f.value"
+          >
+            {{ f.label }}
+            @if (!loading() && !loadFailed()) {
+              <span class="adm-filter-count">{{ countFor(f.value) }}</span>
+            }
+          </button>
+        }
+      </div>
+    }
 
     @if (loading()) {
       <div class="adm-loading"><adm-spinner /></div>
@@ -87,10 +113,16 @@ class ProductGoneError extends Error {}
       </div>
     } @else if (filtered().length === 0) {
       <div class="adm-empty">
-        <adm-icon name="products" />
-        <p class="adm-empty-title">No hay productos aquí</p>
-        <p class="adm-empty-text">Crea uno nuevo o cambia de filtro.</p>
-        <button type="button" (click)="openCreate()" class="adm-btn">Nuevo producto</button>
+        @if (searching()) {
+          <adm-icon name="search" />
+          <p class="adm-empty-title">Ningún producto con «{{ query().trim() }}»</p>
+          <button type="button" (click)="query.set('')" class="adm-btn">Limpiar búsqueda</button>
+        } @else {
+          <adm-icon name="products" />
+          <p class="adm-empty-title">No hay productos aquí</p>
+          <p class="adm-empty-text">Crea uno nuevo o cambia de filtro.</p>
+          <button type="button" (click)="openCreate()" class="adm-btn">Nuevo producto</button>
+        }
       </div>
     } @else {
       <div class="adm-group adm-prods mt-5">
@@ -127,7 +159,7 @@ class ProductGoneError extends Error {}
         }
       </div>
       <p class="adm-group-foot">
-        @if (hiddenCount() > 0 && filter() === 'all') {
+        @if (hiddenCount() > 0 && filter() === 'all' && !searching()) {
           {{ hiddenCount() }} {{ hiddenCount() === 1 ? 'producto oculto' : 'productos ocultos' }}: tus clientes no los ven hasta que los actives.
         } @else {
           Apaga un producto para ocultarlo de la tienda sin borrarlo.
@@ -342,7 +374,21 @@ export class ProductsAdmin implements OnInit {
   readonly photoPreview = computed(() => this.filePreview() ?? this.keptPhoto());
   readonly hiddenCount = computed(() => this.products().filter((p) => !p.available).length);
 
-  readonly filtered = computed(() => this.applyFilter(this.filter(), this.products()));
+  readonly query = signal('');
+  /** Con pocos productos la lista ya se ve entera. */
+  readonly canSearch = computed(() => this.products().length > SEARCH_FROM);
+  readonly searching = computed(() => this.canSearch() && this.query().trim() !== '');
+
+  readonly filtered = computed(() => {
+    if (!this.searching()) {
+      return this.applyFilter(this.filter(), this.products());
+    }
+    const words = plainText(this.query()).split(/\s+/);
+    return this.products().filter((p) => {
+      const text = plainText(this.fullName(p));
+      return words.every((word) => text.includes(word));
+    });
+  });
 
   private applyFilter(f: Filter, all: Product[]): Product[] {
     switch (f) {

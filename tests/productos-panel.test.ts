@@ -194,6 +194,19 @@ test('la pregunta de eliminar dice qué producto es, aunque otro se llame igual'
   assert.equal(a.fullName(a.products()[0]), 'Bandeja 25, Empanadas de pollo');
 });
 
+test('con más de 12 productos se buscan por nombre o descripción, sin importar tildes ni mayúsculas', async () => {
+  const names = ['Empanadas de pollo', 'Deditos de queso', 'Jamón y queso'];
+  const rows = Array.from({ length: 13 }, (_, i) => ({ ...tray(), id: `p${i}`, description: names[i] ?? `Mixta ${i}` }));
+  const a = await openScreen(new Base({ products: rows, campaigns: [] }), ProductsAdmin);
+  assert.equal(a.canSearch(), true);
+  a.query.set(' JAMON ');
+  assert.deepEqual(a.filtered().map((p) => p.id), ['p2']);
+  a.query.set('bandeja queso');
+  assert.deepEqual(a.filtered().map((p) => p.id), ['p1', 'p2']);
+  const few = await openScreen(new Base({ products: rows.slice(1), campaigns: [] }), ProductsAdmin);
+  assert.equal(few.canSearch(), false);
+});
+
 test('«Guardar» dice qué falta, y cerrar con cambios pregunta antes', async () => {
   const base = new Base({ products: [tray()], coupons: [], campaigns: [] });
   const a = await openScreen(base, ProductsAdmin);
