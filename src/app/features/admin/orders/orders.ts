@@ -42,6 +42,7 @@ import {
   toOrderView,
   whatsappLink,
 } from '../shared/order-view';
+import { KitchenMoveSheet } from './kitchen-move-sheet';
 import { OrderDeliverySheet } from './order-delivery-sheet';
 import { groupByStage, historyOf, matchingOrders, OrderGroup, searchText, TabDef, TabKey, TABS } from './order-stages';
 
@@ -66,7 +67,7 @@ interface Toast {
 @Component({
   selector: 'app-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, OrderDeliverySheet],
+  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, KitchenMoveSheet, OrderDeliverySheet],
   template: `
     <adm-bar heading="Pedidos" />
 
@@ -141,6 +142,15 @@ interface Toast {
               <span class="adm-section-count">{{ group.total ?? group.views.length }}</span>
             </div>
           }
+          @if (group.day; as iso) {
+            <div class="adm-group mb-3">
+              <button type="button" class="adm-cell adm-cell-icon" (click)="moving.set(iso)">
+                <span class="adm-glyph adm-tone-accent"><adm-icon name="flame" /></span>
+                <span class="adm-cell-main font-semibold">Pasar los {{ group.views.length }} a cocina</span>
+                <adm-icon name="chevron" class="adm-chevron" />
+              </button>
+            </div>
+          }
           <div class="adm-orders adm-rise">
             @for (view of group.views; track view.order.id) {
               <article class="adm-group adm-oc" [attr.id]="'pedido-' + view.number">
@@ -210,6 +220,11 @@ interface Toast {
           {{ loadingMore() ? 'Cargando…' : searching() ? 'Buscar en pedidos anteriores' : 'Ver pedidos anteriores' }}
         </button>
       </div>
+    }
+
+    <!-- Va antes que el pedido: si se abre uno desde una notificación, debe quedar encima. -->
+    @if (moving(); as iso) {
+      <app-kitchen-move-sheet [day]="iso" (undone)="showKitchenUndone($event)" (closed)="moving.set(null)" />
     }
 
     @if (opened(); as view) {
@@ -473,6 +488,8 @@ export class Orders {
   readonly editing = signal<OrderView | null>(null);
   /** Pedido cuyo saldo se va a marcar como cobrado o devuelto. */
   readonly settling = signal<OrderView | null>(null);
+  /** Día cuyos pedidos confirmados se van a pasar a cocina. */
+  readonly moving = signal<string | null>(null);
   private readonly injector = inject(Injector);
   private readonly detailSheet = viewChild<AdmSheet>('detail');
   private readonly cancelSheet = viewChild<AdmSheet>('cancelSheet');
@@ -543,6 +560,12 @@ export class Orders {
       } else {
         groups.push({ key: label, label, late: label === 'Atrasados', views: [view] });
       }
+    }
+    if (this.activeTab() === 'preparar') {
+      // Con uno basta deslizar. Los atrasados son de varios días: se miran uno por uno.
+      return groups.map((group) =>
+        group.late || group.views.length < 2 || !group.views[0].dateIso ? group : { ...group, day: group.views[0].dateIso },
+      );
     }
     return groups;
   });
@@ -845,6 +868,14 @@ export class Orders {
     } finally {
       this.release(view.order.id);
     }
+  }
+
+  showKitchenUndone(count: number): void {
+    this.showToast({
+      title: 'Cambio deshecho',
+      text: count === 1 ? 'El pedido vuelve a «Por preparar».' : `Los ${count} pedidos vuelven a «Por preparar».`,
+      whatsappHref: null,
+    });
   }
 
   /** Termina de guardar un pedido; si mientras tanto se movió otro, ese sigue bloqueado. */

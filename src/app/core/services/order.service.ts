@@ -172,6 +172,9 @@ const ORDER_SELECT = '*, order_items ( *, products ( * ) ), payments ( * )';
 const ACTIVE_STATUSES: OrderStatus[] = ['pending_payment', 'payment_validated', 'preparing', 'on_the_way'];
 const HISTORY_STATUSES: OrderStatus[] = ['delivered', 'cancelled'];
 
+/** En qué etapa y para qué día está un pedido. */
+export type OrderStage = Pick<Order, 'status' | 'deliveryDate'>;
+
 /** Pedidos del panel: todos los activos y los más recientes del historial. */
 export interface AdminOrdersPage {
   orders: Order[];
@@ -322,6 +325,19 @@ export class OrderService {
     }
     const row = (data as OrderRow[] | null)?.[0];
     return row ? this.mapRow(row) : null;
+  }
+
+  /** Cómo están ahora esos pedidos en el servidor, por su id. */
+  async readStages(ids: string[]): Promise<Map<string, OrderStage>> {
+    const { data, error } = await this.supabase.client
+      .from('orders')
+      .select('id, status, delivery_date')
+      .in('id', ids)
+      .abortSignal(AbortSignal.timeout(STATUS_TIMEOUT_MS));
+    if (error) {
+      throw new Error(error.message);
+    }
+    return new Map(data.map((row) => [row.id, { status: row.status, deliveryDate: row.delivery_date }]));
   }
 
   /** Consulta pública del estado de un pedido por su número. */

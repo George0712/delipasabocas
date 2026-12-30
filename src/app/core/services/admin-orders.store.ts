@@ -3,12 +3,23 @@ import { computed, inject, Injectable, signal } from '@angular/core';
 import { Order, OrderStatus } from '../models/order.model';
 import { AdminOrderNotifyService } from './admin-order-notify.service';
 import { AuthService } from './auth.service';
-import { DeliveryChange, NotAdminError, OrderService } from './order.service';
+import { DeliveryChange, NotAdminError, OrderChangedError, OrderService, OrderStage } from './order.service';
 
 /** Al volver al panel tras este tiempo se recarga (el tiempo real se corta en segundo plano). */
 const STALE_AFTER_MS = 30_000;
 /** Pedidos del historial que se traen por vez (los activos se traen todos). */
 const HISTORY_BATCH = 100;
+/** Al cambiar varios a la vez, cuánto se espera por cada uno antes de darlo por fallido. */
+const BATCH_TIMEOUT_MS = 15_000;
+
+/** Qué pasó con cada pedido al cambiar varios a la vez. */
+export interface BatchResult {
+  order: Order;
+  /** `changed`: otra persona lo movió antes. `failed`: no hubo respuesta. */
+  outcome: 'done' | 'changed' | 'failed';
+  /** Cómo está ahora, si se pudo consultar. */
+  now?: OrderStage;
+}
 
 /**
  * Pedidos del panel en un solo lugar: Inicio, Pedidos y el contador del
@@ -280,6 +291,72 @@ export class AdminOrdersStore {
     if (applied === 'delivered') {
       void this.load(true);
     }
+  }
+
+  /**
+   * Pasa a cocina varios pedidos ya pagados, cada uno por su cuenta: si uno falla
+   * los demás siguen. No toca el que otra persona movió o cambió de día mientras
+   * tanto.
+   */
+  async startPreparing(orders: Order[]): Promise<BatchResult[]> {
+    const paid = orders.filter((o) => o.status === 'payment_validated');
+    let before: Map<string, OrderStage>;
+    try {
+      before = await this.orderService.readStages(paid.map((o) => o.id ?? ''));
+    } catch (err) {
+      console.error('No se pudo consultar cómo están los pedidos', err);
+      return paid.map((order) => ({ order, outcome: 'failed' }));
+    }
+    return this.batch(paid, 'preparing', async (order) => {
+      const now = before.get(order.id ?? '');
+      if (now && (now.status !== order.status || now.deliveryDate !== order.deliveryDate)) {
+        throw new OrderChangedError();
+      }
+      await this.setStatus(order, 'preparing');
+    });
+  }
+
+  /** Los devuelve de cocina, salvo el que ya haya seguido su camino. */
+  undoPreparing(orders: Order[]): Promise<BatchResult[]> {
+    return this.batch(orders, 'payment_validated', (order) => this.undoStatus(order, 'preparing'));
+  }
+
+  private async batch(orders: Order[], goal: OrderStatus, change: (order: Order) => Promise<void>): Promise<BatchResult[]> {
+    const results = await Promise.all(
+      orders.map(async (order): Promise<BatchResult> => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const late = new Promise<never>((_, reject) => {
+          timer = setTimeout(() => reject(new Error('Sin respuesta a tiempo')), BATCH_TIMEOUT_MS);
+        });
+        try {
+          await Promise.race([change(order), late]);
+          return { order, outcome: 'done' };
+        } catch (err) {
+          console.error(`No se pudo cambiar el pedido ${order.orderNumber}`, err);
+          return { order, outcome: err instanceof OrderChangedError ? 'changed' : 'failed' };
+        } finally {
+          clearTimeout(timer);
+        }
+      }),
+    );
+    const missing = results.filter((r) => r.outcome !== 'done');
+    if (missing.length === 0) {
+      return results;
+    }
+    void this.load(true);
+    // Sin respuesta no se sabe si quedó guardado: se mira cómo están, para decirlo bien.
+    const now = await this.orderService.readStages(missing.map((r) => r.order.id ?? '')).catch(() => null);
+    return results.map((result) => {
+      const stage = now?.get(result.order.id ?? '');
+      if (result.outcome === 'done' || !stage) {
+        return result;
+      }
+      if (result.outcome === 'failed' && stage.status === goal) {
+        this.showStatus(result.order.id ?? '', goal, true);
+        return { ...result, now: stage, outcome: 'done' };
+      }
+      return { ...result, now: stage };
+    });
   }
 
   private showStatus(id: string, status: OrderStatus, paymentValidated: boolean | undefined): void {

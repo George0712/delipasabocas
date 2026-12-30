@@ -74,3 +74,16 @@ test('un día cerrado cuenta los mismos pedidos que abre', async () => {
   assert.equal(closedDayRow('2099-12-30', orders).link?.text, 'Ver el pedido de ese día');
   assert.equal(closedDayRow('2099-01-01', orders).link, null);
 });
+
+test('en «Por preparar» el botón de cocina sale por día, desde dos pedidos y nunca en los atrasados', async () => {
+  const { screen } = await open({ ver: 'preparar' }, [
+    order('1', 'payment_validated', '2020-01-01'), order('2', 'payment_validated', '2020-01-01'),
+    order('3', 'payment_validated', '2099-12-30'), order('4', 'payment_validated', '2099-12-30'),
+    order('5', 'pending_payment', '2099-12-30'), order('6', 'payment_validated', '2099-12-31'),
+  ]);
+  assert.deepEqual(screen.groups().map((g) => [g.label, g.views.length, g.day]), [
+    ['Atrasados', 2, undefined], ['Miércoles 30 de diciembre', 2, '2099-12-30'], ['Jueves 31 de diciembre', 1, undefined],
+  ]);
+  screen.setTab('activos');
+  assert.ok(screen.groups().every((g) => !g.day));
+});

@@ -1042,8 +1042,9 @@ button.adm-cell:active,
   inset: -3px;
 }
 
+/* Crece hacia abajo: arriba está la franja para arrastrar la hoja, que va por encima. */
 .adm-sheet-bar .adm-btn::after {
-  inset: -4px 0;
+  inset: 0 0 -8px;
 }
 
 .adm-link {
