@@ -175,6 +175,14 @@ const HISTORY_STATUSES: OrderStatus[] = ['delivered', 'cancelled'];
 /** En qué etapa y para qué día está un pedido. */
 export type OrderStage = Pick<Order, 'status' | 'deliveryDate'>;
 
+/** Lo justo de un pedido para contar los que lleva esa persona. */
+export interface CustomerOrder {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  createdAt: string;
+}
+
 /** Pedidos del panel: todos los activos y los más recientes del historial. */
 export interface AdminOrdersPage {
   orders: Order[];
@@ -325,6 +333,27 @@ export class OrderService {
     }
     const row = (data as OrderRow[] | null)?.[0];
     return row ? this.mapRow(row) : null;
+  }
+
+  /**
+   * Todos los pedidos hechos con ese celular. Se compara por sus últimas 10
+   * cifras, como la base (phone_key): cada quien lo escribe a su manera.
+   */
+  async listByPhone(phone: string): Promise<CustomerOrder[]> {
+    const digits = phone.replace(/\D/g, '').slice(-10);
+    if (digits.length < 7) {
+      return [];
+    }
+    const { data, error } = await this.supabase.client
+      .from('orders')
+      .select('id, order_number, status, created_at')
+      .filter('customer_phone', 'match', `${[...digits].join('[^0-9]*')}[^0-9]*$`)
+      .order('created_at', { ascending: false })
+      .abortSignal(AbortSignal.timeout(STATUS_TIMEOUT_MS));
+    if (error) {
+      throw new Error(error.message);
+    }
+    return data.map((row) => ({ id: row.id, orderNumber: row.order_number, status: row.status, createdAt: row.created_at }));
   }
 
   /** Cómo están ahora esos pedidos en el servidor, por su id. */

@@ -43,6 +43,7 @@ import {
   whatsappLink,
 } from '../shared/order-view';
 import { KitchenMoveSheet } from './kitchen-move-sheet';
+import { OrderCustomer } from './order-customer';
 import { OrderDeliverySheet } from './order-delivery-sheet';
 import { groupByStage, historyOf, matchingOrders, OrderGroup, searchText, TabDef, TabKey, TABS } from './order-stages';
 
@@ -82,7 +83,7 @@ function unconfirmedPayment(outcome: 'changed' | 'failed' | 'unknown', number: s
 @Component({
   selector: 'app-orders',
   changeDetection: ChangeDetectionStrategy.OnPush,
-  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, KitchenMoveSheet, OrderDeliverySheet],
+  imports: [CopPipe, StatusSlider, AdmBar, AdmIcon, AdmSheet, AdmSpinner, KitchenMoveSheet, OrderCustomer, OrderDeliverySheet],
   template: `
     <adm-bar heading="Pedidos" />
 
@@ -294,6 +295,8 @@ function unconfirmedPayment(outcome: 'changed' | 'failed' | 'unknown', number: s
           <a [href]="view.whatsappHref" target="_blank" rel="noopener"><adm-icon name="whatsapp" /> WhatsApp</a>
           <a [href]="view.mapHref" target="_blank" rel="noopener"><adm-icon name="map" /> Mapa</a>
         </div>
+
+        <app-order-customer [orderId]="view.order.id ?? ''" [phone]="view.order.customerPhone" (open)="openNumber($event)" />
 
         <section class="adm-section">
           <h3 class="adm-group-title">Entrega</h3>
@@ -724,6 +727,11 @@ export class Orders {
   dayLabel(iso: string): string {
     const day = formatFriendlyDate(iso);
     return `Entrega: ${day.charAt(0).toLowerCase()}${day.slice(1)}`;
+  }
+
+  /** Pasa a otro pedido por su número, aunque sea viejo. */
+  openNumber(number: string): void {
+    this.updateParams({ pedido: number });
   }
 
   showAll(): void {
