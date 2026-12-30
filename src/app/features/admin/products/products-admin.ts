@@ -688,14 +688,16 @@ export class ProductsAdmin implements OnInit {
       return;
     }
     const price = Number(this.form.controls.price.value);
-    const doubt = priceDoubt(price, this.seen?.price ?? null);
-    if (doubt && !(await admAsk({ title: `¿Vender en ${formatCop(price)}?`, text: `${doubt} Revisa que el precio esté bien.`, ok: 'Sí, guardar' }))) {
+    const oddPrice = priceDoubt(price, this.seen?.price ?? null);
+    if (oddPrice && !(await admAsk({ title: `¿Vender en ${formatCop(price)}?`, text: `${oddPrice} Revisa que el precio esté bien.`, ok: 'Sí, guardar' }))) {
       return;
     }
     this.saving.set(true);
     this.error.set(null);
-    /** Sin mandar nada, ni ahora ni en un intento anterior, un fallo es seguro: no se guardó. */
-    let sent = this.unsure;
+    /** Un intento anterior de esta hoja pudo quedar. */
+    const retry = this.unsure;
+    /** Sin mandar nada, ni ahora ni antes, un fallo es seguro: no se guardó. */
+    let sent = retry;
 
     // Se toma todo antes de subir la foto: si la hoja se cierra y se abre
     // otro producto durante la subida, se guarda el producto correcto.
@@ -706,6 +708,14 @@ export class ProductsAdmin implements OnInit {
     const seen = this.seen;
     const v = this.form.getRawValue();
     const name = seen?.name ?? v.name;
+    const doubt = () =>
+      unsureSaveNotice({
+        name,
+        isNew: !id && !retry,
+        reload: () => this.load(true),
+        listed: () => this.products().some((p) => p.id === newId),
+        show: (text) => this.notice.set(text),
+      });
     let imageUrl = this.keptPhoto();
     let uploaded: string | null = null;
     const file = this.photoFile();
@@ -717,8 +727,13 @@ export class ProductsAdmin implements OnInit {
         imageUrl = uploaded = await this.images.upload(file);
         this.uploaded = { file, url: uploaded };
       } catch (err) {
-        this.showFailure(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.', stillOpen(), name);
         console.error(err);
+        const open = stillOpen();
+        if (retry && !open) {
+          await doubt();
+        } else {
+          this.showFailure(err instanceof ProductImageError ? err.message : 'No se pudo subir la foto.', open, name);
+        }
         this.saving.set(false);
         return;
       } finally {
@@ -775,13 +790,7 @@ export class ProductsAdmin implements OnInit {
         this.unsure = true;
         this.error.set('No se pudo guardar. Revisa la conexión e inténtalo de nuevo.');
       } else {
-        await unsureSaveNotice({
-          name,
-          isNew: !id,
-          reload: () => this.load(true),
-          listed: () => this.products().some((p) => p.id === newId),
-          show: (text) => this.notice.set(text),
-        });
+        await doubt();
       }
     } finally {
       this.saving.set(false);

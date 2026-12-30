@@ -523,6 +523,8 @@ export class CampaignsAdmin implements OnInit {
     const stillOpen = () => this.showForm() && this.opening === opening && !this.sheet()?.closing;
     const id = this.editingId();
     const newId = this.newId;
+    /** Un intento anterior de esta hoja pudo quedar. */
+    const retry = this.unsure;
     const name = this.campaigns().find((c) => c.id === id)?.name ?? v.name;
     this.saving.set(true);
     this.error.set(null);
@@ -552,7 +554,7 @@ export class CampaignsAdmin implements OnInit {
         } else {
           await unsureSaveNotice({
             name,
-            isNew: !id,
+            isNew: !id && !retry,
             reload: () => this.load(),
             listed: () => this.campaigns().some((c) => c.id === newId),
             show: (text) => this.notice.set(text),
